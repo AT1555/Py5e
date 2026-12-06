@@ -100,6 +100,21 @@ def process_spell_description(entries):
         else: description=description.replace(brackets,brackets.replace('}','').replace('{','').strip())
     return description.strip()
 
+def build_spell_description(match):
+    #derive the full description text from a 5etools spell entry. Raises on missing keys or
+    #unexpected shapes (KeyError/IndexError/ValueError); Spell.load catches and reports that
+    #through the crashlog, so one malformed database entry cannot block a whole sheet from loading.
+    description=f"{numsuffix(match['level'])}-level {get_schools()[match['school']]}\nCasting Time: {match['time'][0]['number']} {match['time'][0]['unit']}{'s' if match['time'][0]['number']!=1 else ''}"
+    if match['range']['type']!='special': 
+        if match['range']['distance']['type']=='feet': description+=f"\nRange: {match['range']['distance']['amount']} {'feet' if match['range']['distance']['amount']!=1 else 'foot'}"
+        elif match['range']['distance']['type']=='miles': description+=f"\nRange: {match['range']['distance']['amount']} {'miles' if match['range']['distance']['amount']!=1 else 'mile'}"
+        else: description+=f"\nRange: {match['range']['distance']['type']}"
+    description+=f"\nComponents: {'V ' if 'v' in match['components'] else ''}{'S ' if 's' in match['components'] else ''}{'M: '+match['components']['m']['text'] if 'm' in match['components'] and 'text' in match['components']['m'] and isinstance(match['components']['m'],dict) else 'M: '+match['components']['m'] if 'm' in match['components'] else ''}"
+    description+=f"\nDuration: {match['duration'][0]['type'] if match['duration'][0]['type']!='timed' else str(match['duration'][0]['duration']['amount'])+' '+match['duration'][0]['duration']['type']+(', Concentration' if 'concentration' in match['duration'][0] else '')}"
+    description+='\n\n'+process_spell_description(match['entries'])
+    if 'entriesHigherLevel' in match: description+='\n\n'+process_spell_description(match['entriesHigherLevel'])
+    return description
+
 class Spell():
     def __init__(self,spelldict,c):
         self.c=c
@@ -120,16 +135,14 @@ class Spell():
         self.description=''
         if self.lookup in self.c.masterspellsdict:
             match=self.c.masterspellsdict[self.lookup]
-            self.level=match['level']
-            self.description+=f"{numsuffix(match['level'])}-level {get_schools()[match['school']]}\nCasting Time: {match['time'][0]['number']} {match['time'][0]['unit']}{'s' if match['time'][0]['number']!=1 else ''}"
-            if match['range']['type']!='special': 
-                if match['range']['distance']['type']=='feet': self.description+=f"\nRange: {match['range']['distance']['amount']} {'feet' if match['range']['distance']['amount']!=1 else 'foot'}"
-                elif match['range']['distance']['type']=='miles': self.description+=f"\nRange: {match['range']['distance']['amount']} {'miles' if match['range']['distance']['amount']!=1 else 'mile'}"
-                else: self.description+=f"\nRange: {match['range']['distance']['type']}"
-            self.description+=f"\nComponents: {'V ' if 'v' in match['components'] else ''}{'S ' if 's' in match['components'] else ''}{'M: '+match['components']['m']['text'] if 'm' in match['components'] and 'text' in match['components']['m'] and isinstance(match['components']['m'],dict) else 'M: '+match['components']['m'] if 'm' in match['components'] else ''}"
-            self.description+=f"\nDuration: {match['duration'][0]['type'] if match['duration'][0]['type']!='timed' else str(match['duration'][0]['duration']['amount'])+' '+match['duration'][0]['duration']['type']+(', Concentration' if 'concentration' in match['duration'][0] else '')}"
-            self.description+='\n\n'+process_spell_description(match['entries'])
-            if 'entriesHigherLevel' in match: self.description+='\n\n'+process_spell_description(match['entriesHigherLevel'])
+            try:
+                self.level=match['level']
+                self.description=build_spell_description(match)
+            except Exception as exc: #5etools data missing keys or unexpectedly shaped: the sheet must still open
+                write_crash(f"spell '{self.lookup}' - spell data could not be used", None, exc)
+                try: self.level=int(spelldict['LEVEL']) #the sheet's own level marker is the safe fallback
+                except (KeyError,ValueError): self.level=0
+                self.description=f"{numsuffix(self.level)}-level spell (description unavailable)"
         else:
             if 'LEVEL' in spelldict: 
                 try: self.level=int(spelldict['LEVEL'])
