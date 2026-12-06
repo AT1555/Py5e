@@ -72,6 +72,21 @@ class Equipment():
             elif mod[0]=='AC' and self.maxdex is not None: self.c.cstats[mod[0]]-=self.ACadded
             else: self.c.cstats[mod[0]]-=mod[1]
         self.update(upc=True,upe=True)
+    def recomputeAC(self):
+        #enable() snapshots ACadded at equip time; if DEX changes later (Edit Character,
+        #or another item/feature with a DEX MOD), a MAXDEX-capped armor's stored AC
+        #contribution is stale and the cap leaks. Re-derive the contribution from the
+        #current DEX using enable()'s exact branch conditions; a no-op when nothing
+        #changed. (Items with multiple AC mods are already broken by the single ACadded
+        #snapshot - enable()/disable() misbehave there too - and this shifts their
+        #numbers rather than fixing them; per-mod tracking is the durable fix, out of scope.)
+        if not self.equipped: return
+        for mod in self.mods:
+            if mod[0]=='AC' and self.maxdex is not None:
+                if self.maxdex!=0 and self.maxdex>=statmod(self.c.cstats['DEX']): new=mod[1] #under the cap: full contribution
+                else: new=mod[1]+self.maxdex-statmod(self.c.cstats['DEX']) #capped (incl. heavy armor): DEX part held at the cap
+                self.c.cstats['AC']+=new-self.ACadded
+                self.ACadded=new
     def toggle(self):
         if self.equipped: self.disable()            
         else: self.enable()

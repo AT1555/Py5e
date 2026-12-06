@@ -210,6 +210,12 @@ class SpellDialog(QDialog5e):
         self.addButtonBox(mainLayout)
         if oldSpell is not None:
             self.name.setText(oldSpell.name)
+            if oldSpell.lookup and oldSpell.lookup not in masterspellsdict:
+                #the lookup name is no longer in the spell database (renamed or removed upstream):
+                #keep it listed and selected, so accepting an unrelated edit can't silently clear
+                #LOOKUP and drop the spell's description link on the next save. If the database
+                #ever provides the name again, the link re-resolves on load.
+                self.lookup.insertItem(0,oldSpell.lookup)
             self.lookup.setCurrentText(oldSpell.lookup)
             self.level.setValue(oldSpell.level) #pre-fill the level: for custom spells (no lookup) the dialog's level is what gets saved, so a blank field would reset the spell to a cantrip on every edit
             self.description.setText(unescape_text(oldSpell.text))

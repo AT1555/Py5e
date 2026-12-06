@@ -136,6 +136,7 @@ class Character():
     def update(self):
         if self.stats['HP']>self.cstats['MAXHP']: self.stats['HP']=self.cstats['MAXHP']
         if self.stats['HP']<0: self.stats['HP']=0 #HP floors at 0 rather than going negative
+        for equip in self.equiplist: equip.recomputeAC() #keep MAXDEX-capped AC contributions honest when DEX changes
         for skill in self.allskills: #computed here, the single computation site; MainWindow.update only displays the results
             training=''
             bonus=self.cstats[skill[0]]

@@ -3,13 +3,15 @@ addButtonBox) and the entity-dialog constructors (EquipDialog/FeatureDialog
 now take the character first, matching AbilityDialog).
 """
 from unittest import mock
+
+import pytest
 from PySide6.QtWidgets import QDialogButtonBox
 
 from abilities import AbilityDialog
 from equipment import EquipDialog
 from features import Feature, FeatureDialog
 from items import ItemDialog
-from spells import SpellDialog, load_spells
+from spells import Spell, SpellDialog, load_spells
 
 
 def test_validate_name_nonempty_returns_true(character, qapp):
@@ -67,3 +69,32 @@ def test_each_dialog_has_button_box(character, qapp):
     ]
     for d in dialogs:
         assert d.findChild(QDialogButtonBox) is not None, f'{type(d).__name__} is missing its button box'
+
+
+# --- spell lookup pre-fill (regression: a lookup renamed/removed upstream used to
+# --- be silently cleared when an edit dialog was accepted, dropping the spell's
+# --- description link on the next save)
+
+def test_spell_dialog_preserves_orphaned_lookup(character, qapp):
+    spell = Spell({'NAME': 'Custom', 'LOOKUP': 'A Spell That No Longer Exists', 'LEVEL': '3'}, character)
+    dialog = SpellDialog({}, spell)  # empty database: the lookup is orphaned
+    assert dialog.lookup.currentText() == 'A Spell That No Longer Exists'
+    assert dialog.getData()['LOOKUP'] == 'A Spell That No Longer Exists'
+
+def test_spell_dialog_empty_lookup_unaffected(character, qapp):
+    #the truly-empty lookup case is the legacy LOOKUP=0 marker: a dict with no
+    #LOOKUP key defaults the lookup to NAME (spells.py), which is not empty
+    spell = Spell({'NAME': 'Custom', 'LOOKUP': '0', 'LEVEL': '3'}, character)
+    dialog = SpellDialog({}, spell)
+    assert dialog.lookup.currentText() == ''
+    assert dialog.getData()['LOOKUP'] == ''
+
+def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
+    #guard against the fix breaking the normal path; skips on a checkout with no spell data
+    spells = load_spells()
+    if not spells: pytest.skip('no 5etools spell data available')
+    name = sorted(spells)[0]
+    spell = Spell({'NAME': name, 'LOOKUP': name}, character)
+    dialog = SpellDialog(spells, spell)
+    assert dialog.lookup.currentText() == name
+    assert dialog.getData()['LOOKUP'] == name
