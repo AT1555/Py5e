@@ -47,14 +47,14 @@ def character(qapp):
 
 @pytest.fixture
 def loaded_character(qapp):
-    """A fresh Character loaded from the bundled Autumn.5e sample sheet.
+    """A fresh Character loaded from the bundled TestCharacter.5e test sheet.
 
     Function-scoped so each test gets an independent sheet it can mutate
     (move/delete) without affecting other tests.
     """
     from character import Character
     c = Character('TEST')
-    c.load(str(PROJECT_ROOT / 'Autumn.5e'))
+    c.load(str(PROJECT_ROOT / 'TestCharacter.5e'))
     qapp.processEvents()
     yield c
     _dispose(qapp, c)

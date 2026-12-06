@@ -1,0 +1,366 @@
+%%CHARACTER
+NAME=Test Character
+CLASS=Demo 1, Test 3
+HP=24
+MAXHP=25
+TEMPHP=5
+SPEED=30
+STR=16
+DEX=8
+CON=12
+INT=10
+WIS=8
+CHA=7
+PRO=5
+SAVETHROWS=STR,CON,DEX
+SKILLS=Acrobatics,Athletics,Intimidation,Investigation,Perception,Persuasion
+EXPERT=Athletics,Perception
+CASTINGSTAT=INT
+LANGUAGES=Common,Draconic,Elvish,Infernal
+PROFS=Gaming Sets,Light Armor,Percussion Instruments,Shortswords,Thieves' Tools
+COLOR=210,215,220
+FONTCOLOR=50,0,100
+FONTSIZE=10
+
+%%ATTRIBUTES
+%ABILITY
+NAME=Bardic Inspiration (d10)
+MAX=CHA
+REMAINING=3
+REST=SR
+SPELLSLOT=NO
+TEXT=You can inspire others through stirring words or music. To do so, you use a bonus action on your turn to choose one creature other than yourself within 60 feet of you who can hear you. That creature gains one Bardic Inspiration die, a d6.\Once within the next 10 minutes, the creature can roll the die and add the number rolled to one ability check, attack roll, or saving throw it makes. The creature can wait until after it rolls the d20 before deciding to use the Bardic Inspiration die, but must decide before the DM says whether the roll succeeds or fails. Once the Bardic Inspiration die is rolled, it is lost. A creature can have only one Bardic Inspiration die at a time.\You can use this feature a number of times equal to your Charisma modifier (a minimum of once). You regain any expended uses when you finish a long rest.\Your Bardic Inspiration die changes when you reach certain levels in this class. The die becomes a d8 at 5th level, a d10 at 10th level, and a d12 at 15th level.
+
+%ABILITY
+NAME=Athletic Surge
+MAX=Athletics
+REMAINING=4
+REST=SR
+SPELLSLOT=NO
+TEXT=Maximum uses equal your Athletics bonus - expertise and Strength buffs (like the Sword of Strength +3) raise it automatically, and the maximum refreshes if the underlying bonus changes. Expended uses return on a Short Rest.
+
+%ABILITY
+NAME=Heroic Luck
+MAX=PRO
+REMAINING=2
+REST=LR
+SPELLSLOT=NO
+TEXT=Maximum uses equal your proficiency bonus. Expended uses return on a Long Rest.
+
+%ABILITY
+NAME=Mountain's Endurance
+MAX=1
+REMAINING=1
+REST=LR
+SPELLSLOT=NO
+TEXT=Dig deep once per day. Mark it spent when you push through; it returns on a Long Rest.
+
+%ABILITY
+NAME=Inspiration
+MAX=0
+REMAINING=0
+REST=
+SPELLSLOT=NO
+TEXT=The DM's Inspiration. Track it here; the DM decides when it is granted, so the maximum is managed outside the sheet.
+
+%ABILITY
+NAME=1st Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Spell slots for 1st-level spells. Expended slots return on a Long Rest.
+
+%ABILITY
+NAME=1st Level Warlock Spells
+MAX=4
+REMAINING=3
+REST=SR
+SPELLSLOT=YES
+TEXT=Pact Magic slots - they all return on a Short Rest, unlike the Long Rest track above. A second 1st-level track.
+
+%ABILITY
+NAME=2nd Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Expended slots of this level return on a Long Rest.
+
+%ABILITY
+NAME=3rd Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Expended slots of this level return on a Long Rest.
+
+%ABILITY
+NAME=4th Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Expended slots of this level return on a Long Rest.
+
+%ABILITY
+NAME=5th Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Expended slots of this level return on a Long Rest.
+
+%ABILITY
+NAME=6th Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Expended slots of this level return on a Long Rest.
+
+%ABILITY
+NAME=7th Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Expended slots of this level return on a Long Rest.
+
+%ABILITY
+NAME=8th Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Expended slots of this level return on a Long Rest.
+
+%ABILITY
+NAME=9th Level Spells
+MAX=4
+REMAINING=3
+REST=LR
+SPELLSLOT=YES
+TEXT=Expended slots of this level return on a Long Rest.
+
+%EQUIP
+NAME=Contacts
+MODS=Perception (P):+2
+EQUIPPED=YES
+TEXT=Cybernetic ocular implants. Grants a +2 bonus to passive Perception.
+
+%EQUIP
+NAME=Glasses
+MODS=Perception:+2
+EQUIPPED=YES
+TEXT=Archivist's monocle. +2 bonus to Perception checks.
+
+%EQUIP
+NAME=Amulet of Vitality
+MODS=MAXHP:+5
+EQUIPPED=YES
+TEXT=+5 to your maximum hit points while worn. A Long Rest restores HP to the boosted maximum.
+
+%EQUIP
+NAME=Boots of Speed
+MODS=SPEED:+10
+EQUIPPED=YES
+TEXT=+10 feet of movement while worn.
+
+%EQUIP
+NAME=Leather Armor
+MODS=AC:+1
+TEXT=Light armor. +1 AC with no cap on your Dexterity bonus.
+
+%EQUIP
+NAME=Scale Maille
+MODS=AC:+4
+MAXDEX=+2
+TEXT=Medium armor. +4 AC, and your Dexterity bonus to AC is capped at +2.
+
+%EQUIP
+NAME=Plate Armor
+MODS=AC:+8
+MAXDEX=+0
+TEXT=Heavy armor. +8 AC, but your Dexterity bonus to AC is capped at 0.
+
+%EQUIP
+NAME=Ring of Dexterity
+MODS=DEX:+4
+TEXT=+4 Dexterity while equipped, affecting checks, saves, and Dexterity-based attacks.
+
+%EQUIP
+NAME=Ring of Protection
+MODS=AC:+1
+TEXT=+1 AC while equipped. Stacks with armor and shields.
+
+%EQUIP
+NAME=Shield
+MODS=AC:+3
+HITDAMAGE=1 1d4+1
+SCALING=STR
+PROF=YES
+EQUIPPED=YES
+TEXT=+3 AC. The spiked boss doubles as an improvised weapon: +1 to hit and 1d4+1 damage.
+
+%EQUIP
+NAME=Sword of Strength +3
+MODS=STR:+2
+HITDAMAGE=3 1d8+3
+SCALING=STR
+PROF=YES
+EQUIPPED=YES
+TEXT=+2 Strength while equipped. As a proficient weapon, its to-hit bonus includes your proficiency bonus and your Strength modifier.
+
+%EQUIP
+NAME=Assassin's Dagger
+HITDAMAGE=0 1d4
+SCALING=DEX
+TEXT=A finesse dagger you have not trained with: the to-hit bonus omits your proficiency bonus, and this character's low Dexterity makes that visible.
+
+%SPELL
+NAME=Thunderclap
+LOOKUP=Thunderclap
+LEVEL=0
+PREP=1
+TEXT=A reliable opener. The burst is audible hundreds of feet away, so stealth follows the thunder.
+
+%SPELL
+NAME=Message
+LOOKUP=Message
+LEVEL=0
+PREP=1
+TEXT=Whispered conversation across the battlefield; only the target hears it.
+
+%SPELL
+NAME=Chromatic Orb
+LOOKUP=Chromatic Orb
+LEVEL=1
+PREP=1
+TEXT=Choose the damage type to match whatever the party has not seen resist yet.
+
+%SPELL
+NAME=Sleep
+LOOKUP=Sleep
+LEVEL=1
+PREP=1
+TEXT=The most powerful single-target disable at this level. Count HP points before casting.
+
+%SPELL
+NAME=Mind Spike
+LOOKUP=Mind Spike
+LEVEL=2
+PREP=1
+TEXT=A silent ranged attack that also reads the target's mind on a hit.
+
+%SPELL
+NAME=Misty Step (B)
+LOOKUP=Misty Step
+LEVEL=2
+PREP=0
+TEXT=
+
+%SPELL
+NAME=Slow
+LOOKUP=Slow
+LEVEL=3
+PREP=1
+TEXT=Halves the enemy's attacks and speed, and denies reactions. Swing the action economy.
+
+%SPELL
+NAME=Fireball
+LOOKUP=Fireball
+LEVEL=3
+PREP=1
+TEXT=Mind the radius: allies within 20 feet of the burst also take the damage.
+
+%SPELL
+NAME=Dimension Door
+LOOKUP=Dimension Door
+LEVEL=4
+PREP=1
+TEXT=An instant escape or repositioning to a spot you have seen.
+
+%SPELL
+NAME=Teleportation Circle
+LOOKUP=Teleportation Circle
+LEVEL=5
+PREP=1
+TEXT=A permanent circle; pair it with a second circle to build a network.
+
+%SPELL
+NAME=Spectral Lantern
+LOOKUP=
+LEVEL=5
+PREP=1
+TEXT=Homebrew 5th-level conjuration. This entry has no lookup: the description below is entirely custom.\Casting Time: 1 action\Range: 120 feet\Components: V, S\Duration: 1 hour\You conjure a lantern of pale fire. It sheds bright light in a 20-foot radius and dim light for an equal amount, and it hovers at a point you choose within range. The lantern cannot be attacked, and its light cannot be dispelled by an effect of 4th level or lower. As a bonus action on your turn, you can dim or brighten its glow within those radii.
+
+%SPELL
+NAME=Wall of Ice
+LOOKUP=Wall of Ice
+LEVEL=6
+PREP=1
+TEXT=A versatile barrier: shape it, split it, or use the escaping fog for total cover.
+
+%SPELL
+NAME=Plane Shift
+LOOKUP=Plane Shift
+LEVEL=7
+PREP=1
+TEXT=The party's escape hatch between planes. Note the destination sigils carefully.
+
+%SPELL
+NAME=Antimagic Field
+LOOKUP=Antimagic Field
+LEVEL=8
+PREP=1
+TEXT=Magic goes dark inside the sphere - including your own. Time it for the enemy's casters.
+
+%SPELL
+NAME=Time Stop
+LOOKUP=Time Stop
+LEVEL=9
+PREP=1
+TEXT=Two full turns of uncontested action. Set up the finisher.
+
+%FEATURE
+NAME=Observant
+MODS=Perception (P):+5, Investigation (P):+5
+TEXT=You can read lips, and you have a +5 bonus in passive Perception and passive Investigation.
+
+%FEATURE
+NAME=Armor Bonus
+MODS=AC:+5
+TEXT=+5 AC. An example of a feature that passively modifies stats: the bonus applies on load and disappears if the feature is deleted.
+
+%FEATURE
+NAME=Jack of All Trades
+TEXT=Starting at 2nd level, you can add half your proficiency bonus, rounded down, to any ability check you make that does not already include your proficiency bonus.
+
+%FEATURE
+NAME=Tough
+MODS=MAXHP:+10
+TEXT=+10 to your maximum hit points. Features and equipment stack into the same maximum: this sheet's 25 base HP becomes 40 with Tough and the Amulet of Vitality.
+
+%FEATURE
+NAME=Lucky
+TEXT=Once per short rest, reroll one failed attack roll, ability check, or saving throw and use the new result. A pure-description feature: no stat modifiers, just text.
+
+%%BACKPACK
+Gold:100:
+Beers:2:Really nice ones! Even if they are a bit warm now...
+Health Potions:1:Never leave home without them.
+Spell Scroll (Fireball):1:One use of Fireball without expending a spell slot.
+Climber's Kit:1:Enough for the canyon crossing and the castle wall.
+Rope (Hemp):50:Fifty feet - the standard adventurer's solution.
+Everburning Torch:1:Never needs relighting; the party's light source of record.
+
+%%NOTES
+Test Character - a reference sheet that doubles as a live example of Py5e's tracking.
+- Dynamic maximums: Bardic Inspiration (d10) uses CHA, Athletic Surge uses the Athletics skill bonus, and Heroic Luck uses the proficiency bonus; they refresh when the underlying value changes.
+- Stacked maximums: base 25 HP, plus Tough (+10) and the Amulet of Vitality (+5) while worn. A Long Rest restores to the boosted maximum.
+- Rests: Long Rest returns LR and SR abilities and clears Temp HP. Short Rest returns SR abilities. Next Day returns Day abilities.
+- Equipment: equip and unequip with the checkbox button; capped armor (Plate, Scale) limits the Dexterity bonus to AC.
+- Right-click any ability, equipment, feature, item, or spell to Edit, Delete, or Move Up/Down.
+%%VERSION
+2026_07_18

@@ -13,6 +13,7 @@ from gui.inventory import InventoryPage
 from gui.notes_page import NotesPage
 from gui.main_page import MainPage
 from utilities import statmod
+from crashlog import write_crash
 
 class Character():
     def __init__(self,currentversion): #initalize blank character
@@ -168,8 +169,6 @@ class Character():
         self.update()
     def save(self,filepath):
         self.update()
-        self.gui.setWindowTitle(filepath.split('/')[-1].split('\\')[-1])
-        self.filepath=filepath
         with open(filepath,'w',encoding='utf-8') as file:
             file.write(f"%%CHARACTER\nNAME={self.name}\nCLASS={self.classes}\n")
             for i in self.stats: 
@@ -211,6 +210,11 @@ class Character():
             for item in self.backpacklist:file.write(item.save())
             file.write(f"\n%%NOTES\n{self.gui.notesPage.notes.toPlainText()}")
             file.write(f"\n%%VERSION\n{self.currentversion}") #newline ensures the marker starts its own line even if the notes have no trailing newline
+        #the file now reflects the sheet: retitle and mark it clean, but only after a successful
+        #write - a failed save must leave the sheet marked modified so closing still confirms
+        self.filepath=filepath
+        self.gui.setWindowTitle(filepath.split('/')[-1].split('\\')[-1])
+        self.gui.quitAllowed=True
 
 
 class MainWindow(QMainWindow5e):
@@ -346,19 +350,28 @@ class MainWindow(QMainWindow5e):
     def saveAs(self):
         filepath,selectedfilter=QFileDialog.getSaveFileName(self,"Save File","","Py5e Files (*.5e);;All Files (*)")
         if filepath=='': return #canceling the dialog returns an empty path, which would crash save() on open('')
-        self.c.save(filepath)
-        self.quitAllowed=True
+        self.c.save(filepath) #Character.save marks the sheet clean itself
     def save(self):
         if self.c.filepath is not None: 
-            self.c.save(self.c.filepath)
-            self.quitAllowed=True
+            self.c.save(self.c.filepath) #Character.save marks the sheet clean itself
         else: self.saveAs()
     def save_and_quit(self):
         self.save()
         self.close()
     def askToQuit(self):
-        reply=QMessageBox.question(self,"Confirm Exit","Are you sure you want to quit?", QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
-        if reply==QMessageBox.Yes: return True
+        #a modified sheet offers Save / Discard / Cancel instead of a bare Yes/Cancel,
+        #so closing never silently throws away the session's work
+        reply=QMessageBox.question(self,"Unsaved Changes","You have unsaved changes.",QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,QMessageBox.Save)
+        if reply==QMessageBox.Save:
+            try: self.save()
+            except Exception as exc:
+                path=write_crash('save on quit failed', self.c.currentversion, exc)
+                QMessageBox.critical(self,'Save Failed',f'The sheet could not be saved. Details were written to: {path}')
+                return False #the sheet stays open and marked modified
+            #save() marks the sheet clean on success; a canceled Save As (or any other
+            #save that does not complete) leaves it dirty and keeps the window open
+            return self.quitAllowed
+        elif reply==QMessageBox.Discard: return True
         else: return False
     def closeEvent(self,event): #intercept close events to prompt to exit unless save_and_quit has been called
         if self.quitAllowed: event.accept()

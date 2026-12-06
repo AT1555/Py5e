@@ -18,18 +18,23 @@ def test_save_load_roundtrip(loaded_character, tmp_path, qapp):
     assert c2.name == c.name
     assert c2.classes == c.classes
     assert c2.stats['MAXHP'] == c.stats['MAXHP']
+    assert c2.stats['HP'] == c.stats['HP']
+    assert c2.stats['TEMPHP'] == c.stats['TEMPHP']
+    assert c2.stats['SPEED'] == c.stats['SPEED']
     assert c2.stats['STR'] == c.stats['STR']
     assert c2.stats['DEX'] == c.stats['DEX']
+    assert c2.caststat == c.caststat
     assert len(c2.abilitylist) == len(c.abilitylist)
     assert len(c2.equiplist) == len(c.equiplist)
     assert len(c2.featurelist) == len(c.featurelist)
     assert len(c2.backpacklist) == len(c.backpacklist)
-    assert len(c2.savethrows) == len(c.savethrows)
-    assert len(c2.skills) == len(c.skills)
-    assert len(c2.experts) == len(c.experts)
-    assert len(c2.langs) == len(c.langs)
-    assert len(c2.profs) == len(c.profs)
+    assert c2.savethrows == c.savethrows
+    assert c2.skills == c.skills
+    assert c2.experts == c.experts
+    assert c2.langs == c.langs
+    assert c2.profs == c.profs
     assert _spell_count(c2) == _spell_count(c)
+    assert c2.notes == c.notes
     assert c2.color == c.color
     assert c2.fontcolor == c.fontcolor
 
@@ -46,3 +51,22 @@ def test_saved_file_has_version_marker(loaded_character, tmp_path):
     # the marker must start on its own line even when notes lack a trailing newline
     idx = text.index('%%VERSION')
     assert idx == 0 or text[idx - 1] == '\n'
+
+
+def test_bundled_sheet_saves_byte_stably(loaded_character, tmp_path, qapp):
+    # open the bundled sheet and save it, reopen that save and save again: the
+    # second save must be byte-for-byte identical to the first. The first save
+    # may normalize the hand-authored file (e.g. blank lines around notes), but
+    # everything after it must be stable, so the sheet never churns unnecessarily.
+    from character import Character
+    c = loaded_character
+    first = tmp_path / 'stable_first.5e'
+    second = tmp_path / 'stable_second.5e'
+    c.save(str(first))
+    c2 = Character('TEST')
+    c2.load(str(first))
+    qapp.processEvents()
+    c2.save(str(second))  # marks c2 clean, so closing below needs no prompt
+    c2.gui.close()
+    qapp.processEvents()
+    assert first.read_bytes() == second.read_bytes()

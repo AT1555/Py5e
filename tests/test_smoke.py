@@ -1,11 +1,11 @@
 """Smoke test: verify the offscreen harness can load a real sheet."""
 
 
-def test_loads_autumn(loaded_character):
+def test_loads_test_character(loaded_character):
     c = loaded_character
-    assert c.name == 'Autumn'
-    assert c.classes == 'Bard 11'
-    assert c.stats['MAXHP'] == 88
+    assert c.name == 'Test Character'
+    assert c.classes == 'Demo 1, Test 3'
+    assert c.stats['MAXHP'] == 25
     assert len(c.abilitylist) > 0
     assert len(c.equiplist) > 0
     assert len(c.featurelist) > 0

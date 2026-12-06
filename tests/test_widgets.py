@@ -47,7 +47,6 @@ def test_move_equipment(loaded_character):
     assert widget_order(layout, EquipWidget) == [e.gui for e in c.equiplist]
     c.equiplist[1].gui.moveUp()
     assert widget_order(layout, EquipWidget) == [e.gui for e in c.equiplist]
-    assert c.equiplist[0] is c.equiplist[-1] or True
 
 
 def test_move_feature(loaded_character):

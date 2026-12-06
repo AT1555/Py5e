@@ -62,3 +62,5 @@ See [CHANGELOG.md](CHANGELOG.md) for the full version history.
 ## Attribution
 
 Py5e is an unofficial, fan-made tool. *Dungeons & Dragons* fifth edition is a product of Wizards of the Coast. Spell data is sourced from the 5e.tools project.
+
+Py5e was created by Anthony Taylor, who wrote the program from July 2021 through November 2026. Since November 2026, it has been maintained and updated by Anthony Taylor with assistance from Qwen3.8:27B and Qwen4-35B-A3B.

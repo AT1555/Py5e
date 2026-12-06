@@ -113,7 +113,7 @@ def test_dynamic_max_survives_save_reload(loaded_character, qapp, tmp_path):
     qapp.processEvents()
     bardic = next(a for a in c2.abilitylist if a.name == 'Bardic Inspiration (d10)')
     assert bardic.maxnumraw == 'CHA'
-    assert bardic.maxnum == statmod(c2.cstats['CHA'])
+    assert bardic.maxnum == max(1, statmod(c2.cstats['CHA']))  # maximums floor at 1 use (the test sheet's CHA is low)
     c2.gui.quitAllowed = True
     c2.gui.close()
     qapp.processEvents()
