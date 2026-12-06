@@ -17,21 +17,25 @@ class Equipment():
         self.load(equipdict)
         self.update()
     def load(self,equipdict):
-        if 'NAME' in equipdict: self.name=equipdict['NAME']
-        else: self.name='?'
-        if 'MODS' in equipdict: 
-            self.mods=parseMods(equipdict['MODS'], self.c.modKeys, f"equipment '{self.name}'")
-        if 'HITDAMAGE' in equipdict: self.hitdamage=[int(equipdict['HITDAMAGE'].split()[0]),equipdict['HITDAMAGE'].split()[1]]
-        if 'SCALING' in equipdict: self.scaling=equipdict['SCALING']
+        #data keys absent from equipdict mean "cleared", not "keep the old value": the edit
+        #dialog omits fields the user emptied. At construction the resets are identical to
+        #the __init__ defaults, so file loading is unaffected. EQUIPPED is the exception -
+        #the edit flow manages equip state itself and never emits the key.
+        self.name=equipdict.get('NAME','?')
+        self.mods=parseMods(equipdict.get('MODS',''), self.c.modKeys, f"equipment '{self.name}'")
+        hitdamage=equipdict.get('HITDAMAGE','')
+        self.hitdamage=[int(hitdamage.split()[0]),hitdamage.split()[1]] if hitdamage.strip() else [0,0] #token split unchanged (see B5: spaces in the damage part are a known migration-era issue)
+        self.scaling=equipdict.get('SCALING','no')
+        self.prof=equipdict.get('PROF','').strip().lower() in ('y','yes')
+        maxdex=equipdict.get('MAXDEX','')
+        self.maxdex=int(maxdex) if maxdex.strip() else None
         if 'EQUIPPED' in equipdict: #tuple membership, not substring: 'e' in 'yes' used to match
             if equipdict['EQUIPPED'].strip().lower() in ('y','yes'): self.equipped=True
             elif equipdict['EQUIPPED'].strip().lower() in ('n','no'): self.equipped=False
-        if 'PROF' in equipdict:
-            if equipdict['PROF'].strip().lower() in ('y','yes'): self.prof=True
-        if 'MAXDEX' in equipdict: self.maxdex=int(equipdict['MAXDEX'])
         if 'TEXT' in equipdict: 
             self.text=escape_text(equipdict['TEXT'])
             self.description=unescape_text(equipdict['TEXT'])
+        else: self.text=''; self.description='(No Description)'
         if self.equipped: self.enable()
     def update(self,upc=False,upe=False): #need to update again after character update if ability scores change for calculating to hit and damage, prevent infinite recursion with upc and upe
         tempstring=f"{self.name}"
