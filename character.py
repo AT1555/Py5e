@@ -1,3 +1,5 @@
+import os
+
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QLabel, QWidget, QTabWidget, QInputDialog, QFileDialog, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QCheckBox, QComboBox
 from PySide6.QtCore import Qt
@@ -171,47 +173,65 @@ class Character():
         self.update()
     def save(self,filepath):
         self.update()
-        with open(filepath,'w',encoding='utf-8',newline='\n') as file: #LF on every platform: a sheet is byte-identical no matter which machine saved it (loads use universal newlines, so existing CRLF sheets still read fine)
-            file.write(f"%%CHARACTER\nNAME={self.name}\nCLASS={self.classes}\n")
-            for i in self.stats: 
-                if 'GOLD' not in i: #GOLD will become a backpack item now. To be removed in a future version
-                    file.write(f"{i}={self.stats[i]}\n")
-            if len(self.savethrows)>0:
-                savethrowstring='SAVETHROWS='
-                for savethrow in self.savethrows: savethrowstring+=f'{savethrow},'
-                file.write(savethrowstring[:-1]+'\n')
-            if len(self.skills)>0:
-                skillstring='SKILLS='
-                for skill in self.skills: skillstring+=f'{skill},'
-                file.write(skillstring[:-1]+'\n')
-            if len(self.experts)>0:
-                expertstring='EXPERT='
-                for expert in self.experts: expertstring+=f'{expert},'
-                file.write(expertstring[:-1]+'\n')
-            if self.caststat!='': file.write('CASTINGSTAT='+self.caststat+'\n')
-            langsstring='LANGUAGES='
-            if len(self.langs)>0:
-                for lang in self.langs: langsstring+=f'{lang},'
-                file.write(langsstring[:-1]+'\n')
-            else: file.write(langsstring+'\n')
-            profsstring='PROFS='
-            if len(self.profs)>0:
-                for prof in self.profs: profsstring+=f'{prof},'
-                file.write(profsstring[:-1]+'\n')
-            else: file.write(profsstring+'\n')
-            file.write(f"COLOR={self.color[0]},{self.color[1]},{self.color[2]}\n")
-            file.write(f"FONTCOLOR={self.fontcolor[0]},{self.fontcolor[1]},{self.fontcolor[2]}\n")
-            file.write(f"FONTSIZE={self.fontsize}\n")
-            file.write('\n%%ATTRIBUTES\n')
-            for ability in self.abilitylist: file.write(ability.save())
-            for equip in self.equiplist: file.write(equip.save())
-            for level in self.spellbookdict: 
-                for spell in self.spellbookdict[level]: file.write(spell.save())
-            for feature in self.featurelist: file.write(feature.save())
-            file.write('%%BACKPACK\n')
-            for item in self.backpacklist:file.write(item.save())
-            file.write(f"\n%%NOTES\n{self.notes}") #the model is the source of truth: it syncs on every textChanged
-            file.write(f"\n%%VERSION\n{self.currentversion}") #newline ensures the marker starts its own line even if the notes have no trailing newline
+        #atomic save: the whole sheet is built in a temp file next to the target (same
+        #directory, so the rename stays atomic on one filesystem), fsynced, then moved
+        #into place with os.replace(). A failure mid-write (disk full, crash, a bug in an
+        #entity's save()) leaves the previously saved file intact instead of half-
+        #overwriting it, and the temp file is cleaned up. LF on every platform: a sheet is
+        #byte-identical no matter which machine saved it (loads use universal newlines, so
+        #existing CRLF sheets still read fine)
+        tmp=filepath+'.tmp'
+        try:
+            with open(tmp,'w',encoding='utf-8',newline='\n') as file:
+                file.write(f"%%CHARACTER\nNAME={self.name}\nCLASS={self.classes}\n")
+                for i in self.stats: 
+                    if 'GOLD' not in i: #GOLD will become a backpack item now. To be removed in a future version
+                        file.write(f"{i}={self.stats[i]}\n")
+                if len(self.savethrows)>0:
+                    savethrowstring='SAVETHROWS='
+                    for savethrow in self.savethrows: savethrowstring+=f'{savethrow},'
+                    file.write(savethrowstring[:-1]+'\n')
+                if len(self.skills)>0:
+                    skillstring='SKILLS='
+                    for skill in self.skills: skillstring+=f'{skill},'
+                    file.write(skillstring[:-1]+'\n')
+                if len(self.experts)>0:
+                    expertstring='EXPERT='
+                    for expert in self.experts: expertstring+=f'{expert},'
+                    file.write(expertstring[:-1]+'\n')
+                if self.caststat!='': file.write('CASTINGSTAT='+self.caststat+'\n')
+                langsstring='LANGUAGES='
+                if len(self.langs)>0:
+                    for lang in self.langs: langsstring+=f'{lang},'
+                    file.write(langsstring[:-1]+'\n')
+                else: file.write(langsstring+'\n')
+                profsstring='PROFS='
+                if len(self.profs)>0:
+                    for prof in self.profs: profsstring+=f'{prof},'
+                    file.write(profsstring[:-1]+'\n')
+                else: file.write(profsstring+'\n')
+                file.write(f"COLOR={self.color[0]},{self.color[1]},{self.color[2]}\n")
+                file.write(f"FONTCOLOR={self.fontcolor[0]},{self.fontcolor[1]},{self.fontcolor[2]}\n")
+                file.write(f"FONTSIZE={self.fontsize}\n")
+                file.write('\n%%ATTRIBUTES\n')
+                for ability in self.abilitylist: file.write(ability.save())
+                for equip in self.equiplist: file.write(equip.save())
+                for level in self.spellbookdict: 
+                    for spell in self.spellbookdict[level]: file.write(spell.save())
+                for feature in self.featurelist: file.write(feature.save())
+                file.write('%%BACKPACK\n')
+                for item in self.backpacklist:file.write(item.save())
+                file.write(f"\n%%NOTES\n{self.notes}") #the model is the source of truth: it syncs on every textChanged
+                file.write(f"\n%%VERSION\n{self.currentversion}") #newline ensures the marker starts its own line even if the notes have no trailing newline
+                file.flush()
+                os.fsync(file.fileno()) #push the bytes out before the rename: the sheet survives a power loss too
+            os.replace(tmp,filepath)
+        except BaseException:
+            #nothing was moved into place: remove the temp file and re-raise so the caller's
+            #error handling still runs (and the sheet stays marked modified)
+            try: os.remove(tmp)
+            except OSError: pass
+            raise
         #the file now reflects the sheet: retitle and mark it clean, but only after a successful
         #write - a failed save must leave the sheet marked modified so closing still confirms
         self.filepath=filepath

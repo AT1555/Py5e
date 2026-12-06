@@ -1,4 +1,7 @@
 """Tests for Character save/load fidelity."""
+import os
+
+import pytest
 
 
 def _spell_count(ch):
@@ -90,3 +93,36 @@ def test_saved_file_uses_lf_line_endings(loaded_character, tmp_path):
     out = tmp_path / 'lf.5e'
     loaded_character.save(str(out))
     assert b'\r' not in out.read_bytes()
+
+
+def test_save_failure_during_replace_leaves_previous_file_intact(loaded_character, tmp_path, monkeypatch):
+    #atomic save: the sheet is built in a temp file and moved into place with os.replace().
+    #If the move fails (or anything else goes wrong before it completes), the previously
+    #saved file must be untouched, the temp file cleaned up, and the sheet left dirty.
+    c = loaded_character
+    out = tmp_path / 'atomic.5e'
+    c.save(str(out))
+    original = out.read_text(encoding='utf-8')
+
+    c.name = 'Renamed After First Save'
+    c.markDirty()
+    assert c.gui.quitAllowed is False
+
+    def fail_replace(*args, **kwargs):
+        raise OSError('simulated disk failure')
+    monkeypatch.setattr(os, 'replace', fail_replace)
+
+    with pytest.raises(OSError):
+        c.save(str(out))
+
+    assert out.read_text(encoding='utf-8') == original  # the old sheet survives
+    assert not (tmp_path / 'atomic.5e.tmp').exists()    # no temp file left behind
+    assert c.gui.quitAllowed is False                   # still dirty: closing will prompt
+
+
+def test_successful_save_leaves_no_temp_file(loaded_character, tmp_path):
+    #the temp file is an implementation detail of the atomic write: it must never linger
+    out = tmp_path / 'clean_save.5e'
+    loaded_character.save(str(out))
+    assert out.exists()
+    assert list(tmp_path.glob('*.tmp')) == []
