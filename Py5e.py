@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QApplication, QVBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QLabel, QPushButton, QWidget, QMessageBox
 from PySide6.QtCore import Qt
 from glob import glob
 
@@ -6,8 +6,8 @@ from character import Character
 from spells import load_spells
 from gui.common import QMainWindow5e
 from update import UpdateWorker, UpdateWindow
-from crashlog import install_excepthook
-from utilities import rgb2hex
+from crashlog import install_excepthook, write_crash
+from utilities import rgb2hex, basename
 
 VERSION='2026_07_18'
 
@@ -15,6 +15,7 @@ class CharacterSelectWindow(QMainWindow5e):
     def __init__(self, version):
         super().__init__()
         self.version=version
+        self.chosen=None #the path picked by pickchar() (or 'NEW_CHARACTER'); read by __main__ after the window closes
         self.worker=None #set by __main__ once the UpdateWorker exists
         self.setWindowTitle("Py5e")
         font=QApplication.font()
@@ -76,14 +77,13 @@ class CharacterSelectWindow(QMainWindow5e):
                                     try: fontcolor=[int(i) for i in line.strip().split('=',1)[1].split(',')]
                                     except ValueError: pass #malformed color value: keep the default
                     except UnicodeDecodeError: pass
-                charbutton=QPushButton(text=file.split('/')[-1],clicked=lambda _, file=file: self.pickchar(infile=file))
+                charbutton=QPushButton(text=basename(file),clicked=lambda _, file=file: self.pickchar(infile=file))
                 charbutton.setStyleSheet(f"background-color: {rgb2hex(bkgcolor)}; color: {rgb2hex(fontcolor)}")
                 self.layout.addWidget(charbutton)
         self.layout.addWidget(self.statusLabel)
         self.statusLabel.setText(result['detail']+f"\n{len(masterspellsdict)} spells loaded.")
     def pickchar(self,*,infile):
-        global filename
-        filename=infile
+        self.chosen=infile
         self.close()
     def stopWorker(self, timeout=5000):
         #cooperative stop: the cancel is picked up at the worker's next check point; requests' per-request timeout bounds the rest
@@ -94,10 +94,19 @@ class CharacterSelectWindow(QMainWindow5e):
         self.stopWorker(5000)
         event.accept()
 
+def open_character(version, chosen):
+    #the phase boundary between the select window and the character session;
+    #raises on anything Character construction/load cannot handle - the caller decides the UX
+    c=Character(version)
+    if chosen=='NEW_CHARACTER':
+        c.show()
+        c.gui.editCharacter()
+    else: c.load(chosen)
+    return c
+
 if __name__=="__main__":
     install_excepthook(VERSION) #before any QApplication, so every phase is covered
     app=QApplication()
-    filename=None
     window=CharacterSelectWindow(VERSION)
     worker=UpdateWorker(VERSION)
     worker.progress.connect(window.setUpdateStatus)
@@ -105,12 +114,13 @@ if __name__=="__main__":
     window.worker=worker
     window.show()
     worker.start()
-    app.exec()
+    app.exec() #phase 1 ends when the select window closes (the last visible window)
     window.stopWorker(10000) #safety net so the process never exits on a live QThread
-    if filename is None: exit()
-    c=Character(VERSION)
-    if filename=='NEW_CHARACTER':
-        c.show()
-        c.gui.editCharacter()
-    else: c.load(filename)
-    app.exec() #reuse the same QApplication for the main window
+    if window.chosen is None: exit() #closed without choosing a sheet
+    try:
+        c=open_character(VERSION, window.chosen)
+    except Exception as exc: #a sheet we cannot open must not kill the session unexplained
+        path=write_crash('opening the character sheet failed', VERSION, exc)
+        QMessageBox.critical(None,'Py5e',f'That character could not be opened.\nDetails were written to: {path}')
+        exit()
+    app.exec() #phase 2: the character session
