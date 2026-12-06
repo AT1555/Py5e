@@ -126,3 +126,28 @@ def test_successful_save_leaves_no_temp_file(loaded_character, tmp_path):
     loaded_character.save(str(out))
     assert out.exists()
     assert list(tmp_path.glob('*.tmp')) == []
+
+
+def test_negative_quantity_is_intentional_and_round_trips(loaded_character, tmp_path, qapp):
+    #a negative quantity is a deliberate feature, not an unguarded spinbox: it records a
+    #debt or an item owed to the party (see the comment at ItemWidget.quantity). The in-sheet
+    #spinner and the add/edit dialog must both accept negative values, and the count must
+    #survive save/load like any other.
+    from character import Character
+    from items import ItemDialog
+    c = loaded_character
+    item = c.backpacklist[1]  # Beers; index 0 is Gold
+    item.gui.quantity.setValue(-2)  # fires valueChanged -> model sync + markDirty
+    assert item.quantity == -2
+    assert item.gui.quantity.minimum() < 0  # the in-sheet spinner is deliberately signed
+    dialog = ItemDialog(item)
+    assert dialog.number.minimum() < 0  # the add/edit dialog is deliberately signed too
+    assert dialog.number.value() == -2  # the edit dialog pre-fills the negative count
+    out = tmp_path / 'negative.5e'
+    c.save(str(out))
+    c2 = Character('TEST')
+    c2.load(str(out))
+    qapp.processEvents()
+    assert c2.backpacklist[1].quantity == -2  # the debt survives the round-trip
+    c2.gui.close()
+    qapp.processEvents()

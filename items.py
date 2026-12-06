@@ -29,6 +29,10 @@ class ItemWidget(ContextWidget):
     def __init__(self,entity):
         super().__init__(movable=True)
         self.entity=entity
+        #the negative range is intentional, not an unguarded spinbox: a negative quantity
+        #records a debt or an item owed to the party (e.g. "-2 Healing Potion" = the
+        #character owes the party two), so the range is deliberately signed - do not
+        #"fix" this by clamping to zero
         self.quantity=NoWheelSpinBox(minimum=-2147483648,maximum=2147483647,value=self.entity.quantity)
         self.quantity.valueChanged.connect(self.changeValue)
         self.quantity.setFixedWidth(self.quantity.sizeHint().height()*5)
@@ -63,6 +67,7 @@ class ItemDialog(QDialog5e):
         self.setLayout(mainLayout)
         formLayout=QFormLayout()
         self.name=QLineEdit()
+        #signed range on purpose: a negative quantity records a debt / item owed (see ItemWidget.quantity)
         self.number=NoWheelSpinBox(minimum=-2147483648,maximum=2147483647,value=0)
         self.text=QTextEdit()
         formLayout.addRow('Name:',self.name)
