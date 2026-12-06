@@ -82,3 +82,11 @@ def test_save_works_without_a_gui(tmp_path):
     text = out.read_text(encoding='utf-8')
     assert 'model-level notes' in text
     assert '%%VERSION' in text
+
+
+def test_saved_file_uses_lf_line_endings(loaded_character, tmp_path):
+    #sheets must be byte-identical regardless of which machine saved them:
+    #Windows text mode used to write CRLF
+    out = tmp_path / 'lf.5e'
+    loaded_character.save(str(out))
+    assert b'\r' not in out.read_bytes()

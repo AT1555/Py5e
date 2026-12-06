@@ -171,7 +171,7 @@ class Character():
         self.update()
     def save(self,filepath):
         self.update()
-        with open(filepath,'w',encoding='utf-8') as file:
+        with open(filepath,'w',encoding='utf-8',newline='\n') as file: #LF on every platform: a sheet is byte-identical no matter which machine saved it (loads use universal newlines, so existing CRLF sheets still read fine)
             file.write(f"%%CHARACTER\nNAME={self.name}\nCLASS={self.classes}\n")
             for i in self.stats: 
                 if 'GOLD' not in i: #GOLD will become a backpack item now. To be removed in a future version
