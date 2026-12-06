@@ -209,13 +209,14 @@ class Character():
             for feature in self.featurelist: file.write(feature.save())
             file.write('%%BACKPACK\n')
             for item in self.backpacklist:file.write(item.save())
-            file.write(f"\n%%NOTES\n{self.gui.notesPage.notes.toPlainText()}")
+            file.write(f"\n%%NOTES\n{self.notes}") #the model is the source of truth: it syncs on every textChanged
             file.write(f"\n%%VERSION\n{self.currentversion}") #newline ensures the marker starts its own line even if the notes have no trailing newline
         #the file now reflects the sheet: retitle and mark it clean, but only after a successful
         #write - a failed save must leave the sheet marked modified so closing still confirms
         self.filepath=filepath
-        self.gui.setWindowTitle(filepath.split('/')[-1].split('\\')[-1])
-        self.gui.quitAllowed=True
+        if self.gui is not None: #a model-level save has no window to retitle or clean
+            self.gui.setWindowTitle(filepath.split('/')[-1].split('\\')[-1])
+            self.gui.quitAllowed=True
 
 
 class MainWindow(QMainWindow5e):
@@ -300,7 +301,7 @@ class MainWindow(QMainWindow5e):
         self.bpPage=InventoryPage()
         self.tabs.addTab(self.bpPage,'Inventory')
         self.notesPage=NotesPage()
-        self.notesPage.notes.textChanged.connect(self.markDirty) #typing in Notes changes saved data, so it must mark the sheet modified
+        self.notesPage.notes.textChanged.connect(self.onNotesChanged) #typing in Notes changes saved data: sync the model and mark the sheet modified
         self.tabs.addTab(self.notesPage,'Notes')
 
     def showContent(self):
@@ -311,7 +312,7 @@ class MainWindow(QMainWindow5e):
         if len(self.c.spellbookdict['0'])>0: self.spellsPage.spellLVLLayouts['0'].addWidget(QLabel('Cantrips',alignment=Qt.AlignmentFlag.AlignCenter)) #only when the character actually has cantrips
         for level in self.c.spellbookdict: 
             for spell in self.c.spellbookdict[level]: spell.show()
-        self.notesPage.notes.setText(self.c.notes)
+        self.notesPage.notes.setText(self.c.notes) #setText fires textChanged -> onNotesChanged, which syncs the model to the widget's normalized text (keeps saves byte-stable)
     def update(self):
         if self.c.filepath is not None: self.setWindowTitle('*'+self.c.filepath.split('/')[-1].split('\\')[-1])
         self.mainPage.displayNameClass.setText(f"{self.c.name}\n{self.c.classes}")
@@ -346,6 +347,9 @@ class MainWindow(QMainWindow5e):
         #lightweight version of update()'s modified marker: set the unsaved flag and the '*' title, without rebuilding any displays
         self.quitAllowed=False
         if self.c.filepath is not None: self.setWindowTitle('*'+self.c.filepath.split('/')[-1].split('\\')[-1])
+    def onNotesChanged(self):
+        self.c.notes=self.notesPage.notes.toPlainText() #keep the model current so save() never needs the GUI
+        self.markDirty()
     def rest(self,restType):
         self.c.rest(restType)
     def saveAs(self):

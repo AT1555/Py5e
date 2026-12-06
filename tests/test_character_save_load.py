@@ -70,3 +70,15 @@ def test_bundled_sheet_saves_byte_stably(loaded_character, tmp_path, qapp):
     c2.gui.close()
     qapp.processEvents()
     assert first.read_bytes() == second.read_bytes()
+
+
+def test_save_works_without_a_gui(tmp_path):
+    #a model-level save has no window: notes and every other field come from the model
+    from character import Character
+    c = Character('TEST')  # never shown: c.gui is None
+    c.notes = 'model-level notes'
+    out = tmp_path / 'nogui.5e'
+    c.save(str(out))  # used to crash reading the notes widget / retitling the window
+    text = out.read_text(encoding='utf-8')
+    assert 'model-level notes' in text
+    assert '%%VERSION' in text

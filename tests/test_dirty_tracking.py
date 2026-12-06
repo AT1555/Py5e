@@ -42,6 +42,13 @@ def test_notes_edit_marks_dirty(loaded_character):
     assert c.gui.windowTitle().startswith('*')
 
 
+def test_notes_edit_syncs_the_model(loaded_character):
+    #the model is the source of truth for save(): typing must update c.notes, not just the widget
+    c = loaded_character
+    c.gui.notesPage.notes.setText('typed something')
+    assert c.notes == 'typed something'
+
+
 def test_save_marks_the_sheet_clean_at_the_model_layer(loaded_character, tmp_path):
     # a change dirties the sheet...
     c = loaded_character
