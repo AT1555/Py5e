@@ -11,6 +11,12 @@ from utilities import rgb2hex, basename
 
 VERSION='2026_07_18'
 
+def parse_color(text, default):
+    #'COLOR=r,g,b' line -> [r,g,b]; anything malformed (non-integer, wrong component count) keeps the default
+    try: values=[int(i) for i in text.split('=',1)[1].split(',')]
+    except ValueError: return default
+    return values if len(values)==3 else default
+
 class CharacterSelectWindow(QMainWindow5e):
     def __init__(self, version):
         super().__init__()
@@ -21,20 +27,20 @@ class CharacterSelectWindow(QMainWindow5e):
         font=QApplication.font()
         font.setPointSize(10)
         QApplication.setFont(font)
-        self.layout=QVBoxLayout()
-        # PENDING state: no spells loaded, no Character buttons yet (the worker finishes that)
+        # PENDING state: no spells loaded, no Character buttons yet (the worker finishes that);
+        # _buildContent swaps this whole panel out for the finished content
         self.titleLabel=QLabel('Select a Character')
         self.statusLabel=QLabel('Checking for updates & preparing spell data...')
         self.statusLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.statusLabel.setWordWrap(True)
-        self.closeButton=QPushButton('Close', clicked=self.close)
-        self.layout.addWidget(self.titleLabel)
-        self.layout.addWidget(self.statusLabel)
-        self.layout.addWidget(self.closeButton)
-        self.layout.addStretch()
-        widget=QWidget()
-        widget.setLayout(self.layout)
-        self.setCentralWidget(widget)
+        layout=QVBoxLayout()
+        layout.addWidget(self.titleLabel)
+        layout.addWidget(self.statusLabel)
+        layout.addWidget(QPushButton('Close', clicked=self.close))
+        layout.addStretch()
+        panel=QWidget()
+        panel.setLayout(layout)
+        self.setCentralWidget(panel)
     def setUpdateStatus(self, text):
         self.statusLabel.setText(text)
     def onUpdateDone(self, result):
@@ -46,42 +52,34 @@ class CharacterSelectWindow(QMainWindow5e):
             return
         self._buildContent(result)
     def _buildContent(self, result):
-        #clear the pending layout (the Close button goes away; title and status labels are kept and re-added)
-        if self.closeButton is not None:
-            self.layout.removeWidget(self.closeButton)
-            self.closeButton.setParent(None) #orphan it (deleteLater alone is not reliable on this PySide6)
-            self.closeButton.deleteLater()
-            self.closeButton=None
-        while self.layout.count()>0:
-            item=self.layout.takeAt(0)
-            w=item.widget()
-            if w is not None and w is not self.titleLabel and w is not self.statusLabel:
-                w.setParent(None)
-                w.deleteLater()
-        self.layout.addWidget(self.titleLabel)
-        self.layout.addWidget(QPushButton(text='New Character',clicked=lambda _, file='NEW_CHARACTER': self.pickchar(infile=file)))
+        #swap the pending panel out for the finished content: the two labels are re-parented
+        #into a fresh panel; setCentralWidget hides the pending panel (Close button included)
+        #and deleteLater frees it on the next event-loop pass
+        self.titleLabel.setParent(None)
+        self.statusLabel.setParent(None)
+        pending=self.centralWidget()
+        panel=QWidget()
+        layout=QVBoxLayout(panel)
+        layout.addWidget(self.titleLabel)
+        layout.addWidget(QPushButton(text='New Character',clicked=lambda _, file='NEW_CHARACTER': self.pickchar(infile=file)))
         masterspellsdict=load_spells() #now runs after the worker's downloads finish (latent ordering assumption fixed)
-        FiveEfiles=glob('*.5e')
-        if len(FiveEfiles)>0:
-            for file in FiveEfiles:
-                bkgcolor=[236,230,220]
-                fontcolor=[0,0,0]
-                for encoding in ['utf-8','cp1252']:
-                    try:
-                        with open(file,'r',encoding=encoding) as openfile:
-                            for line in openfile:
-                                if line.startswith('COLOR') and '=' in line:
-                                    try: bkgcolor=[int(i) for i in line.strip().split('=',1)[1].split(',')]
-                                    except ValueError: pass #malformed color value: keep the default
-                                elif line.startswith('FONTCOLOR') and '=' in line:
-                                    try: fontcolor=[int(i) for i in line.strip().split('=',1)[1].split(',')]
-                                    except ValueError: pass #malformed color value: keep the default
-                    except UnicodeDecodeError: pass
-                charbutton=QPushButton(text=basename(file),clicked=lambda _, file=file: self.pickchar(infile=file))
-                charbutton.setStyleSheet(f"background-color: {rgb2hex(bkgcolor)}; color: {rgb2hex(fontcolor)}")
-                self.layout.addWidget(charbutton)
-        self.layout.addWidget(self.statusLabel)
+        for file in sorted(glob('*.5e')):
+            bkgcolor=[236,230,220]
+            fontcolor=[0,0,0]
+            for encoding in ['utf-8','cp1252']:
+                try:
+                    with open(file,'r',encoding=encoding) as openfile:
+                        for line in openfile:
+                            if line.startswith('COLOR') and '=' in line: bkgcolor=parse_color(line,bkgcolor)
+                            elif line.startswith('FONTCOLOR') and '=' in line: fontcolor=parse_color(line,fontcolor)
+                except (UnicodeDecodeError,OSError): pass #non-utf-8 or unreadable sheet: keep the default colors
+            charbutton=QPushButton(text=basename(file),clicked=lambda _, file=file: self.pickchar(infile=file))
+            charbutton.setStyleSheet(f"background-color: {rgb2hex(bkgcolor)}; color: {rgb2hex(fontcolor)}")
+            layout.addWidget(charbutton)
+        layout.addWidget(self.statusLabel)
         self.statusLabel.setText(result['detail']+f"\n{len(masterspellsdict)} spells loaded.")
+        self.setCentralWidget(panel)
+        pending.deleteLater()
     def pickchar(self,*,infile):
         self.chosen=infile
         self.close()
