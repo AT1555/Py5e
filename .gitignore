@@ -13,3 +13,6 @@ __pycache__/
 # Windows shell artifacts
 Thumbs.db
 desktop.ini
+
+# Personal build notes (kept locally, not part of the repository)
+PowershellCommands.txt
