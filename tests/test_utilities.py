@@ -1,5 +1,5 @@
 """Pure-logic tests for utilities.py (no Qt required)."""
-from utilities import numsuffix, statmod, rgb2hex
+from utilities import numsuffix, statmod, rgb2hex, basename
 
 
 def test_numsuffix_ordinals():
@@ -46,3 +46,13 @@ def test_rgb2hex():
     assert rgb2hex([0, 0, 0]) == '#000000'
     assert rgb2hex([255, 255, 255]) == '#ffffff'
     assert rgb2hex([115, 0, 0]) == '#730000'
+
+
+def test_basename_handles_both_separators():
+    #the window-title logic must extract the basename from Windows-style and POSIX-style paths on any host
+    assert basename('C:\\Users\\AT\\Desktop\\Py5e\\Autumn.5e') == 'Autumn.5e'
+    assert basename('C:/Users/AT/Py5e/Autumn.5e') == 'Autumn.5e'
+    assert basename('/home/AT/Py5e/Autumn.5e') == 'Autumn.5e'
+    assert basename('Autumn.5e') == 'Autumn.5e'
+    assert basename('C:/data\\sheet.5e') == 'sheet.5e'  #mixed separators
+    assert basename('\\\\server\\share\\sheet.5e') == 'sheet.5e'  #UNC

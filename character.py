@@ -12,7 +12,7 @@ from gui.spells_page import SpellsPage
 from gui.inventory import InventoryPage
 from gui.notes_page import NotesPage
 from gui.main_page import MainPage
-from utilities import statmod
+from utilities import statmod, basename
 from crashlog import write_crash
 
 class Character():
@@ -127,7 +127,7 @@ class Character():
         else: self.notes=''
         self.show()
         self.update()
-        if self.filepath is not None: self.gui.setWindowTitle(self.filepath.split('/')[-1].split('\\')[-1])
+        if self.filepath is not None: self.gui.setWindowTitle(basename(self.filepath))
         self.gui.quitAllowed=True #override after inital load to permit quitting without saving
     def show(self):
         self.gui=MainWindow(self)
@@ -137,6 +137,7 @@ class Character():
         if self.stats['HP']>self.cstats['MAXHP']: self.stats['HP']=self.cstats['MAXHP']
         if self.stats['HP']<0: self.stats['HP']=0 #HP floors at 0 rather than going negative
         for equip in self.equiplist: equip.recomputeAC() #keep MAXDEX-capped AC contributions honest when DEX changes
+        hasjack='JACK' in [feat.name[:4].upper() for feat in self.featurelist] #computed once per update, not once per skill
         for skill in self.allskills: #computed here, the single computation site; MainWindow.update only displays the results
             training=''
             bonus=self.cstats[skill[0]]
@@ -148,7 +149,7 @@ class Character():
             elif skill[0] in self.skills or skill[0].replace(' (P)','') in self.skills: 
                 bonus+=self.cstats['PRO']
                 training+='*'
-            elif 'JACK' in [feat.name[:4].upper() for feat in self.featurelist]: bonus+=self.cstats['PRO']//2
+            elif hasjack: bonus+=self.cstats['PRO']//2
             self.cstats[skill[0]+'bonus']=bonus #save bonus for easier lookup
             self.cstats[skill[0]+'mark']=training #save the training marker for the GUI
         for ability in self.abilitylist: #keep dynamic (skill/score based) maximums current when stats or skill bonuses change
@@ -215,7 +216,7 @@ class Character():
         #write - a failed save must leave the sheet marked modified so closing still confirms
         self.filepath=filepath
         if self.gui is not None: #a model-level save has no window to retitle or clean
-            self.gui.setWindowTitle(filepath.split('/')[-1].split('\\')[-1])
+            self.gui.setWindowTitle(basename(filepath))
             self.gui.quitAllowed=True
 
 
@@ -314,7 +315,7 @@ class MainWindow(QMainWindow5e):
             for spell in self.c.spellbookdict[level]: spell.show()
         self.notesPage.notes.setText(self.c.notes) #setText fires textChanged -> onNotesChanged, which syncs the model to the widget's normalized text (keeps saves byte-stable)
     def update(self):
-        if self.c.filepath is not None: self.setWindowTitle('*'+self.c.filepath.split('/')[-1].split('\\')[-1])
+        if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
         self.mainPage.displayNameClass.setText(f"{self.c.name}\n{self.c.classes}")
         self.mainPage.displayHP.setText(f"HP: {self.c.stats['HP']}/{self.c.cstats['MAXHP']}") #denominator is the current (modified) max
         if self.c.stats['TEMPHP']>0: self.mainPage.displayTempHP.setText(f"{self.c.stats['TEMPHP']:+d}")
@@ -346,7 +347,7 @@ class MainWindow(QMainWindow5e):
     def markDirty(self):
         #lightweight version of update()'s modified marker: set the unsaved flag and the '*' title, without rebuilding any displays
         self.quitAllowed=False
-        if self.c.filepath is not None: self.setWindowTitle('*'+self.c.filepath.split('/')[-1].split('\\')[-1])
+        if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
     def onNotesChanged(self):
         self.c.notes=self.notesPage.notes.toPlainText() #keep the model current so save() never needs the GUI
         self.markDirty()

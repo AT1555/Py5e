@@ -24,6 +24,11 @@ def numsuffix(num):
 def statmod(stat):
     return int((stat-10)//2)
 
+def basename(path):
+    #the window-title logic must work with either separator on any platform:
+    #a path can contain backslashes (or forward slashes) regardless of the OS
+    return path.split('/')[-1].split('\\')[-1]
+
 def rgb2hex(rgb):
     r, g, b = rgb[0],rgb[1],rgb[2]
     return f'#{r:02x}{g:02x}{b:02x}'
