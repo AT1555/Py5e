@@ -6,6 +6,9 @@ readable sheet opens, an unreadable one raises (the __main__ handler turns that 
 a crashlog + dialog + clean exit), and the chosen sheet is carried on the window
 attribute rather than a module-level global.
 """
+import inspect
+import re
+
 import pytest
 
 from Py5e import CharacterSelectWindow, open_character
@@ -35,3 +38,16 @@ def test_chosen_is_carried_on_the_window(qapp):
     assert window.chosen is None
     window.pickchar(infile='some_sheet.5e')
     assert window.chosen == 'some_sheet.5e'  # pickchar also closed the window
+
+
+def test_pye_module_uses_sys_exit_not_the_builtin_exit():
+    # exit()/quit() are provided by the site module and are not guaranteed to exist in
+    # frozen (PyInstaller) builds; sys.exit() is always available. The __main__ block
+    # cannot be run headless, so this guards the handoff by scanning the source: a bare
+    # exit(/quit( call (not a sys.exit()/os.replace()-style dotted call) is a failure.
+    import Py5e
+    source = inspect.getsource(Py5e)
+    bare_exit = re.search(r'(?<![\w.])exit\s*\(', source)
+    bare_quit = re.search(r'(?<![\w.])quit\s*\(', source)
+    assert bare_exit is None, f'bare exit() call found: use sys.exit() (found: {bare_exit.group(0)!r})'
+    assert bare_quit is None, f'bare quit() call found: use QApplication.quit() or sys.exit() (found: {bare_quit.group(0)!r})'

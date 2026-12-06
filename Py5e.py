@@ -1,3 +1,5 @@
+import sys
+
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QLabel, QPushButton, QWidget, QMessageBox
 from PySide6.QtCore import Qt
 from glob import glob
@@ -114,11 +116,11 @@ if __name__=="__main__":
     worker.start()
     app.exec() #phase 1 ends when the select window closes (the last visible window)
     window.stopWorker(10000) #safety net so the process never exits on a live QThread
-    if window.chosen is None: exit() #closed without choosing a sheet
+    if window.chosen is None: sys.exit() #closed without choosing a sheet
     try:
         c=open_character(VERSION, window.chosen)
     except Exception as exc: #a sheet we cannot open must not kill the session unexplained
         path=write_crash('opening the character sheet failed', VERSION, exc)
         QMessageBox.critical(None,'Py5e',f'That character could not be opened.\nDetails were written to: {path}')
-        exit()
+        sys.exit()
     app.exec() #phase 2: the character session
