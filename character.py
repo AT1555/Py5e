@@ -139,7 +139,12 @@ class Character():
         if self.stats['HP']>self.cstats['MAXHP']: self.stats['HP']=self.cstats['MAXHP']
         if self.stats['HP']<0: self.stats['HP']=0 #HP floors at 0 rather than going negative
         for equip in self.equiplist: equip.recomputeAC() #keep MAXDEX-capped AC contributions honest when DEX changes
-        hasjack='JACK' in [feat.name[:4].upper() for feat in self.featurelist] #computed once per update, not once per skill
+        #Jack of All Trades is recognized by the presence of all four words - "jack",
+        #"of", "all", and "trades" - anywhere in the feature's name, case-insensitive:
+        #the hyphenated "Jack-of-All-Trades" and other variants match too, while names
+        #that merely start with "Jack" ("Jackal Ambusher") or are missing one of the
+        #words ("Jack of All") do not. Computed once per update, not once per skill.
+        hasjack=any([all(word in feat.name.upper() for word in ('JACK','OF','ALL','TRADES')) for feat in self.featurelist])
         for skill in self.allskills: #computed here, the single computation site; MainWindow.update only displays the results
             training=''
             bonus=self.cstats[skill[0]]

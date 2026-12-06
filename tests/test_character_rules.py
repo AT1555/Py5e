@@ -145,3 +145,31 @@ def test_jack_of_all_trades_does_not_affect_trained_skills(character):
     c.experts = ['Athletics']
     c.update()
     assert c.cstats['Athleticsbonus'] == 8  # expertise: double proficiency
+
+
+def test_jack_matching_requires_all_four_words(character):
+    #the rule is substring-based: the name must contain "jack", "of", "all", and
+    #"trades" (case-insensitive). A name missing any one word does not trigger the
+    #feature - including names that merely start with "Jack" ("Jackal Ambusher",
+    #"Jackson's Aid") and near-misses like "Jack of All".
+    c = character
+    c.cstats['PRO'] = 4
+    for name in ('Jackal Ambusher', "Jackson's Aid", 'Jack', 'Jack of All', 'Master of All Trades'):
+        c.featurelist.append(Feature({'NAME': name, 'TEXT': ''}, c))
+        c.update()
+        assert c.cstats['Athleticsbonus'] == 0, f'{name!r} must not trigger Jack of All Trades'
+
+
+def test_jack_matching_accepts_hyphenated_and_case_variants(character):
+    #the substring rule accepts the hyphenated "Jack-of-All-Trades" and any
+    #capitalization; each variant triggers, and removing it takes the effect away
+    c = character
+    c.cstats['PRO'] = 4
+    for name in ('Jack-of-All-Trades', 'jack of all trades', 'JACK OF ALL TRADES'):
+        jack = Feature({'NAME': name, 'TEXT': ''}, c)
+        c.featurelist.append(jack)
+        c.update()
+        assert c.cstats['Athleticsbonus'] == 2, f'{name!r} should trigger Jack of All Trades'
+        c.featurelist.remove(jack)
+        c.update()
+        assert c.cstats['Athleticsbonus'] == 0
