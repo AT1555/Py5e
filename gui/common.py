@@ -1,0 +1,137 @@
+from PySide6.QtGui import QAction, QIcon
+from PySide6.QtWidgets import QMainWindow, QVBoxLayout, QLabel, QWidget, QDialog, QSpinBox, QMenu, QHBoxLayout, QMessageBox, QDialogButtonBox
+from PySide6.QtCore import Qt
+import sys
+from pathlib import Path
+from utilities import unescape_text
+
+def getLogo():
+    #frozen EXE: PyInstaller --add-data="data;data" extracts data/ into the _MEIPASS bundle dir
+    #running from source: this file lives in gui/, one level below the project root
+    if getattr(sys, 'frozen', False): base_path = Path(sys._MEIPASS)
+    else: base_path = Path(__file__).parent.parent
+    return str(base_path / 'data/logo.png')
+
+class ContextWidget(QWidget):
+    def __init__(self,movable=False):
+        super().__init__()
+        self.layout=QHBoxLayout()
+        self.layout.setContentsMargins(0,0,0,0)
+        self.setLayout(self.layout)
+        self.movable=movable
+        self.entity=None #the model object (Ability/Equipment/Feature/Item/Spell); set by the subclass
+        self.guiLocation=None #the layout this widget is inserted into; set by the subclass
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self.showContextMenu)
+    def showContextMenu(self,pos):
+        context_menu=QMenu(self)
+        actionEdit=QAction("Edit",self)
+        actionEdit.triggered.connect(self.edit)
+        context_menu.addAction(actionEdit)
+        actionDelete=QAction("Delete",self)
+        actionDelete.triggered.connect(self.delete)
+        context_menu.addAction(actionDelete)
+        if self.movable:
+            actionMoveUp=QAction("Move Up",self)
+            actionMoveUp.triggered.connect(self.moveUp)
+            context_menu.addAction(actionMoveUp)
+            actionMoveDown=QAction("Move Down",self)
+            actionMoveDown.triggered.connect(self.moveDown)
+            context_menu.addAction(actionMoveDown)
+        context_menu.exec(self.mapToGlobal(pos))
+    def delete(self):
+        #widget-first teardown, shared by every entity type: detach the widget,
+        #then let the model remove itself from its list (and reverse any stat mods).
+        #AbilityWidget overrides this because a spell-slot ability owns two widgets.
+        self.removeSelf()
+        if self.entity is not None: self.entity.delete()
+    def edit(self):
+        pass
+    def removeSelf(self):
+        #detach from the owning layout and schedule for deletion
+        if self.guiLocation is not None: self.guiLocation.removeWidget(self)
+        self.setParent(None)
+        self.deleteLater()
+    def showinfo(self):
+        self.dialog=PopupDialog(self.entity.name,unescape_text(self.entity.description))
+        self.dialog.show()
+    def move(self,item,itemlist,layout,up=True):
+        idx=itemlist.index(item)
+        if up:
+            if idx==0: return
+            else: newidx=idx-1
+        else:
+            if idx==len(itemlist)-1: return #already at the bottom
+            else: newidx=idx+1
+        itemlist.insert(newidx,itemlist.pop(idx))
+        self.rebuildLayout(itemlist,layout)
+    def rebuildLayout(self,itemlist,layout):
+        #Reflect itemlist order in the layout. A layout may contain widgets that are
+        #NOT part of itemlist (a section label, and for spell levels the spell-slot
+        #widget inserted at index 0), so preserve those in their original order up
+        #front and re-add the entity widgets after them in the new order. A trailing
+        #stretch is restored only if the layout already had one.
+        item_widgets={id(item.gui) for item in itemlist}
+        preserved=[]
+        had_stretch=False
+        while layout.count()>0:
+            li=layout.takeAt(0)
+            w=li.widget()
+            if w is None:
+                had_stretch=True #a spacer/stretch item
+                continue
+            if id(w) in item_widgets:
+                continue #entity widget; re-added below in itemlist order
+            preserved.append(w)
+        for w in preserved:
+            layout.addWidget(w)
+        for item in itemlist:
+            layout.addWidget(item.gui)
+        if had_stretch:
+            layout.addStretch()
+
+
+class NoWheelSpinBox(QSpinBox):
+    def wheelEvent(self, event): event.ignore()
+
+class QDialog5e(QDialog):
+    def __init__(self):
+        super().__init__()
+        icon=QIcon(getLogo())
+        self.setWindowIcon(icon)
+    def validateName(self,message='No name provided.'):
+        #shared name check for the entity dialogs; returns True if the name is usable
+        if len(self.name.text())<1:
+            QMessageBox.warning(self,'Invalid Name',message)
+            return False
+        return True
+    def validateBonusKeys(self,mods):
+        #shared MODS key check for the Equipment/Feature dialogs: a key that is not a real stat
+        #would raise KeyError in enable()/disable() and crash sheet load. Returns True if usable.
+        unknown=[mod[0] for mod in mods if mod[0] not in self.c.modKeys]
+        if len(unknown)>0:
+            QMessageBox.warning(self,'Unknown Bonus Stat','Unknown bonus stat: '+', '.join(unknown)+'. Valid stats: '+', '.join(sorted(self.c.modKeys)))
+            return False
+        return True
+    def addButtonBox(self,layout):
+        #standard Ok/Cancel box wired to the subclass's verifyData/reject
+        buttons=QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.verifyData)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        return buttons
+
+class QMainWindow5e(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        icon=QIcon(getLogo())
+        self.setWindowIcon(icon)
+
+class PopupDialog(QDialog5e):
+    def __init__(self,title,text):
+        super().__init__()
+        self.setWindowTitle(title)
+        layout=QVBoxLayout(self)
+        label=QLabel(text,alignment=Qt.AlignmentFlag.AlignCenter)
+        label.setWordWrap(True)
+        layout.addWidget(label)

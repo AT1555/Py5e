@@ -1,0 +1,147 @@
+"""Tests for the character sheet's game-rule computations: rest semantics,
+dynamic (skill/score-based) ability maximums, and Jack of All Trades."""
+from abilities import Ability
+from features import Feature
+from utilities import statmod
+
+
+def _make_ability(c, name, maxuses, resttype):
+    ability = Ability({'NAME': name, 'MAX': maxuses, 'REST': resttype, 'TEXT': ''}, c)
+    c.abilitylist.append(ability)
+    ability.show()
+    return ability
+
+
+# ---------------- rest ----------------
+
+def test_long_rest_restores_sr_and_lr_abilities_but_not_day(character):
+    c = character
+    c.show()
+    sr = _make_ability(c, 'Second Wind', 2, 'SR')
+    lr = _make_ability(c, 'Lucky', 3, 'LR')
+    day = _make_ability(c, 'Thunderstone', 1, 'Day')
+    for ability in (sr, lr, day): ability.numleft = 0
+    c.rest('LR')
+    assert sr.numleft == 2  # a Long Rest also triggers the Short Rest effects
+    assert lr.numleft == 3
+    assert day.numleft == 0
+
+
+def test_short_rest_restores_only_short_rest_abilities(character):
+    c = character
+    c.show()
+    sr = _make_ability(c, 'Second Wind', 2, 'SR')
+    lr = _make_ability(c, 'Lucky', 3, 'LR')
+    day = _make_ability(c, 'Thunderstone', 1, 'Day')
+    for ability in (sr, lr, day): ability.numleft = 0
+    c.rest('SR')
+    assert sr.numleft == 2
+    assert lr.numleft == 0
+    assert day.numleft == 0
+
+
+def test_day_rest_restores_only_day_abilities(character):
+    c = character
+    c.show()
+    sr = _make_ability(c, 'Second Wind', 2, 'SR')
+    lr = _make_ability(c, 'Lucky', 3, 'LR')
+    day = _make_ability(c, 'Thunderstone', 1, 'Day')
+    for ability in (sr, lr, day): ability.numleft = 0
+    c.rest('DAY')
+    assert sr.numleft == 0
+    assert lr.numleft == 0
+    assert day.numleft == 1
+
+
+def test_long_rest_sets_hp_to_current_max_and_clears_temp_hp(character):
+    c = character
+    c.show()
+    c.stats['MAXHP'] = 20
+    c.cstats['MAXHP'] = 20
+    aid = Feature({'NAME': 'Aid', 'MODS': 'MAXHP:+5'}, c)  # raises the current max to 25
+    c.featurelist.append(aid)
+    assert c.cstats['MAXHP'] == 25
+    c.stats['HP'] = 10
+    c.stats['TEMPHP'] = 5
+    c.rest('LR')
+    assert c.stats['HP'] == 25  # restored to the modified max, not the base 20
+    assert c.stats['TEMPHP'] == 0
+
+
+def test_short_rest_does_not_heal_or_clear_temp_hp(character):
+    c = character
+    c.stats['MAXHP'] = 20
+    c.cstats['MAXHP'] = 20
+    c.stats['HP'] = 10
+    c.stats['TEMPHP'] = 5
+    c.rest('SR')
+    assert c.stats['HP'] == 10
+    assert c.stats['TEMPHP'] == 5
+
+
+# ---------------- dynamic maximums ----------------
+
+def test_dynamic_max_from_ability_score_refreshes_on_score_change(character):
+    c = character
+    ability = Ability({'NAME': 'Channel Divinity', 'MAX': 'WIS', 'TEXT': ''}, c)
+    c.abilitylist.append(ability)
+    assert ability.maxnum == 1  # WIS 10 -> statmod 0 -> minimum of 1 use
+    c.cstats['WIS'] = 18
+    c.update()
+    assert ability.maxnum == 4
+
+
+def test_dynamic_max_from_skill_uses_the_skill_bonus(character):
+    c = character
+    ability = Ability({'NAME': 'Keen Mind', 'MAX': 'Perception', 'TEXT': ''}, c)
+    c.abilitylist.append(ability)
+    assert ability.maxnum == 1
+    c.cstats['Perception'] = 3  # an item-style bonus to the skill
+    c.update()
+    assert ability.maxnum == 3
+
+
+def test_dynamic_max_survives_save_reload(loaded_character, qapp, tmp_path):
+    # the raw skill/score name (not the resolved number) is what gets saved, so
+    # the maximum stays dynamic across save/reload
+    from character import Character
+    c = loaded_character
+    out = str(tmp_path / 'dynmax.5e')
+    c.save(out)
+    c2 = Character('TEST')
+    c2.load(out)
+    qapp.processEvents()
+    bardic = next(a for a in c2.abilitylist if a.name == 'Bardic Inspiration (d10)')
+    assert bardic.maxnumraw == 'CHA'
+    assert bardic.maxnum == statmod(c2.cstats['CHA'])
+    c2.gui.quitAllowed = True
+    c2.gui.close()
+    qapp.processEvents()
+
+
+# ---------------- Jack of All Trades ----------------
+
+def test_jack_of_all_trades_grants_half_proficiency(character):
+    c = character
+    c.cstats['PRO'] = 4
+    c.update()
+    assert c.cstats['Athleticsbonus'] == 0  # no feature yet: an untrained skill gets nothing
+    jack = Feature({'NAME': 'Jack of All Trades', 'TEXT': ''}, c)
+    c.featurelist.append(jack)
+    c.update()
+    assert c.cstats['Athleticsbonus'] == 2  # half proficiency, rounded down
+
+
+def test_jack_of_all_trades_does_not_affect_trained_skills(character):
+    c = character
+    c.cstats['PRO'] = 4
+    c.skills = ['Athletics']
+    c.update()
+    assert c.cstats['Athleticsbonus'] == 4  # full proficiency
+    jack = Feature({'NAME': 'Jack of All Trades', 'TEXT': ''}, c)
+    c.featurelist.append(jack)
+    c.update()
+    assert c.cstats['Athleticsbonus'] == 4  # does not stack with proficiency
+    c.experts = ['Athletics']
+    c.update()
+    assert c.cstats['Athleticsbonus'] == 8  # expertise: double proficiency

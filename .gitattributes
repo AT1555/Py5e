@@ -1,0 +1,10 @@
+# Normalize line endings of text files to LF inside the repository
+* text=auto
+
+# Binary files: never touch
+*.exe binary
+*.ico binary
+*.png binary
+
+# Character sheets are written and read by the app itself; keep them byte-for-byte
+*.5e -text

@@ -1,0 +1,3 @@
+Rename script and copy to src folders
+
+pyinstaller -F -w --add-data="data;data" .\Py5e_2026_07_12.py 
