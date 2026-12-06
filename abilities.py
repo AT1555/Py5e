@@ -70,16 +70,24 @@ class Ability():
         self.numleft+=1
         self.update()
     def rest(self,resttype):
-        if resttype==self.resttype.upper(): self.numleft=self.maxnum
-        self.update()
+        #only cascade when uses actually refill: a rest that changes nothing needs no
+        #refresh (Character.rest() ends with one update() that refreshes everything, and
+        #the ability loop in Character.update() keeps displays current). A Long Rest used
+        #to run a full cascade for every ability on both passes, even the ones already
+        #full or of the other rest type.
+        if resttype==self.resttype.upper() and self.numleft!=self.maxnum:
+            self.numleft=self.maxnum
+            self.update()
     def show(self):
         self.gui=AbilityWidget(self)
         if self.spellslot: self.spellgui=AbilityWidget(self,spellslot=True)
-        self.update()
+        self.recomputeMax()
+        self.refreshDisplay() #paint this ability's own buttons only: the callers (newAbility, the load flow's final update()) settle the character. show() used to run a full c.update() cascade per ability, which - with equipment displays now refreshed inside every cascade - meant rebuilding every item's text once per ability on load
     def delete(self):
         #model-only: widget teardown is the widget's responsibility (see AbilityWidget.delete),
         #which must remove both the main-page and spell-page widgets of a spell-slot ability
         self.c.abilitylist.remove(self)
+        self.c.markDirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
         return f"%ABILITY\nNAME={self.name}\nMAX={self.maxnumraw}\nREMAINING={self.numleft}\nREST={self.resttype}\nSPELLSLOT={'YES' if self.spellslot else 'NO'}\nTEXT={self.text}\n\n" #maxnumraw (not maxnum) so that skill/score-based maximums stay dynamic across save/reload
 
@@ -116,11 +124,9 @@ class AbilityWidget(ContextWidget):
             self.entity.load(newDict)
             self.entity.update()
     def moveUp(self):
-        self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=True)
-        self.entity.c.update()
+        if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=True): self.entity.c.update()
     def moveDown(self):
-        self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=False)
-        self.entity.c.update()
+        if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=False): self.entity.c.update()
 
 class AbilityDialog(QDialog5e):
     def __init__(self,c,oldAbility=None):

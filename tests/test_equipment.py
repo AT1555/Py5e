@@ -266,3 +266,147 @@ def test_full_field_item_roundtrips_unchanged(character):
     assert r.text=='desc'
     assert r.description=='desc'
     r.disable()
+
+
+# --- derived display refresh: Character.update() refreshes every equipment item's
+# --- info button (to-hit/damage derive from cstats: the scaling stat and PRO), so a
+# --- stat change from anywhere - character edit, feature add/edit, equip toggle -
+# --- can never leave a weapon's to-hit stale. Previously only equipment's own
+# --- enable/disable/edit refreshed the displays (the upc/upe flags), and nothing in
+# --- Character.update() or MainWindow.update() touched them at all.
+
+def _stub_equip_dialog(monkeypatch, result, data):
+    """Replace equipment.EquipDialog with a stub so EquipWidget.edit() can be
+    exercised without a modal event loop (same pattern as test_widgets._stub_spell_dialog)."""
+    import equipment as equipment_module
+    class StubEquipDialog:
+        def __init__(self, c, oldEquip=None): pass
+        def exec(self): return result
+        def getData(self): return data
+    monkeypatch.setattr(equipment_module, 'EquipDialog', StubEquipDialog)
+
+
+def _make_weapon(c):
+    """A STR-scaling, proficient longsword on a shown (gui-built) character."""
+    weapon = Equipment({'NAME': 'Longsword', 'HITDAMAGE': '1 1d8', 'SCALING': 'STR', 'PROF': 'YES'}, c)
+    c.equiplist.append(weapon)
+    weapon.show()
+    c.update()
+    return weapon
+
+
+def test_stat_edit_refreshes_weapon_display(character):
+    #regression (H2): editing STR/PRO through the Edit Character dialog used to leave
+    #every weapon's to-hit/damage text stale - MainWindow.update() never touched the
+    #equipment widgets - and the wrong numbers persisted until the next equip toggle.
+    from PySide6.QtWidgets import QDialog
+    c = character
+    c.show()
+    weapon = _make_weapon(c)
+    assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+1, 1d8+0'  # STR 10: statmod +0, PRO 0
+    #simulate StatsDialog.getData: STR 10 -> 16 (delta applied), PRO 0 -> 3, then one c.update()
+    c.cstats['STR'] += 16 - c.stats['STR']
+    c.stats['STR'] = 16
+    c.cstats['PRO'] += 3 - c.stats['PRO']
+    c.stats['PRO'] = 3
+    c.update()
+    assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+7, 1d8+3'  # 1 + statmod(16) + PRO 3
+
+
+def test_feature_stat_bonus_refreshes_weapon_display(character):
+    #regression (H3): adding a feature with a stat bonus used to leave weapon displays
+    #stale the same way - Feature.enable/disable call c.update(), but nothing in that
+    #path refreshed the equipment widgets.
+    c = character
+    c.show()
+    weapon = _make_weapon(c)
+    assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+1, 1d8+0'
+    #MainWindow.newFeature's order: construct (enable() applies the mods + cascades) -> append -> show -> update
+    belt = Feature({'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+2'}, c)
+    c.featurelist.append(belt)
+    belt.show()
+    c.update()
+    assert c.cstats['STR'] == 12
+    assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+2, 1d8+1'  # statmod(12) = +1
+
+
+def test_feature_edit_refreshes_weapon_display(character, monkeypatch):
+    #the same staleness applied to editing a feature's bonuses (disable -> load -> enable)
+    import features as features_module
+    from PySide6.QtWidgets import QDialog
+    c = character
+    c.show()
+    weapon = _make_weapon(c)
+    belt = Feature({'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+2'}, c)
+    c.featurelist.append(belt)
+    belt.show()
+    c.update()
+    assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+2, 1d8+1'
+    class StubFeatureDialog:
+        def __init__(self, c, oldFeature=None): pass
+        def exec(self): return QDialog.Accepted
+        def getData(self): return {'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+4', 'TEXT': ''}
+    monkeypatch.setattr(features_module, 'FeatureDialog', StubFeatureDialog)
+    belt.gui.edit()
+    assert c.cstats['STR'] == 14
+    assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+3, 1d8+2'  # statmod(14) = +2
+
+
+def test_edit_cancel_leaves_equipped_item_equipped(loaded_character, monkeypatch):
+    #canceling an edit must be a clean no-op. The old code disabled the item BEFORE
+    #opening the dialog and never re-enabled it on Rejected, so canceling silently
+    #unequipped the item (AC dropped, glyph flipped, sheet marked modified).
+    #FeatureWidget.edit already handled cancel correctly; equipment now matches.
+    from PySide6.QtWidgets import QDialog
+    c = loaded_character
+    item = next(e for e in c.equiplist if e.equipped)
+    ac_before = c.cstats['AC']
+    c.gui.quitAllowed = True
+    _stub_equip_dialog(monkeypatch, QDialog.Rejected, None)
+    item.gui.edit()
+    assert item.equipped is True
+    assert c.cstats['AC'] == ac_before
+    assert c.gui.quitAllowed is True  # nothing changed: the sheet stays clean
+    assert not c.gui.windowTitle().startswith('*')
+
+
+def test_edit_unequipped_item_refreshes_display_and_marks_dirty(loaded_character, monkeypatch):
+    #an unequipped item's mods are not in cstats, so its edit only needs a display
+    #refresh and a dirty mark - no full cascade (the ItemWidget.edit pattern).
+    from PySide6.QtWidgets import QDialog
+    c = loaded_character
+    item = next(e for e in c.equiplist if not e.equipped)
+    c.gui.quitAllowed = True
+    _stub_equip_dialog(monkeypatch, QDialog.Accepted,
+                       {'NAME': item.name, 'MODS': '', 'HITDAMAGE': '', 'PROF': 'NO', 'TEXT': ''})
+    item.gui.edit()
+    assert c.gui.quitAllowed is False  # the edit changes saved data
+    assert item.gui.infoButton.text() == item.name  # repainted with the new (empty) stats
+
+
+def test_info_button_text_and_toggle_glyph_format(character):
+    #format lock: nothing asserted the info-button string or the equip glyph before,
+    #so a refresh refactor could silently change the to-hit/damage format. These pin
+    #every branch of the display string: mods listed, zero-mods skipped, proficient
+    #to-hit includes PRO, the damage suffix is the scaling modifier, items without
+    #damage show no to-hit section, and the glyph tracks the equip state.
+    c = character
+    c.show()
+    c.cstats['STR'] = 16  # statmod +3
+    e = Equipment({'NAME': 'Flame Tongue', 'MODS': 'STR:+2', 'HITDAMAGE': '1 1d8+1', 'SCALING': 'STR', 'PROF': 'YES'}, c)
+    c.equiplist.append(e)
+    e.show()
+    c.update()
+    assert e.gui.toggleButton.text() == '\u2610'  # unequipped: empty box
+    assert e.gui.infoButton.text() == 'Flame Tongue, +2 STR, To Hit:+4, 1d8+1+3'
+    e.enable()
+    assert e.gui.toggleButton.text() == '\u2611'  # equipped: checked box
+    assert e.gui.infoButton.text() == 'Flame Tongue, +2 STR, To Hit:+5, 1d8+1+4'  # STR now 18: statmod +4
+    e.disable()
+    assert e.gui.toggleButton.text() == '\u2610'
+    assert e.gui.infoButton.text() == 'Flame Tongue, +2 STR, To Hit:+4, 1d8+1+3'
+    plain = Equipment({'NAME': 'Rope', 'MODS': 'STR:+0'}, c)  # a zero mod is skipped, not printed
+    c.equiplist.append(plain)
+    plain.show()
+    c.update()
+    assert plain.gui.infoButton.text() == 'Rope'

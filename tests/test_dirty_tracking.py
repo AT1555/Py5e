@@ -128,3 +128,60 @@ def test_quit_dialog_failed_save_keeps_sheet_open(loaded_character, monkeypatch)
     monkeypatch.setattr(c.gui, 'save', boom)
     assert c.gui.askToQuit() is False
     assert c.gui.quitAllowed is False  # the sheet stays open and modified
+
+
+# ---------------- deletion marks the sheet modified ----------------
+#
+# Deleting an entity changes saved data, so the sheet must be marked modified or
+# closing silently discards the deletion. Equipped equipment, features, and spells
+# used to get dirty-marked only as a side effect of the c.update() cascade inside
+# their delete paths; unequipped equipment, abilities, and backpack items had no
+# cascade at all and lost the deletion without a prompt. Every delete now marks
+# dirty explicitly.
+
+def test_delete_unequipped_equipment_marks_dirty(loaded_character):
+    c = loaded_character
+    item = next(e for e in c.equiplist if not e.equipped)
+    item.gui.delete()
+    assert item not in c.equiplist
+    assert c.gui.quitAllowed is False
+    assert c.gui.windowTitle().startswith('*')
+
+
+def test_delete_equipped_equipment_marks_dirty(loaded_character):
+    c = loaded_character
+    item = next(e for e in c.equiplist if e.equipped)
+    item.gui.delete()
+    assert item not in c.equiplist
+    assert c.gui.quitAllowed is False
+
+
+def test_delete_ability_marks_dirty(loaded_character):
+    c = loaded_character
+    ability = c.abilitylist[0]
+    ability.gui.delete()
+    assert ability not in c.abilitylist
+    assert c.gui.quitAllowed is False
+    assert c.gui.windowTitle().startswith('*')
+
+
+def test_delete_backpack_item_marks_dirty(loaded_character):
+    c = loaded_character
+    item = c.backpacklist[1]  # skip the Gold entry
+    item.gui.delete()
+    assert item not in c.backpacklist
+    assert c.gui.quitAllowed is False
+    assert c.gui.windowTitle().startswith('*')
+
+
+def test_delete_feature_and_spell_marks_dirty(loaded_character):
+    # these get dirty-marked via their update cascades; these tests pin the contract
+    # regardless of mechanism, so a future refactor cannot drop it silently
+    c = loaded_character
+    feature = c.featurelist[0]
+    feature.gui.delete()
+    spell = c.spellbookdict['0'][0]
+    spell.gui.delete()
+    assert feature not in c.featurelist
+    assert spell not in c.spellbookdict['0']
+    assert c.gui.quitAllowed is False

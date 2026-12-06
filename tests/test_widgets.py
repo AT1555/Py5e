@@ -282,3 +282,50 @@ def test_spell_edit_cancel_does_not_mark_dirty(loaded_character, monkeypatch):
     assert c.gui.quitAllowed is True
     assert not c.gui.windowTitle().startswith('*')
 
+
+# ---------------- refresh: boundary moves and the spells header ----------------
+
+def test_boundary_moves_do_not_refresh_or_dirty(loaded_character):
+    # a move at a list boundary is a no-op: it must not run a full character cascade
+    # (which also dirty-marks the sheet). Real moves still do.
+    c = loaded_character
+    c.gui.quitAllowed = True
+    c.abilitylist[0].gui.moveUp()  # already at the top
+    assert c.gui.quitAllowed is True
+    c.abilitylist[-1].gui.moveDown()  # already at the bottom
+    assert c.gui.quitAllowed is True
+    c.equiplist[0].gui.moveUp()
+    assert c.gui.quitAllowed is True
+    c.equiplist[-1].gui.moveDown()
+    assert c.gui.quitAllowed is True
+    c.featurelist[0].gui.moveUp()
+    assert c.gui.quitAllowed is True
+    c.featurelist[-1].gui.moveDown()
+    assert c.gui.quitAllowed is True
+    c.backpacklist[0].gui.moveUp()
+    assert c.gui.quitAllowed is True
+    c.backpacklist[-1].gui.moveDown()
+    assert c.gui.quitAllowed is True
+    cantrips = c.spellbookdict['0']
+    cantrips[0].gui.moveUp()
+    assert c.gui.quitAllowed is True
+    cantrips[-1].gui.moveDown()
+    assert c.gui.quitAllowed is True
+    # a real move still marks the sheet modified
+    c.gui.quitAllowed = True
+    c.abilitylist[0].gui.moveDown()
+    assert c.gui.quitAllowed is False
+
+
+def test_cleared_casting_stat_resets_spells_header(character):
+    # the spells header had no else-branch: clearing the casting stat left the old
+    # modifier standing instead of resetting to the placeholder
+    c = character
+    c.show()
+    c.caststat = 'STR'
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Casting ability: +0, Save DC: +8, Spell Attack Bonus: +0'
+    c.caststat = ''
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Casting ability: ?, Save DC: ?, Spell Attack Bonus: ?'
+

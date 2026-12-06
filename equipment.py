@@ -15,7 +15,6 @@ class Equipment():
         self.text=''
         self.gui=None
         self.load(equipdict)
-        self.update()
     def load(self,equipdict):
         #data keys absent from equipdict mean "cleared", not "keep the old value": the edit
         #dialog omits fields the user emptied. At construction the resets are identical to
@@ -37,7 +36,15 @@ class Equipment():
             self.description=unescape_text(equipdict['TEXT'])
         else: self.text=''; self.description='(No Description)'
         if self.equipped: self.enable()
-    def update(self,upc=False,upe=False): #need to update again after character update if ability scores change for calculating to hit and damage, prevent infinite recursion with upc and upe
+    def refresh_display(self):
+        #the display half of the refresh: rebuild this item's info button (name, mods,
+        #to-hit/damage derived from the CURRENT cstats - the scaling stat and PRO) and
+        #the equip glyph. Character.update() calls this for every item in the equiplist
+        #on every update, so a stat change from anywhere (character edit, feature,
+        #equip toggle) can never leave a weapon's to-hit stale. Never calls back into
+        #the character, so it cannot recurse; no-ops while the widget doesn't exist yet
+        #(mid-load), where the old code built display strings that were thrown away.
+        if self.gui is None: return
         tempstring=f"{self.name}"
         for mod in self.mods:
             if mod[1]!=0: tempstring+=f", {mod[1]:+d} {mod[0]}"
@@ -48,25 +55,19 @@ class Equipment():
             else: 
                 if self.scaling.lower() in ('str','dex','con','int','wis','cha'): tempstring+=f", To Hit:{self.hitdamage[0]+statmod(self.c.cstats[self.scaling]):+d}, {self.hitdamage[1]}{statmod(self.c.cstats[self.scaling]):+d}"
                 else: tempstring+=f", To Hit:{self.hitdamage[0]:+d}, {self.hitdamage[1]}"
-        if self.gui is not None:
-            if self.equipped: self.gui.toggleButton.setText('\u2611')
-            else: self.gui.toggleButton.setText('\u2610')
-            self.gui.infoButton.setText(tempstring)
-        if upc: 
-            self.c.update()
-            self.update()
-        if upe:
-            for i in self.c.equiplist: i.update()
+        if self.equipped: self.gui.toggleButton.setText('\u2611')
+        else: self.gui.toggleButton.setText('\u2610')
+        self.gui.infoButton.setText(tempstring)
     def enable(self):
         self.equipped=True
         for mod in self.mods:
             if mod[0]!='AC': self.c.cstats[mod[0]]+=mod[1] #AC is derived: Character.recompute_ac() owns it (see ac_contribution)
-        self.update(upc=True,upe=True)
+        self.c.update() #the single cascade: refreshes cstats-derived values AND every equipment display (Character.update's refresh loop)
     def disable(self):
         self.equipped=False
         for mod in self.mods:
             if mod[0]!='AC': self.c.cstats[mod[0]]-=mod[1] #AC is derived: Character.recompute_ac() owns it (see ac_contribution)
-        self.update(upc=True,upe=True)
+        self.c.update()
     def ac_contribution(self,dexmod):
         #this item's net effect on the sheet's AC, as a pure function of (mods, maxdex,
         #DEX modifier): its AC mods in full, minus the part of the sheet's global DEX
@@ -87,10 +88,11 @@ class Equipment():
         else: self.enable()
     def show(self):
         self.gui=EquipWidget(self)
-        self.update()
+        self.refresh_display()
     def delete(self):
         if self.equipped: self.toggle()
         self.c.equiplist.remove(self)
+        self.c.markDirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
         tempstring=f"%EQUIP\nNAME={self.name}"
         if len(self.mods)>0: 
@@ -116,22 +118,25 @@ class EquipWidget(ContextWidget):
         self.guiLocation=self.entity.c.gui.mainPage.cEquipLayout
         self.guiLocation.insertWidget(self.guiLocation.count(),self)
     def edit(self):
-        if self.entity.equipped: 
-            self.entity.disable()
-            reEnable=True
-        else: reEnable=False
+        #the dialog opens FIRST: canceling must be a clean no-op. (The old code disabled
+        #an equipped item before the dialog and never re-enabled it on Rejected, so
+        #canceling silently unequipped the item - AC dropped, sheet marked modified.)
         dialog=EquipDialog(self.entity.c,self.entity)
         if dialog.exec()==QDialog.Accepted:
+            wasEquipped=self.entity.equipped
+            if wasEquipped: self.entity.disable() #strip the old mods before re-loading (mirrors FeatureWidget.edit)
             newDict=dialog.getData()
             self.entity.load(newDict)
-            if reEnable: self.entity.enable()
-            self.entity.update(upc=True,upe=True)
+            if wasEquipped: self.entity.enable() #enable()'s c.update() cascade refreshes every display
+            else:
+                #an unequipped item's mods are not in cstats and its AC contribution is 0,
+                #so only its own display and the saved data can have changed (ItemWidget.edit pattern)
+                self.entity.refresh_display()
+                self.entity.c.markDirty()
     def moveUp(self):
-        self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=True)
-        self.entity.c.update()
+        if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=True): self.entity.c.update()
     def moveDown(self):
-        self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=False)
-        self.entity.c.update()
+        if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=False): self.entity.c.update()
 
 class EquipDialog(QDialog5e):
     def __init__(self,c,oldEquip=None):

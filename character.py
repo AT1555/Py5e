@@ -163,6 +163,8 @@ class Character():
             oldmax=ability.maxnum
             ability.recomputeMax()
             if ability.maxnum!=oldmax and ability.gui is not None: ability.refreshDisplay()
+        for equip in self.equiplist: #equipment to-hit/damage text derives from cstats (the scaling stat and PRO), so refresh every item's display on every update - the same derivation principle as AC above. refresh_display() is display-only (never calls back into the character) and no-ops while the widget doesn't exist yet (mid-load)
+            equip.refresh_display()
         if self.gui is not None: self.gui.update()
     def recompute_ac(self):
         #AC is fully derived, never snapshotted: base 10, plus the character's DEX modifier
@@ -370,6 +372,7 @@ class MainWindow(QMainWindow5e):
         for skill in self.c.allskills: #bonuses and training markers are computed by character.update(); display only
             self.mainPage.displayStats[skill[0]].setText(f"{self.c.cstats[skill[0]+'mark']}{skill[0]}: {self.c.cstats[skill[0]+'bonus']:+d}")
         if self.c.caststat!='': self.spellsPage.spellsHeader.setText(f"Casting ability: {statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}, Save DC: {8+statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}, Spell Attack Bonus: {statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}")
+        else: self.spellsPage.spellsHeader.setText('Casting ability: ?, Save DC: ?, Spell Attack Bonus: ?') #cleared casting stat: reset to the placeholder instead of leaving the old modifier standing
         #remove and reconstruct land and profs in case of new ones added during editing
         while self.mainPage.langLayout.count(): 
             item=self.mainPage.langLayout.takeAt(0)

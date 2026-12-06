@@ -79,6 +79,32 @@ def test_short_rest_does_not_heal_or_clear_temp_hp(character):
     assert c.stats['TEMPHP'] == 5
 
 
+def test_rest_cascades_only_for_abilities_that_refill(character, monkeypatch):
+    # Ability.rest used to run a full Character.update cascade for EVERY ability on
+    # every rest pass, even ones already full or of a different rest type (a Long
+    # Rest on a 15-ability sheet ran ~31 cascades). Only a refill needs to cascade;
+    # Character.rest() ends with one update() that refreshes everything.
+    c = character
+    c.show()
+    sr = _make_ability(c, 'Second Wind', 2, 'SR')
+    lr = _make_ability(c, 'Lucky', 3, 'LR')
+    full = _make_ability(c, 'Full Well', 2, 'SR')
+    full.numleft = 2  # already full: an SR rest changes nothing for it
+    sr.numleft = 0
+    lr.numleft = 0
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+    c.rest('LR')
+    assert sr.numleft == 2  # refilled on the SR pass of the Long Rest
+    assert lr.numleft == 3
+    assert full.numleft == 2
+    assert len(calls) == 3  # two refills + the final update; the old code ran 7 (3 abilities x 2 passes + 1)
+
+
 # ---------------- dynamic maximums ----------------
 
 def test_dynamic_max_from_ability_score_refreshes_on_score_change(character):

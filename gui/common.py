@@ -56,15 +56,19 @@ class ContextWidget(QWidget):
         self.dialog=PopupDialog(self.entity.name,unescape_text(self.entity.description))
         self.dialog.show()
     def move(self,item,itemlist,layout,up=True):
+        #returns True when the item actually moved, False on a boundary no-op, so the
+        #callers can skip the refresh cascade a no-op doesn't need (and shouldn't trigger:
+        #a cascade also dirty-marks the sheet)
         idx=itemlist.index(item)
         if up:
-            if idx==0: return
+            if idx==0: return False
             else: newidx=idx-1
         else:
-            if idx==len(itemlist)-1: return #already at the bottom
+            if idx==len(itemlist)-1: return False #already at the bottom
             else: newidx=idx+1
         itemlist.insert(newidx,itemlist.pop(idx))
         self.rebuildLayout(itemlist,layout)
+        return True
     def rebuildLayout(self,itemlist,layout):
         #Reflect itemlist order in the layout. A layout may contain widgets that are
         #NOT part of itemlist (a section label, and for spell levels the spell-slot

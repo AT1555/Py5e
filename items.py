@@ -22,6 +22,7 @@ class Item():
         self.gui=ItemWidget(self)
     def delete(self):
         self.c.backpacklist.remove(self)
+        self.c.markDirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
         return f"{self.name}:{self.quantity}:{self.text}\n"
     
@@ -53,11 +54,9 @@ class ItemWidget(ContextWidget):
             self.button.setText(self.entity.name)
             self.entity.c.markDirty() #an item edit changes saved data (name/description may change without the quantity signal firing)
     def moveUp(self):
-        self.move(self.entity,self.entity.c.backpacklist,self.guiLocation,up=True)
-        self.entity.c.update()
+        if self.move(self.entity,self.entity.c.backpacklist,self.guiLocation,up=True): self.entity.c.update()
     def moveDown(self):
-        self.move(self.entity,self.entity.c.backpacklist,self.guiLocation,up=False)
-        self.entity.c.update()
+        if self.move(self.entity,self.entity.c.backpacklist,self.guiLocation,up=False): self.entity.c.update()
 
 class ItemDialog(QDialog5e):
     def __init__(self,oldItem=None):

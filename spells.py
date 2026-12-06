@@ -197,11 +197,9 @@ class SpellWidget(ContextWidget):
                 newLocation.insertWidget(newLocation.count(),self)
             self.entity.c.update()
     def moveUp(self):
-        self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=True)
-        self.entity.c.update()
+        if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=True): self.entity.c.update()
     def moveDown(self):
-        self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=False)
-        self.entity.c.update()
+        if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=False): self.entity.c.update()
 
 class SpellDialog(QDialog5e):
     def __init__(self,masterspellsdict,oldSpell=None):
