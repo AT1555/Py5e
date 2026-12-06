@@ -17,6 +17,7 @@ def test_feature_drops_unknown_mods_keys(character):
 def test_equipment_drops_unknown_mods_keys(character):
     equip = Equipment({'NAME': 'Typo Gear', 'MODS': 'STM:+2, AC:+1', 'TEXT': ''}, character)
     assert equip.mods == [['AC', 1]]
+    character.equiplist.append(equip)  #AC is derived from the equiplist: the item must be registered to count
     equip.enable()
     assert character.cstats['AC'] == 11
     equip.disable()

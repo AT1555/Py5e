@@ -25,10 +25,12 @@ class Feature():
         self.disable()
         self.c.update()
     def enable(self):
-        for mod in self.mods: self.c.cstats[mod[0]]+=mod[1]
+        for mod in self.mods:
+            if mod[0]!='AC': self.c.cstats[mod[0]]+=mod[1] #AC is derived: Character.recompute_ac() owns it (AC mods are enumerated there, not applied here)
         self.c.update()
     def disable(self):
-        for mod in self.mods: self.c.cstats[mod[0]]-=mod[1]
+        for mod in self.mods:
+            if mod[0]!='AC': self.c.cstats[mod[0]]-=mod[1] #AC is derived: Character.recompute_ac() owns it (AC mods are enumerated there, not applied here)
         self.c.update()
     def save(self):
         tempstring=f"%FEATURE\nNAME={self.name}"

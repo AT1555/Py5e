@@ -43,7 +43,7 @@ class Character():
         self.fontsize=10
         self.allskills=sorted([['Investigation (P)','INT'],['Insight (P)','WIS'],['Perception (P)','WIS'],['Initiative', 'DEX'],['Athletics','STR'],['Acrobatics','DEX'],['Sleight of Hand','DEX'],['Stealth','DEX'],['Arcana','INT'],['History','INT'],['Investigation','INT'],['Nature','INT'],['Religion','INT'],['Animal Handling','WIS'],['Insight','WIS'],['Medicine','WIS'],['Perception','WIS'],['Survival','WIS'],['Deception','CHA'],['Intimidation','CHA'],['Performance','CHA'],['Persuasion','CHA']])
         self.cstats={i:self.stats[i] for i in self.stats} #make dictionary of current stats that can be modified by items etc
-        self.cstats['AC']=10#+statmod(self.cstats['DEX']) #now treated as bonus to AC to allow for AC changes when dex changes
+        self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
         self.cstats['CAST'],self.cstats['DC'],self.cstats['SAB']=0,0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
         for skill in self.allskills: 
             self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
@@ -96,7 +96,7 @@ class Character():
             elif line[0]=='CASTINGSTAT': self.caststat=line[1].strip()
             else: pass
         for i in self.stats: self.cstats[i]=self.stats[i]
-        self.cstats['AC']=10#+statmod(self.cstats['DEX']) #now treated as bonus to AC to allow for AC changes when dex changes
+        self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
         for skill in self.allskills: self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
         self.attributes={}
         for line in linesdict['ATTRIBUTES']:
@@ -138,7 +138,7 @@ class Character():
     def update(self):
         if self.stats['HP']>self.cstats['MAXHP']: self.stats['HP']=self.cstats['MAXHP']
         if self.stats['HP']<0: self.stats['HP']=0 #HP floors at 0 rather than going negative
-        for equip in self.equiplist: equip.recomputeAC() #keep MAXDEX-capped AC contributions honest when DEX changes
+        self.recompute_ac() #AC is fully derived from the current state on every update - see recompute_ac()
         #Jack of All Trades is recognized by the presence of all four words - "jack",
         #"of", "all", and "trades" - anywhere in the feature's name, case-insensitive:
         #the hyphenated "Jack-of-All-Trades" and other variants match too, while names
@@ -164,6 +164,22 @@ class Character():
             ability.recomputeMax()
             if ability.maxnum!=oldmax and ability.gui is not None: ability.refreshDisplay()
         if self.gui is not None: self.gui.update()
+    def recompute_ac(self):
+        #AC is fully derived, never snapshotted: base 10, plus the character's DEX modifier
+        #(counted exactly once for the whole sheet), plus every feature's and every equipped
+        #item's AC mods - each item reclaiming the part of the DEX portion its own cap does
+        #not allow (Equipment.ac_contribution). Recomputed from scratch on every update(),
+        #so DEX edits, mod edits, several AC mods on one item, and several armors equipped
+        #at once are all handled by the same pure computation: there is no stored state
+        #that could go stale, and no branch logic that could drift out of sync.
+        dexmod=statmod(self.cstats['DEX'])
+        ac=10+dexmod
+        for feat in self.featurelist:
+            for mod in feat.mods:
+                if mod[0]=='AC': ac+=mod[1]
+        for equip in self.equiplist:
+            ac+=equip.ac_contribution(dexmod)
+        self.cstats['AC']=ac
     def markDirty(self):
         #the sheet's saved data changed in a way that does not need a full refresh (quick toggles, quantity edits, notes text); mark it modified so closing asks to save
         if self.gui is not None: self.gui.markDirty()
@@ -345,7 +361,7 @@ class MainWindow(QMainWindow5e):
         self.mainPage.displayHP.setText(f"HP: {self.c.stats['HP']}/{self.c.cstats['MAXHP']}") #denominator is the current (modified) max
         if self.c.stats['TEMPHP']>0: self.mainPage.displayTempHP.setText(f"{self.c.stats['TEMPHP']:+d}")
         else: self.mainPage.displayTempHP.setText("")
-        self.mainPage.displayACSpeed.setText(f"AC: {self.c.cstats['AC']+statmod(self.c.cstats['DEX'])}, Speed: {self.c.cstats['SPEED']}ft")
+        self.mainPage.displayACSpeed.setText(f"AC: {self.c.cstats['AC']}, Speed: {self.c.cstats['SPEED']}ft") #cstats['AC'] is the full derived AC (Character.recompute_ac)
         self.mainPage.displayStats['Proficiency'].setText(f"Proficiency: {self.c.cstats['PRO']}")
         for stat in ['STR','DEX','CON','INT','WIS','CHA']:
             savebonus=statmod(self.c.cstats[stat])

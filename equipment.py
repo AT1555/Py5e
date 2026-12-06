@@ -60,37 +60,28 @@ class Equipment():
     def enable(self):
         self.equipped=True
         for mod in self.mods:
-            if mod[0]=='AC' and self.maxdex is not None and (self.maxdex<statmod(self.c.cstats['DEX']) or self.maxdex==0): #heavy armor, maxdex==0 and negative dex mod is not counted
-                self.ACadded=mod[1]+self.maxdex-statmod(self.c.cstats['DEX']) #fix infinite AC exploit
-                self.c.cstats[mod[0]]+=self.ACadded
-            elif mod[0]=='AC' and self.maxdex is not None:
-                self.ACadded=mod[1]
-                self.c.cstats[mod[0]]+=self.ACadded
-            else: self.c.cstats[mod[0]]+=mod[1]
+            if mod[0]!='AC': self.c.cstats[mod[0]]+=mod[1] #AC is derived: Character.recompute_ac() owns it (see ac_contribution)
         self.update(upc=True,upe=True)
     def disable(self):
         self.equipped=False
         for mod in self.mods:
-            if mod[0]=='AC' and self.maxdex is not None and (self.maxdex<statmod(self.c.cstats['DEX']) or self.maxdex==0): #heavy armor, maxdex==0 and negative dex mod is not counted
-                self.c.cstats[mod[0]]-=self.ACadded #fix infinite AC exploit
-            elif mod[0]=='AC' and self.maxdex is not None: self.c.cstats[mod[0]]-=self.ACadded
-            else: self.c.cstats[mod[0]]-=mod[1]
+            if mod[0]!='AC': self.c.cstats[mod[0]]-=mod[1] #AC is derived: Character.recompute_ac() owns it (see ac_contribution)
         self.update(upc=True,upe=True)
-    def recomputeAC(self):
-        #enable() snapshots ACadded at equip time; if DEX changes later (Edit Character,
-        #or another item/feature with a DEX MOD), a MAXDEX-capped armor's stored AC
-        #contribution is stale and the cap leaks. Re-derive the contribution from the
-        #current DEX using enable()'s exact branch conditions; a no-op when nothing
-        #changed. (Items with multiple AC mods are already broken by the single ACadded
-        #snapshot - enable()/disable() misbehave there too - and this shifts their
-        #numbers rather than fixing them; per-mod tracking is the durable fix, out of scope.)
-        if not self.equipped: return
+    def ac_contribution(self,dexmod):
+        #this item's net effect on the sheet's AC, as a pure function of (mods, maxdex,
+        #DEX modifier): its AC mods in full, minus the part of the sheet's global DEX
+        #portion that this item's cap reclaims. The sheet counts the DEX modifier once
+        #for the whole character (Character.recompute_ac); heavy armor (maxdex 0) reclaims
+        #all of it - DEX never counts toward AC, bonus or penalty - while a capped armor
+        #reclaims only the excess over its cap, and an uncapped item reclaims nothing.
+        #Nothing is stored on the item, so the contribution can never go stale.
+        if not self.equipped: return 0
+        total=0
         for mod in self.mods:
-            if mod[0]=='AC' and self.maxdex is not None:
-                if self.maxdex!=0 and self.maxdex>=statmod(self.c.cstats['DEX']): new=mod[1] #under the cap: full contribution
-                else: new=mod[1]+self.maxdex-statmod(self.c.cstats['DEX']) #capped (incl. heavy armor): DEX part held at the cap
-                self.c.cstats['AC']+=new-self.ACadded
-                self.ACadded=new
+            if mod[0]=='AC': total+=mod[1]
+        if self.maxdex is None: return total
+        if self.maxdex==0: return total-dexmod
+        return total-max(0,dexmod-self.maxdex)
     def toggle(self):
         if self.equipped: self.disable()            
         else: self.enable()
