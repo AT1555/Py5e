@@ -312,7 +312,10 @@ def release(state, exe, sidecar, args):
         notes_path = handle.name
     try:
         print('Creating the GitHub release...')
-        run(['gh', 'release', 'create', tag, str(exe), '--notes-file', notes_path])
+        # --title is passed explicitly: gh does not infer the release name from
+        # the tag when --notes-file is used, and the project's releases are named
+        # after their tag (see BUILDING.md).
+        run(['gh', 'release', 'create', tag, str(exe), '--title', tag, '--notes-file', notes_path])
     finally:
         Path(notes_path).unlink(missing_ok=True)
     verify_release(tag, sidecar['sha256'])
