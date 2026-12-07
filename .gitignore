@@ -10,6 +10,9 @@ __pycache__/
 *.exe
 *.part
 
+# Build-time version module (scripts/build.py generates it, PyInstaller embeds it, then deletes it)
+_version.py
+
 # Windows shell artifacts
 Thumbs.db
 desktop.ini

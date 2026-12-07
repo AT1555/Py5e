@@ -10,8 +10,7 @@ from gui.common import QMainWindow5e
 from update import UpdateWorker, UpdateWindow
 from crashlog import install_excepthook, write_crash
 from utilities import rgb2hex, basename
-
-VERSION='2026_07_18'
+from version import get_version
 
 def parse_color(text, default):
     #'COLOR=r,g,b' line -> [r,g,b]; anything malformed (non-integer, wrong component count) keeps the default
@@ -105,10 +104,11 @@ def open_character(version, chosen):
     return c
 
 if __name__=="__main__":
-    install_excepthook(VERSION) #before any QApplication, so every phase is covered
+    version=get_version() #frozen: embedded by scripts/build.py; source: latest release tag (see version.py)
+    install_excepthook(version) #before any QApplication, so every phase is covered
     app=QApplication()
-    window=CharacterSelectWindow(VERSION)
-    worker=UpdateWorker(VERSION)
+    window=CharacterSelectWindow(version)
+    worker=UpdateWorker(version)
     worker.progress.connect(window.set_update_status)
     worker.done.connect(window.on_update_done)
     window.worker=worker
@@ -118,9 +118,9 @@ if __name__=="__main__":
     window.stop_worker(10000) #safety net so the process never exits on a live QThread
     if window.chosen is None: sys.exit() #closed without choosing a sheet
     try:
-        c=open_character(VERSION, window.chosen)
+        c=open_character(version, window.chosen)
     except Exception as exc: #a sheet we cannot open must not kill the session unexplained
-        path=write_crash('opening the character sheet failed', VERSION, exc)
+        path=write_crash('opening the character sheet failed', version, exc)
         QMessageBox.critical(None,'Py5e',f'That character could not be opened.\nDetails were written to: {path}')
         sys.exit()
     app.exec() #phase 2: the character session
