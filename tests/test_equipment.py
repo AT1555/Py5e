@@ -179,6 +179,33 @@ def test_feature_ac_mod_stacks_with_equipped_capped_armor(character):
     assert c.cstats['AC'] == 19  # 10 + 4 + 5
 
 
+def test_capped_item_without_ac_mods_reclaims_dex_excess(character):
+    #edge case pinned during pre-push review of the derivation rewrite: ac_contribution()
+    #keys the DEX reclaim on the item's MAXDEX cap alone, with no requirement that the item
+    #also carry an AC mod - so equipping a capped item with no AC bonus reclaims the DEX
+    #excess its cap doesn't allow. The pre-rewrite code only touched AC when the item had
+    #an AC mod, so this case did nothing there; the derivation model applies its one rule
+    #consistently instead (the cap is a property of the item; the pure function has no
+    #AC-mod precondition and no branch logic beyond the cap itself). Reachable through the
+    #equip dialog: check "Limits Max DEX Mod?" with an empty bonuses field.
+    c = character
+    c.cstats['DEX'] = 20  # statmod +5
+    cap = Equipment({'NAME': 'Capped Buckler', 'MAXDEX': '2'}, c)  # no MODS: no AC bonus of its own
+    c.equiplist.append(cap)
+    cap.enable()
+    assert c.cstats['AC'] == 12  # 10 + 5 (dex) - 3 (excess over the cap of 2)
+    cap.disable()
+    assert c.cstats['AC'] == 15  # 10 + 5: nothing reclaimed once the cap is gone
+    #the same rule compounds for a stat-bonus item carrying a cap: the ring raises DEX,
+    #which raises the excess it reclaims
+    ring = Equipment({'NAME': 'Ring of the Cap', 'MODS': 'DEX:+4', 'MAXDEX': '2'}, c)
+    c.equiplist.append(ring)
+    ring.enable()
+    assert c.cstats['AC'] == 12  # DEX 24: 10 + 7 (dex) - 5 (excess over the cap of 2)
+    ring.disable()
+    assert c.cstats['AC'] == 15
+
+
 # --- load() reset semantics: the edit dialog omits fields the user emptied, and
 # --- load() used to treat every absent key as "keep the old value", so unchecking
 # --- Max DEX, clearing the bonuses field, etc. could never take effect.
