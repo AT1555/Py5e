@@ -55,6 +55,15 @@ Each character lives in a single `.5e` file - a plain-text, human-readable forma
 - **Spell data** - spell descriptions come from the 5e.tools database, downloaded automatically on first run and refreshed by updates.
 - **Crash log** - if something unexpected happens, the details are written to a log file in your system's temporary folder and its path is shown, so a problem can be reported with full context.
 
+## Building from source
+
+See [BUILDING.md](BUILDING.md) for the full guide. In short: `python scripts/build.py`
+builds `dist/Py5e_<tag>.exe` and stops - nothing is tagged, pushed, or published - so
+the binary can be tested by hand first. `python scripts/build.py --release` then reuses
+that exact binary (proven by a build sidecar) and publishes the GitHub release. The
+version is generated at build time from the release tag; the source tree never
+hardcodes it.
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
