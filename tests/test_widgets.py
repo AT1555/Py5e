@@ -1,4 +1,4 @@
-"""Widget-level tests: move, delete, and showinfo across all five entity types.
+"""Widget-level tests: move, delete, and show_info across all five entity types.
 
 These are the safety net for the scaffolding refactor (ContextWidget / entity
 widgets / dialogs). They assert behavior that must be preserved.
@@ -23,7 +23,7 @@ def test_move_ability(loaded_character):
     c = loaded_character
     layout = c.gui.mainPage.cAbilityLayout
     assert widget_order(layout, AbilityWidget) == [a.gui for a in c.abilitylist]
-    c.abilitylist[1].gui.moveUp()
+    c.abilitylist[1].gui.move_up()
     # the item that was at index 1 is now at index 0; layout must match the model
     assert widget_order(layout, AbilityWidget) == [a.gui for a in c.abilitylist]
 
@@ -33,10 +33,10 @@ def test_move_ability_up_then_down_restores(loaded_character):
     layout = c.gui.mainPage.cAbilityLayout
     before = [a.gui for a in c.abilitylist]
     first = c.abilitylist[0]
-    first.gui.moveDown()
+    first.gui.move_down()
     assert widget_order(layout, AbilityWidget) == [a.gui for a in c.abilitylist]
     assert c.abilitylist[1] is first
-    first.gui.moveUp()
+    first.gui.move_up()
     assert [a.gui for a in c.abilitylist] == before
     assert widget_order(layout, AbilityWidget) == before
 
@@ -45,7 +45,7 @@ def test_move_equipment(loaded_character):
     c = loaded_character
     layout = c.gui.mainPage.cEquipLayout
     assert widget_order(layout, EquipWidget) == [e.gui for e in c.equiplist]
-    c.equiplist[1].gui.moveUp()
+    c.equiplist[1].gui.move_up()
     assert widget_order(layout, EquipWidget) == [e.gui for e in c.equiplist]
 
 
@@ -53,7 +53,7 @@ def test_move_feature(loaded_character):
     c = loaded_character
     layout = c.gui.mainPage.featureLayout
     assert widget_order(layout, FeatureWidget) == [f.gui for f in c.featurelist]
-    c.featurelist[1].gui.moveUp()
+    c.featurelist[1].gui.move_up()
     assert widget_order(layout, FeatureWidget) == [f.gui for f in c.featurelist]
 
 
@@ -61,7 +61,7 @@ def test_move_item(loaded_character):
     c = loaded_character
     layout = c.gui.bpPage.itemLayout
     assert widget_order(layout, ItemWidget) == [i.gui for i in c.backpacklist]
-    c.backpacklist[1].gui.moveUp()
+    c.backpacklist[1].gui.move_up()
     assert widget_order(layout, ItemWidget) == [i.gui for i in c.backpacklist]
 
 
@@ -71,7 +71,7 @@ def test_move_spell_cantrip(loaded_character):
     spells = c.spellbookdict['0']
     assert len(spells) >= 2
     assert widget_order(layout, SpellWidget) == [s.gui for s in spells]
-    spells[1].gui.moveUp()
+    spells[1].gui.move_up()
     assert widget_order(layout, SpellWidget) == [s.gui for s in c.spellbookdict['0']]
 
 
@@ -84,7 +84,7 @@ def test_move_spell_leveled_with_slot(loaded_character):
     assert len(spells) >= 2
     assert widget_order(layout, SpellWidget) == [s.gui for s in spells]
     slot_widgets_before = widget_order(layout, AbilityWidget)
-    spells[1].gui.moveUp()
+    spells[1].gui.move_up()
     assert widget_order(layout, SpellWidget) == [s.gui for s in c.spellbookdict['1']]
     assert widget_order(layout, AbilityWidget) == slot_widgets_before
 
@@ -93,7 +93,7 @@ def test_move_up_at_top_is_noop(loaded_character):
     c = loaded_character
     layout = c.gui.mainPage.cAbilityLayout
     before = [a.gui for a in c.abilitylist]
-    c.abilitylist[0].gui.moveUp()  # already at top
+    c.abilitylist[0].gui.move_up()  # already at top
     assert [a.gui for a in c.abilitylist] == before
     assert widget_order(layout, AbilityWidget) == before
 
@@ -146,11 +146,11 @@ def test_delete_spell(loaded_character):
     assert spell.gui not in widget_order(layout, SpellWidget)
 
 
-# ---------------- showinfo ----------------
+# ---------------- show_info ----------------
 
 def test_showinfo_ability(loaded_character):
     ability = loaded_character.abilitylist[0]
-    ability.gui.showinfo()
+    ability.gui.show_info()
     assert ability.gui.dialog is not None
     assert ability.gui.dialog.windowTitle() == ability.name
     ability.gui.dialog.close()
@@ -158,7 +158,7 @@ def test_showinfo_ability(loaded_character):
 
 def test_showinfo_equipment(loaded_character):
     equip = loaded_character.equiplist[0]
-    equip.gui.showinfo()
+    equip.gui.show_info()
     assert equip.gui.dialog is not None
     assert equip.gui.dialog.windowTitle() == equip.name
     equip.gui.dialog.close()
@@ -166,7 +166,7 @@ def test_showinfo_equipment(loaded_character):
 
 def test_showinfo_feature(loaded_character):
     feat = loaded_character.featurelist[0]
-    feat.gui.showinfo()
+    feat.gui.show_info()
     assert feat.gui.dialog is not None
     assert feat.gui.dialog.windowTitle() == feat.name
     feat.gui.dialog.close()
@@ -174,7 +174,7 @@ def test_showinfo_feature(loaded_character):
 
 def test_showinfo_item(loaded_character):
     item = loaded_character.backpacklist[0]
-    item.gui.showinfo()
+    item.gui.show_info()
     assert item.gui.dialog is not None
     assert item.gui.dialog.windowTitle() == item.name
     item.gui.dialog.close()
@@ -182,7 +182,7 @@ def test_showinfo_item(loaded_character):
 
 def test_showinfo_spell(loaded_character):
     spell = loaded_character.spellbookdict['0'][0]
-    spell.gui.showinfo()
+    spell.gui.show_info()
     assert spell.gui.dialog is not None
     assert spell.gui.dialog.windowTitle() == spell.name
     spell.gui.dialog.close()
@@ -202,7 +202,7 @@ def test_move_cantrip_with_zero_level_slot(loaded_character):
     assert isinstance(layout.itemAt(0).widget(), AbilityWidget)  # slot now at index 0
     spells = c.spellbookdict['0']
     assert len(spells) >= 2
-    spells[0].gui.moveDown()
+    spells[0].gui.move_down()
     # The Cantrips label must survive exactly once
     cantrip_labels = [layout.itemAt(i).widget() for i in range(layout.count())
                       if isinstance(layout.itemAt(i).widget(), QLabel) and layout.itemAt(i).widget().text() == 'Cantrips']
@@ -223,7 +223,7 @@ def _stub_spell_dialog(monkeypatch, result, data):
     class StubSpellDialog:
         def __init__(self, masterspellsdict, oldSpell=None): pass
         def exec(self): return result
-        def getData(self): return data
+        def get_data(self): return data
     monkeypatch.setattr(spells_module, 'SpellDialog', StubSpellDialog)
 
 
@@ -290,30 +290,30 @@ def test_boundary_moves_do_not_refresh_or_dirty(loaded_character):
     # (which also dirty-marks the sheet). Real moves still do.
     c = loaded_character
     c.gui.quitAllowed = True
-    c.abilitylist[0].gui.moveUp()  # already at the top
+    c.abilitylist[0].gui.move_up()  # already at the top
     assert c.gui.quitAllowed is True
-    c.abilitylist[-1].gui.moveDown()  # already at the bottom
+    c.abilitylist[-1].gui.move_down()  # already at the bottom
     assert c.gui.quitAllowed is True
-    c.equiplist[0].gui.moveUp()
+    c.equiplist[0].gui.move_up()
     assert c.gui.quitAllowed is True
-    c.equiplist[-1].gui.moveDown()
+    c.equiplist[-1].gui.move_down()
     assert c.gui.quitAllowed is True
-    c.featurelist[0].gui.moveUp()
+    c.featurelist[0].gui.move_up()
     assert c.gui.quitAllowed is True
-    c.featurelist[-1].gui.moveDown()
+    c.featurelist[-1].gui.move_down()
     assert c.gui.quitAllowed is True
-    c.backpacklist[0].gui.moveUp()
+    c.backpacklist[0].gui.move_up()
     assert c.gui.quitAllowed is True
-    c.backpacklist[-1].gui.moveDown()
+    c.backpacklist[-1].gui.move_down()
     assert c.gui.quitAllowed is True
     cantrips = c.spellbookdict['0']
-    cantrips[0].gui.moveUp()
+    cantrips[0].gui.move_up()
     assert c.gui.quitAllowed is True
-    cantrips[-1].gui.moveDown()
+    cantrips[-1].gui.move_down()
     assert c.gui.quitAllowed is True
     # a real move still marks the sheet modified
     c.gui.quitAllowed = True
-    c.abilitylist[0].gui.moveDown()
+    c.abilitylist[0].gui.move_down()
     assert c.gui.quitAllowed is False
 
 

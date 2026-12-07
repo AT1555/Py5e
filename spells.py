@@ -158,7 +158,7 @@ class Spell():
         if self.prep: self.prep=False
         else: self.prep=True
         self.update()
-        self.c.markDirty() #the prepared state is saved data: mark the sheet modified even though no display refresh is needed
+        self.c.mark_dirty() #the prepared state is saved data: mark the sheet modified even though no display refresh is needed
     def show(self):
         self.gui=SpellWidget(self)
         self.update()
@@ -175,7 +175,7 @@ class SpellWidget(ContextWidget):
         self.toggleButton=QPushButton(text='[?]',clicked=self.toggle)
         self.toggleButton.setFixedWidth(self.toggleButton.sizeHint().height())
         self.layout.addWidget(self.toggleButton)
-        self.infoButton=QPushButton(text=self.entity.name,clicked=self.showinfo)
+        self.infoButton=QPushButton(text=self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.infoButton)
         self.guiLocation=self.entity.c.gui.spellsPage.spellLVLLayouts[(str(self.entity.level))]
         self.guiLocation.insertWidget(self.guiLocation.count(),self)
@@ -185,7 +185,7 @@ class SpellWidget(ContextWidget):
         dialog=SpellDialog(self.entity.c.masterspellsdict,self.entity)
         if dialog.exec()==QDialog.Accepted:
             oldlevel=self.entity.level
-            newDict=dialog.getData()
+            newDict=dialog.get_data()
             self.entity.load(newDict)
             self.infoButton.setText(self.entity.name)
             if self.entity.level!=oldlevel: #the level changed (a lookup spell of a different level was picked, or a custom spell's level was edited): move the spell to the new level's list and its button to the new level's column, so save, delete, and moves all stay consistent
@@ -196,9 +196,9 @@ class SpellWidget(ContextWidget):
                 self.guiLocation=newLocation
                 newLocation.insertWidget(newLocation.count(),self)
             self.entity.c.update()
-    def moveUp(self):
+    def move_up(self):
         if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=True): self.entity.c.update()
-    def moveDown(self):
+    def move_down(self):
         if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=False): self.entity.c.update()
 
 class SpellDialog(QDialog5e):
@@ -218,7 +218,7 @@ class SpellDialog(QDialog5e):
         formLayout.addRow('Lookup Spell',self.lookup)
         formLayout.addRow('Description',self.description)
         mainLayout.addLayout(formLayout)
-        self.addButtonBox(mainLayout)
+        self.add_button_box(mainLayout)
         if oldSpell is not None:
             self.name.setText(oldSpell.name)
             if oldSpell.lookup and oldSpell.lookup not in masterspellsdict:
@@ -230,8 +230,8 @@ class SpellDialog(QDialog5e):
             self.lookup.setCurrentText(oldSpell.lookup)
             self.level.setValue(oldSpell.level) #pre-fill the level: for custom spells (no lookup) the dialog's level is what gets saved, so a blank field would reset the spell to a cantrip on every edit
             self.description.setText(unescape_text(oldSpell.text))
-    def verifyData(self):
-        if not self.validateName('No display name provided.'): return
+    def verify_data(self):
+        if not self.validate_name('No display name provided.'): return
         self.accept()
-    def getData(self):
+    def get_data(self):
         return {'NAME':self.name.text().strip(),'LEVEL':self.level.value(),'LOOKUP':self.lookup.currentText(),'TEXT':self.description.toPlainText().strip()}

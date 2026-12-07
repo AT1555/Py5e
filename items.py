@@ -22,7 +22,7 @@ class Item():
         self.gui=ItemWidget(self)
     def delete(self):
         self.c.backpacklist.remove(self)
-        self.c.markDirty() #deletion is saved data: mark modified even when no cascade runs
+        self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
         return f"{self.name}:{self.quantity}:{self.text}\n"
     
@@ -35,27 +35,27 @@ class ItemWidget(ContextWidget):
         #character owes the party two), so the range is deliberately signed - do not
         #"fix" this by clamping to zero
         self.quantity=NoWheelSpinBox(minimum=-2147483648,maximum=2147483647,value=self.entity.quantity)
-        self.quantity.valueChanged.connect(self.changeValue)
+        self.quantity.valueChanged.connect(self.change_value)
         self.quantity.setFixedWidth(self.quantity.sizeHint().height()*5)
         self.layout.addWidget(self.quantity)
-        self.button=QPushButton(self.entity.name,clicked=self.showinfo)
+        self.button=QPushButton(self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.button)
         self.guiLocation=self.entity.c.gui.bpPage.itemLayout
         self.guiLocation.insertWidget(self.guiLocation.count()-1,self)
-    def changeValue(self,value):
+    def change_value(self,value):
         self.entity.quantity=value
-        self.entity.c.markDirty() #quantity is saved data: mark the sheet modified on every change
+        self.entity.c.mark_dirty() #quantity is saved data: mark the sheet modified on every change
     def edit(self):
         dialog=ItemDialog(self.entity)
         if dialog.exec()==QDialog.Accepted:
-            newstring=dialog.getData()
+            newstring=dialog.get_data()
             self.entity.load(newstring)
             self.quantity.setValue(self.entity.quantity)
             self.button.setText(self.entity.name)
-            self.entity.c.markDirty() #an item edit changes saved data (name/description may change without the quantity signal firing)
-    def moveUp(self):
+            self.entity.c.mark_dirty() #an item edit changes saved data (name/description may change without the quantity signal firing)
+    def move_up(self):
         if self.move(self.entity,self.entity.c.backpacklist,self.guiLocation,up=True): self.entity.c.update()
-    def moveDown(self):
+    def move_down(self):
         if self.move(self.entity,self.entity.c.backpacklist,self.guiLocation,up=False): self.entity.c.update()
 
 class ItemDialog(QDialog5e):
@@ -73,16 +73,16 @@ class ItemDialog(QDialog5e):
         formLayout.addRow('Quantity:',self.number)
         formLayout.addRow('Description:',self.text)
         mainLayout.addLayout(formLayout)
-        self.addButtonBox(mainLayout)
+        self.add_button_box(mainLayout)
         if oldItem is not None:
             self.name.setText(oldItem.name)
             self.number.setValue(oldItem.quantity)
             self.text.setText(oldItem.description)
-    def verifyData(self):
-        if not self.validateName(): return
+    def verify_data(self):
+        if not self.validate_name(): return
         if ':' in self.name.text(): 
             QMessageBox.warning(self,'Invalid Name','Name cannot contain ":".')
             return 
         self.accept()
-    def getData(self):
+    def get_data(self):
         return f"{self.name.text()}:{self.number.value()}:{escape_text(self.text.toPlainText().strip())}"

@@ -1,6 +1,6 @@
 from crashlog import write_crash
 
-def parseMods(modsstring, validkeys, source):
+def parse_mods(modsstring, validkeys, source):
     #parse a 'KEY:VAL, KEY:VAL' MODS string into [[KEY, int(VAL)], ...], the format used by
     #Equipment and Feature. Entries whose key is not in validkeys are dropped: applying them
     #would raise KeyError in enable()/disable() and crash sheet load. The drop is recorded in

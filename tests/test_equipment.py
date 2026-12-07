@@ -309,7 +309,7 @@ def _stub_equip_dialog(monkeypatch, result, data):
     class StubEquipDialog:
         def __init__(self, c, oldEquip=None): pass
         def exec(self): return result
-        def getData(self): return data
+        def get_data(self): return data
     monkeypatch.setattr(equipment_module, 'EquipDialog', StubEquipDialog)
 
 
@@ -331,7 +331,7 @@ def test_stat_edit_refreshes_weapon_display(character):
     c.show()
     weapon = _make_weapon(c)
     assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+1, 1d8+0'  # STR 10: statmod +0, PRO 0
-    #simulate StatsDialog.getData: STR 10 -> 16 (delta applied), PRO 0 -> 3, then one c.update()
+    #simulate StatsDialog.get_data: STR 10 -> 16 (delta applied), PRO 0 -> 3, then one c.update()
     c.cstats['STR'] += 16 - c.stats['STR']
     c.stats['STR'] = 16
     c.cstats['PRO'] += 3 - c.stats['PRO']
@@ -348,7 +348,7 @@ def test_feature_stat_bonus_refreshes_weapon_display(character):
     c.show()
     weapon = _make_weapon(c)
     assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+1, 1d8+0'
-    #MainWindow.newFeature's order: construct (enable() applies the mods + cascades) -> append -> show -> update
+    #MainWindow.new_feature's order: construct (enable() applies the mods + cascades) -> append -> show -> update
     belt = Feature({'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+2'}, c)
     c.featurelist.append(belt)
     belt.show()
@@ -372,7 +372,7 @@ def test_feature_edit_refreshes_weapon_display(character, monkeypatch):
     class StubFeatureDialog:
         def __init__(self, c, oldFeature=None): pass
         def exec(self): return QDialog.Accepted
-        def getData(self): return {'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+4', 'TEXT': ''}
+        def get_data(self): return {'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+4', 'TEXT': ''}
     monkeypatch.setattr(features_module, 'FeatureDialog', StubFeatureDialog)
     belt.gui.edit()
     assert c.cstats['STR'] == 14

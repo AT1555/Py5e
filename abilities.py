@@ -20,7 +20,7 @@ class Ability():
         if 'NAME' in abilitydict: self.name=abilitydict['NAME']
         if 'MAX' in abilitydict:
             self.maxnumraw=abilitydict['MAX']
-            self.recomputeMax()
+            self.recompute_max()
         if 'REMAINING' in abilitydict: self.numleft=int(abilitydict['REMAINING'])
         if 'REST' in abilitydict: 
             self.resttype=abilitydict['REST']
@@ -30,7 +30,7 @@ class Ability():
         if 'TEXT' in abilitydict: 
             self.text=escape_text(abilitydict['TEXT'])
             self.description=unescape_text(abilitydict['TEXT'])
-    def recomputeMax(self):
+    def recompute_max(self):
         #MAX is either a literal count or a name whose current value supplies the maximum.
         try:
             self.maxnum=int(self.maxnumraw) #a plain integer maximum
@@ -46,7 +46,7 @@ class Ability():
             self.maxnum=self.c.cstats['PRO']
         else: #an unrecognized name (e.g. a typo): no uses available
             self.maxnum=0
-    def refreshDisplay(self): #update the buttons without triggering a full character update
+    def refresh_display(self): #update the buttons without triggering a full character update
         if self.maxnum>0: 
             if self.spellslot: self.spellgui.useButton.setText(f"{self.numleft}/{self.maxnum}: {self.name}")
             self.gui.infoButton.setText(f"{self.numleft}/{self.maxnum}: {self.name}")
@@ -60,8 +60,8 @@ class Ability():
             if self.spellslot: self.spellgui.useButton.setEnabled(True)
             self.gui.useButton.setEnabled(True)
     def update(self):
-        self.recomputeMax()
-        self.refreshDisplay()
+        self.recompute_max()
+        self.refresh_display()
         self.c.update()
     def use(self):
         if self.numleft>0: self.numleft-=1
@@ -81,13 +81,13 @@ class Ability():
     def show(self):
         self.gui=AbilityWidget(self)
         if self.spellslot: self.spellgui=AbilityWidget(self,spellslot=True)
-        self.recomputeMax()
-        self.refreshDisplay() #paint this ability's own buttons only: the callers (newAbility, the load flow's final update()) settle the character. show() used to run a full c.update() cascade per ability, which - with equipment displays now refreshed inside every cascade - meant rebuilding every item's text once per ability on load
+        self.recompute_max()
+        self.refresh_display() #paint this ability's own buttons only: the callers (new_ability, the load flow's final update()) settle the character. show() used to run a full c.update() cascade per ability, which - with equipment displays now refreshed inside every cascade - meant rebuilding every item's text once per ability on load
     def delete(self):
         #model-only: widget teardown is the widget's responsibility (see AbilityWidget.delete),
         #which must remove both the main-page and spell-page widgets of a spell-slot ability
         self.c.abilitylist.remove(self)
-        self.c.markDirty() #deletion is saved data: mark modified even when no cascade runs
+        self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
         return f"%ABILITY\nNAME={self.name}\nMAX={self.maxnumraw}\nREMAINING={self.numleft}\nREST={self.resttype}\nSPELLSLOT={'YES' if self.spellslot else 'NO'}\nTEXT={self.text}\n\n" #maxnumraw (not maxnum) so that skill/score-based maximums stay dynamic across save/reload
 
@@ -99,8 +99,6 @@ class AbilityWidget(ContextWidget):
         self.unuseButton.setFixedWidth(self.unuseButton.sizeHint().height())
         self.layout.addWidget(self.unuseButton)
         if spellslot: 
-            # self.useButton.setFlat(True)
-            # self.uesButton.setStyleSheet("border: none;")# background: none;")
             self.useButton=QPushButton(text='?',clicked=self.entity.use)
             self.layout.addWidget(self.useButton)
             self.guiLocation=self.entity.c.gui.spellsPage.spellLVLLayouts[self.entity.name[0]]
@@ -108,24 +106,24 @@ class AbilityWidget(ContextWidget):
         else: 
             self.useButton=QPushButton(text='-',clicked=self.entity.use)
             self.useButton.setFixedWidth(self.unuseButton.sizeHint().height())
-            self.infoButton=QPushButton(text='?',clicked=self.showinfo)
+            self.infoButton=QPushButton(text='?',clicked=self.show_info)
             self.layout.addWidget(self.useButton)
             self.layout.addWidget(self.infoButton)
             self.guiLocation=self.entity.c.gui.mainPage.cAbilityLayout
             self.guiLocation.insertWidget(self.guiLocation.count()-1,self)
     def delete(self): #override ContextWidget: a spell-slot ability owns two widgets (main page + Spells page); remove both, then the model
         for w in (self.entity.gui,self.entity.spellgui):
-            if w is not None: w.removeSelf()
+            if w is not None: w.remove_self()
         self.entity.delete()
     def edit(self):
         dialog=AbilityDialog(self.entity.c,self.entity)
         if dialog.exec()==QDialog.Accepted:
-            newDict=dialog.getData()
+            newDict=dialog.get_data()
             self.entity.load(newDict)
             self.entity.update()
-    def moveUp(self):
+    def move_up(self):
         if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=True): self.entity.c.update()
-    def moveDown(self):
+    def move_down(self):
         if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=False): self.entity.c.update()
 
 class AbilityDialog(QDialog5e):
@@ -151,15 +149,15 @@ class AbilityDialog(QDialog5e):
         if oldAbility is None: formLayout.addRow('Spellslot?',self.spellslot) #hide the spellslot toggle when editing to avoid GUI Character/Spells page desync
         formLayout.addRow('Description:',self.description)
         mainLayout.addLayout(formLayout)
-        self.addButtonBox(mainLayout)
+        self.add_button_box(mainLayout)
         if oldAbility is not None:
             self.name.setText(oldAbility.name)
             self.maxuse.setText(str(oldAbility.maxnumraw)) #str() because maxnumraw is an int for legacy abilities saved without a MAX line
             self.resttype.setCurrentIndex(self.resttype.findData(oldAbility.resttype))
             self.description.setText(oldAbility.description)
             if oldAbility.spellslot: self.spellslot.setChecked(True)
-    def verifyData(self):
-        if not self.validateName(): return
+    def verify_data(self):
+        if not self.validate_name(): return
         if self.spellslot.isChecked() and self.name.text()[0] not in [str(i) for i in range(10)]:
             QMessageBox.warning(self,'Invalid Name','The first character of a Spell Slot name must start with [0-9] to assign an appropriate level.')
             return
@@ -170,6 +168,6 @@ class AbilityDialog(QDialog5e):
                     QMessageBox.warning(self,'Invalid Maximum Uses','Invalid Maximum Uses. Valid inputs are: an integer, '+', '.join([i[0] for i in self.c.allskills]+['PRO','STR','DEX','CON','INT','WIS','CHA'])) 
                     return 
         self.accept()
-    def getData(self):
+    def get_data(self):
         return {'NAME':self.name.text().strip(),'MAX':self.maxuse.text().strip(),'REST':self.resttype.currentData(),'SPELLSLOT':'y' if self.spellslot.isChecked() else 'n','TEXT':self.description.toPlainText().strip()}
     

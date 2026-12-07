@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import statmod, parseMods, escape_text, unescape_text
+from utilities import statmod, parse_mods, escape_text, unescape_text
 
 class Equipment():
     def __init__(self,equipdict,c):
@@ -21,7 +21,7 @@ class Equipment():
         #the __init__ defaults, so file loading is unaffected. EQUIPPED is the exception -
         #the edit flow manages equip state itself and never emits the key.
         self.name=equipdict.get('NAME','?')
-        self.mods=parseMods(equipdict.get('MODS',''), self.c.modKeys, f"equipment '{self.name}'")
+        self.mods=parse_mods(equipdict.get('MODS',''), self.c.modKeys, f"equipment '{self.name}'")
         hitdamage=equipdict.get('HITDAMAGE','')
         self.hitdamage=[int(hitdamage.split()[0]),hitdamage.split()[1]] if hitdamage.strip() else [0,0] #token split unchanged (see B5: spaces in the damage part are a known migration-era issue)
         self.scaling=equipdict.get('SCALING','no')
@@ -92,7 +92,7 @@ class Equipment():
     def delete(self):
         if self.equipped: self.toggle()
         self.c.equiplist.remove(self)
-        self.c.markDirty() #deletion is saved data: mark modified even when no cascade runs
+        self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
         tempstring=f"%EQUIP\nNAME={self.name}"
         if len(self.mods)>0: 
@@ -113,7 +113,7 @@ class EquipWidget(ContextWidget):
         self.toggleButton=QPushButton(text='[?]',clicked=self.entity.toggle)
         self.toggleButton.setFixedWidth(self.toggleButton.sizeHint().height())
         self.layout.addWidget(self.toggleButton)
-        self.infoButton=QPushButton(text=self.entity.name,clicked=self.showinfo)
+        self.infoButton=QPushButton(text=self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.infoButton)
         self.guiLocation=self.entity.c.gui.mainPage.cEquipLayout
         self.guiLocation.insertWidget(self.guiLocation.count(),self)
@@ -125,17 +125,17 @@ class EquipWidget(ContextWidget):
         if dialog.exec()==QDialog.Accepted:
             wasEquipped=self.entity.equipped
             if wasEquipped: self.entity.disable() #strip the old mods before re-loading (mirrors FeatureWidget.edit)
-            newDict=dialog.getData()
+            newDict=dialog.get_data()
             self.entity.load(newDict)
             if wasEquipped: self.entity.enable() #enable()'s c.update() cascade refreshes every display
             else:
                 #an unequipped item's mods are not in cstats and its AC contribution is 0,
                 #so only its own display and the saved data can have changed (ItemWidget.edit pattern)
                 self.entity.refresh_display()
-                self.entity.c.markDirty()
-    def moveUp(self):
+                self.entity.c.mark_dirty()
+    def move_up(self):
         if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=True): self.entity.c.update()
-    def moveDown(self):
+    def move_down(self):
         if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=False): self.entity.c.update()
 
 class EquipDialog(QDialog5e):
@@ -151,7 +151,7 @@ class EquipDialog(QDialog5e):
         self.maxdex=NoWheelSpinBox()
         self.maxdexcheck=QCheckBox()
         self.tohit=QLineEdit()
-        self.tohitstring='' #validated ToHit Damage string, filled in by verifyData
+        self.tohitstring='' #validated ToHit Damage string, filled in by verify_data
         self.scaling=QComboBox()
         self.scaling.addItems(['','STR','DEX','CON','INT','WIS','CHA'])
         self.prof=QCheckBox()
@@ -165,7 +165,7 @@ class EquipDialog(QDialog5e):
         formLayout.addRow('Proficient?',self.prof)
         formLayout.addRow('Description:',self.description)
         mainLayout.addLayout(formLayout)
-        self.addButtonBox(mainLayout)
+        self.add_button_box(mainLayout)
         if oldEquip is not None:
             self.name.setText(oldEquip.name)
             if len(oldEquip.mods)>0: self.bonuses.setText(', '.join([f'{i[0]}:{i[1]:+d}' for i in oldEquip.mods]))
@@ -176,8 +176,8 @@ class EquipDialog(QDialog5e):
             if oldEquip.scaling!='no': self.scaling.setCurrentText(oldEquip.scaling)
             if oldEquip.prof: self.prof.setChecked(True)
             self.description.setText(oldEquip.description)
-    def verifyData(self):
-        if not self.validateName(): return
+    def verify_data(self):
+        if not self.validate_name(): return
         if len(self.bonuses.text().strip())>0:
             try:
                 temp=[mod.strip().split(':') for mod in self.bonuses.text().split(',')]
@@ -185,7 +185,7 @@ class EquipDialog(QDialog5e):
             except (ValueError, IndexError): #malformed bonus entries like "AC" or "AC:two"
                 QMessageBox.warning(self,'Invalid Bonus Syntax','Invalid Bonus Syntax')
                 return
-            if not self.validateBonusKeys(temp): return
+            if not self.validate_bonus_keys(temp): return
         if len(self.tohit.text().strip())>0:
             tohitparts=self.tohit.text().strip().split('/')
             try:
@@ -198,9 +198,9 @@ class EquipDialog(QDialog5e):
                 return
         else: self.tohitstring=''
         self.accept()
-    def getData(self):
+    def get_data(self):
         outdict={'NAME':self.name.text().strip()}
-        if len(self.tohitstring)>0: outdict['HITDAMAGE']=self.tohitstring #use the string validated by verifyData instead of re-parsing the field
+        if len(self.tohitstring)>0: outdict['HITDAMAGE']=self.tohitstring #use the string validated by verify_data instead of re-parsing the field
         if len(self.bonuses.text().strip())>0: outdict['MODS']=self.bonuses.text().strip()
         if self.prof.isChecked(): outdict['PROF']="YES"
         else: outdict['PROF']="NO"

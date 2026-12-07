@@ -30,7 +30,7 @@ class CharacterSelectWindow(QMainWindow5e):
         font.setPointSize(10)
         QApplication.setFont(font)
         # PENDING state: no spells loaded, no Character buttons yet (the worker finishes that);
-        # _buildContent swaps this whole panel out for the finished content
+        # _build_content swaps this whole panel out for the finished content
         self.titleLabel=QLabel('Select a Character')
         self.statusLabel=QLabel('Checking for updates & preparing spell data...')
         self.statusLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -43,17 +43,17 @@ class CharacterSelectWindow(QMainWindow5e):
         panel=QWidget()
         panel.setLayout(layout)
         self.setCentralWidget(panel)
-    def setUpdateStatus(self, text):
+    def set_update_status(self, text):
         self.statusLabel.setText(text)
-    def onUpdateDone(self, result):
+    def on_update_done(self, result):
         if result['status']=='updated':
             # same top-level window as before; "Exit" quits the app, "Launch Old Version" returns here
             self.updateWindow=UpdateWindow(self.version, result['latest'])
-            self.updateWindow.closed.connect(lambda: self._buildContent(result))
+            self.updateWindow.closed.connect(lambda: self._build_content(result))
             self.updateWindow.show()
             return
-        self._buildContent(result)
-    def _buildContent(self, result):
+        self._build_content(result)
+    def _build_content(self, result):
         #swap the pending panel out for the finished content: the two labels are re-parented
         #into a fresh panel; setCentralWidget hides the pending panel (Close button included)
         #and deleteLater frees it on the next event-loop pass
@@ -85,13 +85,13 @@ class CharacterSelectWindow(QMainWindow5e):
     def pickchar(self,*,infile):
         self.chosen=infile
         self.close()
-    def stopWorker(self, timeout=5000):
+    def stop_worker(self, timeout=5000):
         #cooperative stop: the cancel is picked up at the worker's next check point; requests' per-request timeout bounds the rest
         if self.worker is not None and self.worker.isRunning():
             self.worker.cancel()
             self.worker.wait(timeout)
     def closeEvent(self, event): #stop the worker before the window goes away
-        self.stopWorker(5000)
+        self.stop_worker(5000)
         event.accept()
 
 def open_character(version, chosen):
@@ -100,7 +100,7 @@ def open_character(version, chosen):
     c=Character(version)
     if chosen=='NEW_CHARACTER':
         c.show()
-        c.gui.editCharacter()
+        c.gui.edit_character()
     else: c.load(chosen)
     return c
 
@@ -109,13 +109,13 @@ if __name__=="__main__":
     app=QApplication()
     window=CharacterSelectWindow(VERSION)
     worker=UpdateWorker(VERSION)
-    worker.progress.connect(window.setUpdateStatus)
-    worker.done.connect(window.onUpdateDone)
+    worker.progress.connect(window.set_update_status)
+    worker.done.connect(window.on_update_done)
     window.worker=worker
     window.show()
     worker.start()
     app.exec() #phase 1 ends when the select window closes (the last visible window)
-    window.stopWorker(10000) #safety net so the process never exits on a live QThread
+    window.stop_worker(10000) #safety net so the process never exits on a live QThread
     if window.chosen is None: sys.exit() #closed without choosing a sheet
     try:
         c=open_character(VERSION, window.chosen)

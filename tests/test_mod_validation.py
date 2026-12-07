@@ -67,7 +67,7 @@ def test_equip_dialog_rejects_unknown_mod_key(character):
     dialog.name.setText('Test Gear')
     dialog.bonuses.setText('STM:+2')
     with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
-        dialog.verifyData()
+        dialog.verify_data()
     warn.assert_called_once()
     accept.assert_not_called()
 
@@ -77,7 +77,7 @@ def test_feature_dialog_rejects_unknown_mod_key(character):
     dialog.name.setText('Test Feature')
     dialog.bonuses.setText('STM:+2')
     with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
-        dialog.verifyData()
+        dialog.verify_data()
     warn.assert_called_once()
     accept.assert_not_called()
 
@@ -87,6 +87,6 @@ def test_equip_dialog_accepts_valid_mod_keys(character):
     dialog.name.setText('Test Gear')
     dialog.bonuses.setText('STR:+2, AC:+1, Perception:+1')
     with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
-        dialog.verifyData()
+        dialog.verify_data()
     warn.assert_not_called()
     accept.assert_called_once()

@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from utilities import unescape_text
 
-def getLogo():
+def get_logo():
     #frozen EXE: PyInstaller --add-data="data;data" extracts data/ into the _MEIPASS bundle dir
     #running from source: this file lives in gui/, one level below the project root
     if getattr(sys, 'frozen', False): base_path = Path(sys._MEIPASS)
@@ -22,8 +22,8 @@ class ContextWidget(QWidget):
         self.entity=None #the model object (Ability/Equipment/Feature/Item/Spell); set by the subclass
         self.guiLocation=None #the layout this widget is inserted into; set by the subclass
         self.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.customContextMenuRequested.connect(self.showContextMenu)
-    def showContextMenu(self,pos):
+        self.customContextMenuRequested.connect(self.show_context_menu)
+    def show_context_menu(self,pos):
         context_menu=QMenu(self)
         actionEdit=QAction("Edit",self)
         actionEdit.triggered.connect(self.edit)
@@ -33,26 +33,26 @@ class ContextWidget(QWidget):
         context_menu.addAction(actionDelete)
         if self.movable:
             actionMoveUp=QAction("Move Up",self)
-            actionMoveUp.triggered.connect(self.moveUp)
+            actionMoveUp.triggered.connect(self.move_up)
             context_menu.addAction(actionMoveUp)
             actionMoveDown=QAction("Move Down",self)
-            actionMoveDown.triggered.connect(self.moveDown)
+            actionMoveDown.triggered.connect(self.move_down)
             context_menu.addAction(actionMoveDown)
         context_menu.exec(self.mapToGlobal(pos))
     def delete(self):
         #widget-first teardown, shared by every entity type: detach the widget,
         #then let the model remove itself from its list (and reverse any stat mods).
         #AbilityWidget overrides this because a spell-slot ability owns two widgets.
-        self.removeSelf()
+        self.remove_self()
         if self.entity is not None: self.entity.delete()
     def edit(self):
         pass
-    def removeSelf(self):
+    def remove_self(self):
         #detach from the owning layout and schedule for deletion
         if self.guiLocation is not None: self.guiLocation.removeWidget(self)
         self.setParent(None)
         self.deleteLater()
-    def showinfo(self):
+    def show_info(self):
         self.dialog=PopupDialog(self.entity.name,unescape_text(self.entity.description))
         self.dialog.show()
     def move(self,item,itemlist,layout,up=True):
@@ -67,9 +67,9 @@ class ContextWidget(QWidget):
             if idx==len(itemlist)-1: return False #already at the bottom
             else: newidx=idx+1
         itemlist.insert(newidx,itemlist.pop(idx))
-        self.rebuildLayout(itemlist,layout)
+        self.rebuild_layout(itemlist,layout)
         return True
-    def rebuildLayout(self,itemlist,layout):
+    def rebuild_layout(self,itemlist,layout):
         #Reflect itemlist order in the layout. A layout may contain widgets that are
         #NOT part of itemlist (a section label, and for spell levels the spell-slot
         #widget inserted at index 0), so preserve those in their original order up
@@ -101,15 +101,15 @@ class NoWheelSpinBox(QSpinBox):
 class QDialog5e(QDialog):
     def __init__(self):
         super().__init__()
-        icon=QIcon(getLogo())
+        icon=QIcon(get_logo())
         self.setWindowIcon(icon)
-    def validateName(self,message='No name provided.'):
+    def validate_name(self,message='No name provided.'):
         #shared name check for the entity dialogs; returns True if the name is usable
         if len(self.name.text())<1:
             QMessageBox.warning(self,'Invalid Name',message)
             return False
         return True
-    def validateBonusKeys(self,mods):
+    def validate_bonus_keys(self,mods):
         #shared MODS key check for the Equipment/Feature dialogs: a key that is not a real stat
         #would raise KeyError in enable()/disable() and crash sheet load. Returns True if usable.
         unknown=[mod[0] for mod in mods if mod[0] not in self.c.modKeys]
@@ -117,10 +117,10 @@ class QDialog5e(QDialog):
             QMessageBox.warning(self,'Unknown Bonus Stat','Unknown bonus stat: '+', '.join(unknown)+'. Valid stats: '+', '.join(sorted(self.c.modKeys)))
             return False
         return True
-    def addButtonBox(self,layout):
-        #standard Ok/Cancel box wired to the subclass's verifyData/reject
+    def add_button_box(self,layout):
+        #standard Ok/Cancel box wired to the subclass's verify_data/reject
         buttons=QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(self.verifyData)
+        buttons.accepted.connect(self.verify_data)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         return buttons
@@ -128,7 +128,7 @@ class QDialog5e(QDialog):
 class QMainWindow5e(QMainWindow):
     def __init__(self):
         super().__init__()
-        icon=QIcon(getLogo())
+        icon=QIcon(get_logo())
         self.setWindowIcon(icon)
 
 class PopupDialog(QDialog5e):

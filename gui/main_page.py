@@ -14,7 +14,7 @@ class MainPage(QWidget):
         self.titleBar.addWidget(self.displayNameClass)
         self.displayHP=QPushButton('HP: ?/?',clicked=self.damage)
         self.titleBar.addWidget(self.displayHP)
-        self.displayTempHP=QPushButton('?',clicked=self.addtemphp)
+        self.displayTempHP=QPushButton('?',clicked=self.add_temp_hp)
         self.titleBar.addWidget(self.displayTempHP)
         self.displayACSpeed=QLabel("AC: ? Speed: ?")
         self.titleBar.addWidget(self.displayACSpeed)
@@ -93,7 +93,7 @@ class MainPage(QWidget):
         if value>0:  
             self.c.stats['HP']+=value
             self.c.update()
-    def addtemphp(self):
+    def add_temp_hp(self):
         value,ok=QInputDialog.getInt(self,'Input','Enter Temp HP:',minValue=0)
         if not ok: return #canceling the dialog returns value=None, which would crash the comparison below
         if value>0:

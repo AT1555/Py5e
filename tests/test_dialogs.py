@@ -1,5 +1,5 @@
-"""Tests for the shared dialog helpers (validateName / validateBonusKeys /
-addButtonBox) and the entity-dialog constructors (EquipDialog/FeatureDialog
+"""Tests for the shared dialog helpers (validate_name / validate_bonus_keys /
+add_button_box) and the entity-dialog constructors (EquipDialog/FeatureDialog
 now take the character first, matching AbilityDialog).
 """
 from unittest import mock
@@ -17,20 +17,20 @@ from spells import Spell, SpellDialog, load_spells
 def test_validate_name_nonempty_returns_true(character, qapp):
     dialog = FeatureDialog(character)
     dialog.name.setText('Test Feature')
-    assert dialog.validateName() is True
+    assert dialog.validate_name() is True
 
 
 def test_validate_name_empty_returns_false_and_warns(character, qapp):
     dialog = FeatureDialog(character)  # name field empty
     with mock.patch('gui.common.QMessageBox.warning') as mock_warn:
-        assert dialog.validateName() is False
+        assert dialog.validate_name() is False
     mock_warn.assert_called_once()
 
 
 def test_validate_name_custom_message(qapp):
     dialog = SpellDialog(load_spells())
     with mock.patch('gui.common.QMessageBox.warning') as mock_warn:
-        assert dialog.validateName('No display name provided.') is False
+        assert dialog.validate_name('No display name provided.') is False
     # the custom message must be passed through
     assert mock_warn.call_args[0][2] == 'No display name provided.'
 
@@ -53,7 +53,7 @@ def test_feature_dialog_new_is_empty(character, qapp):
 def test_feature_dialog_roundtrip(character, qapp):
     feat = Feature({'NAME': 'Roundtrip', 'MODS': 'STR:2,CON:1', 'TEXT': 'desc here'}, character)
     dialog = FeatureDialog(character, feat)
-    data = dialog.getData()
+    data = dialog.get_data()
     assert data['NAME'] == 'Roundtrip'
     assert data['MODS'] == 'STR:+2, CON:+1'
     assert data['TEXT'] == 'desc here'
@@ -79,7 +79,7 @@ def test_spell_dialog_preserves_orphaned_lookup(character, qapp):
     spell = Spell({'NAME': 'Custom', 'LOOKUP': 'A Spell That No Longer Exists', 'LEVEL': '3'}, character)
     dialog = SpellDialog({}, spell)  # empty database: the lookup is orphaned
     assert dialog.lookup.currentText() == 'A Spell That No Longer Exists'
-    assert dialog.getData()['LOOKUP'] == 'A Spell That No Longer Exists'
+    assert dialog.get_data()['LOOKUP'] == 'A Spell That No Longer Exists'
 
 def test_spell_dialog_empty_lookup_unaffected(character, qapp):
     #the truly-empty lookup case is the legacy LOOKUP=0 marker: a dict with no
@@ -87,7 +87,7 @@ def test_spell_dialog_empty_lookup_unaffected(character, qapp):
     spell = Spell({'NAME': 'Custom', 'LOOKUP': '0', 'LEVEL': '3'}, character)
     dialog = SpellDialog({}, spell)
     assert dialog.lookup.currentText() == ''
-    assert dialog.getData()['LOOKUP'] == ''
+    assert dialog.get_data()['LOOKUP'] == ''
 
 def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
     #guard against the fix breaking the normal path; skips on a checkout with no spell data
@@ -97,4 +97,4 @@ def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
     spell = Spell({'NAME': name, 'LOOKUP': name}, character)
     dialog = SpellDialog(spells, spell)
     assert dialog.lookup.currentText() == name
-    assert dialog.getData()['LOOKUP'] == name
+    assert dialog.get_data()['LOOKUP'] == name

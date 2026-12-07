@@ -55,14 +55,14 @@ class UpdateWindow(QMainWindow5e):
         layout.addWidget(message)
         sublayout=QHBoxLayout()
         layout.addLayout(sublayout)
-        quitbutton = QPushButton("Exit",clicked=self.fullquit)
+        quitbutton = QPushButton("Exit",clicked=self.full_quit)
         sublayout.addWidget(quitbutton)
         useoldbutton = QPushButton("Launch Old Version",clicked=self.close)
         sublayout.addWidget(useoldbutton)
         widget = QWidget()
         widget.setLayout(layout)
         self.setCentralWidget(widget)
-    def fullquit(self):
+    def full_quit(self):
         self._quitting=True #do not signal the select window: the whole app is about to quit
         self.close()
         QApplication.instance().quit()

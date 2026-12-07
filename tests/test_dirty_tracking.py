@@ -30,7 +30,7 @@ def test_spell_prep_toggle_marks_dirty(loaded_character):
 def test_item_quantity_change_marks_dirty(loaded_character):
     c = loaded_character
     item = c.backpacklist[1]
-    item.gui.quantity.setValue(item.quantity + 1)  # fires valueChanged -> changeValue
+    item.gui.quantity.setValue(item.quantity + 1)  # fires valueChanged -> change_value
     assert c.gui.quitAllowed is False
     assert item.quantity == c.backpacklist[1].quantity
 
@@ -61,7 +61,7 @@ def test_save_marks_the_sheet_clean_at_the_model_layer(loaded_character, tmp_pat
     assert not c.gui.windowTitle().startswith('*')
     # a clean sheet closes without asking for confirmation
     prompts = []
-    c.gui.askToQuit = lambda: prompts.append(True)
+    c.gui.ask_to_quit = lambda: prompts.append(True)
     c.gui.close()
     assert prompts == []
 
@@ -81,52 +81,52 @@ def test_failed_save_leaves_the_sheet_dirty(loaded_character, tmp_path):
 # ---------------- Save / Discard / Cancel quit dialog ----------------
 
 def test_quit_dialog_offers_save_discard_cancel(loaded_character, tmp_path, monkeypatch):
-    import character as character_module
+    import gui.main_window as main_window_module
     from PySide6.QtWidgets import QMessageBox
     c = loaded_character
     c.spellbookdict['0'][0].toggle()  # dirty the sheet
     assert c.gui.quitAllowed is False
 
     # Cancel: nothing happens; the sheet stays open and modified
-    monkeypatch.setattr(character_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Cancel)
-    assert c.gui.askToQuit() is False
+    monkeypatch.setattr(main_window_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Cancel)
+    assert c.gui.ask_to_quit() is False
     assert c.gui.quitAllowed is False
 
     # Discard Changes: closing proceeds
-    monkeypatch.setattr(character_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Discard)
-    assert c.gui.askToQuit() is True
+    monkeypatch.setattr(main_window_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Discard)
+    assert c.gui.ask_to_quit() is True
 
     # Save: the sheet is written (redirected to tmp) and cleaned, so closing proceeds
     c.filepath = str(tmp_path / 'saved_on_exit.5e')
-    monkeypatch.setattr(character_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Save)
-    assert c.gui.askToQuit() is True
+    monkeypatch.setattr(main_window_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Save)
+    assert c.gui.ask_to_quit() is True
     assert c.gui.quitAllowed is True
 
 
 def test_quit_dialog_cancelled_save_as_keeps_sheet_open(loaded_character, monkeypatch):
-    import character as character_module
+    import gui.main_window as main_window_module
     from PySide6.QtWidgets import QMessageBox, QFileDialog
     c = loaded_character
     c.spellbookdict['0'][0].toggle()
     c.filepath = None  # a never-saved sheet: Save routes through the Save As dialog
-    monkeypatch.setattr(character_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Save)
-    monkeypatch.setattr(character_module.QFileDialog, 'getSaveFileName', lambda *a, **k: ('', ''))  # user cancels
-    assert c.gui.askToQuit() is False
+    monkeypatch.setattr(main_window_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Save)
+    monkeypatch.setattr(main_window_module.QFileDialog, 'getSaveFileName', lambda *a, **k: ('', ''))  # user cancels
+    assert c.gui.ask_to_quit() is False
     assert c.gui.quitAllowed is False  # still dirty: the window must stay open
 
 
 def test_quit_dialog_failed_save_keeps_sheet_open(loaded_character, monkeypatch):
-    import character as character_module
+    import gui.main_window as main_window_module
     from PySide6.QtWidgets import QMessageBox
     c = loaded_character
     c.spellbookdict['0'][0].toggle()
-    monkeypatch.setattr(character_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Save)
-    monkeypatch.setattr(character_module.QMessageBox, 'critical', lambda *a, **k: None)  # no modal in headless tests
-    monkeypatch.setattr(character_module, 'write_crash', lambda *a, **k: None)
+    monkeypatch.setattr(main_window_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Save)
+    monkeypatch.setattr(main_window_module.QMessageBox, 'critical', lambda *a, **k: None)  # no modal in headless tests
+    monkeypatch.setattr(main_window_module, 'write_crash', lambda *a, **k: None)
     def boom():
         raise OSError('disk full')
     monkeypatch.setattr(c.gui, 'save', boom)
-    assert c.gui.askToQuit() is False
+    assert c.gui.ask_to_quit() is False
     assert c.gui.quitAllowed is False  # the sheet stays open and modified
 
 

@@ -1,0 +1,230 @@
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QTabWidget, QLabel, QFileDialog, QMessageBox, QDialog, QInputDialog
+from PySide6.QtCore import Qt
+
+from items import Item, ItemDialog
+from features import Feature, FeatureDialog
+from abilities import Ability, AbilityDialog
+from equipment import Equipment, EquipDialog
+from spells import Spell, SpellDialog
+from gui.common import QMainWindow5e, PopupDialog
+from gui.spells_page import SpellsPage
+from gui.inventory import InventoryPage
+from gui.notes_page import NotesPage
+from gui.main_page import MainPage
+from gui.stats_dialog import StatsDialog
+from utilities import statmod, basename
+from crashlog import write_crash
+
+class MainWindow(QMainWindow5e):
+    def __init__(self,c):
+        super().__init__()
+        self.c=c
+        self.set_font(c.fontsize)
+        self.resize(int(700*(c.fontsize/9)),int(800*(c.fontsize/9))) #700 is a guess for width, 800 perfectly fits all skills
+        self.setWindowTitle('Py5e')
+        self.quitAllowed=False #new (never-saved) sheets must confirm on close; character.load() re-allows silent quit for unmodified loaded sheets
+
+        saveShortcut=QShortcut(QKeySequence("Ctrl+S"), self)
+        saveShortcut.activated.connect(self.save)
+
+        menu_bar=self.menuBar()
+        file_menu=menu_bar.addMenu("File")
+        save_action=QAction("Save",self)
+        save_action.triggered.connect(self.save)
+        file_menu.addAction(save_action)
+        saveAs_action=QAction("Save As...",self)
+        saveAs_action.triggered.connect(self.save_as)
+        file_menu.addAction(saveAs_action)
+        save_and_quit_action=QAction("Save and Quit",self)
+        save_and_quit_action.triggered.connect(self.save_and_quit)
+        file_menu.addAction(save_and_quit_action)
+        quit_action=QAction("Quit",self)
+        quit_action.triggered.connect(self.close)
+        file_menu.addAction(quit_action)
+
+        newMenu=menu_bar.addMenu("Add")
+        newAbilityAction=QAction("Ability...",self)
+        newAbilityAction.triggered.connect(self.new_ability)
+        newMenu.addAction(newAbilityAction)
+        newEquipAction=QAction("Equipment...",self)
+        newEquipAction.triggered.connect(self.new_equip)
+        newMenu.addAction(newEquipAction)
+        newFeatureAction=QAction("Feature...",self)
+        newFeatureAction.triggered.connect(self.new_feature)
+        newMenu.addAction(newFeatureAction)
+        newItemAction=QAction("Item...",self)
+        newItemAction.triggered.connect(self.new_item)
+        newMenu.addAction(newItemAction)
+        newSpellAction=QAction("Spell...",self)
+        newSpellAction.triggered.connect(self.new_spell)
+        newMenu.addAction(newSpellAction)
+
+        editMenu=menu_bar.addMenu("Edit")
+        editCharacterAction=QAction("Character...",self)
+        editCharacterAction.triggered.connect(self.edit_character)
+        editMenu.addAction(editCharacterAction)
+        editFontAction=QAction("Font...",self)
+        editFontAction.triggered.connect(self.edit_font)
+        editMenu.addAction(editFontAction)
+        editRemoveAction=QAction("Remove...",self)
+        editRemoveAction.triggered.connect(self.edit_remove)
+        editMenu.addAction(editRemoveAction)
+
+        rest_menu=menu_bar.addMenu("Rest")
+        short_rest=QAction("Short Rest",self)
+        short_rest.triggered.connect(lambda: self.rest('SR'))
+        rest_menu.addAction(short_rest)
+        long_rest=QAction("Long Rest",self)
+        long_rest.triggered.connect(lambda: self.rest('LR'))        
+        rest_menu.addAction(long_rest)
+        day_rest=QAction("Next Day",self)
+        day_rest.triggered.connect(lambda: self.rest('DAY'))
+        rest_menu.addAction(day_rest)
+
+        self.content=QWidget()
+        self.setCentralWidget(self.content)
+
+        tabLayout=QVBoxLayout()
+        self.content.setLayout(tabLayout)
+        self.tabs=QTabWidget(self.content)
+        tabLayout.addWidget(self.tabs)
+
+        self.mainPage=MainPage(self.c)
+        self.tabs.addTab(self.mainPage,'Character')
+        self.spellsPage=SpellsPage()
+        self.tabs.addTab(self.spellsPage,'Spells')
+        self.bpPage=InventoryPage()
+        self.tabs.addTab(self.bpPage,'Inventory')
+        self.notesPage=NotesPage()
+        self.notesPage.notes.textChanged.connect(self.on_notes_changed) #typing in Notes changes saved data: sync the model and mark the sheet modified
+        self.tabs.addTab(self.notesPage,'Notes')
+
+    def show_content(self):
+        for feat in self.c.featurelist: feat.show()
+        for ability in self.c.abilitylist: ability.show()
+        for equip in self.c.equiplist: equip.show()
+        for item in self.c.backpacklist: item.show()
+        if len(self.c.spellbookdict['0'])>0: self.spellsPage.spellLVLLayouts['0'].addWidget(QLabel('Cantrips',alignment=Qt.AlignmentFlag.AlignCenter)) #only when the character actually has cantrips
+        for level in self.c.spellbookdict: 
+            for spell in self.c.spellbookdict[level]: spell.show()
+        self.notesPage.notes.setText(self.c.notes) #setText fires textChanged -> on_notes_changed, which syncs the model to the widget's normalized text (keeps saves byte-stable)
+    def update(self):
+        if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
+        self.mainPage.displayNameClass.setText(f"{self.c.name}\n{self.c.classes}")
+        self.mainPage.displayHP.setText(f"HP: {self.c.stats['HP']}/{self.c.cstats['MAXHP']}") #denominator is the current (modified) max
+        if self.c.stats['TEMPHP']>0: self.mainPage.displayTempHP.setText(f"{self.c.stats['TEMPHP']:+d}")
+        else: self.mainPage.displayTempHP.setText("")
+        self.mainPage.displayACSpeed.setText(f"AC: {self.c.cstats['AC']}, Speed: {self.c.cstats['SPEED']}ft") #cstats['AC'] is the full derived AC (Character.recompute_ac)
+        self.mainPage.displayStats['Proficiency'].setText(f"Proficiency: {self.c.cstats['PRO']}")
+        for stat in ['STR','DEX','CON','INT','WIS','CHA']:
+            savebonus=statmod(self.c.cstats[stat])
+            if stat in self.c.savethrows: savebonus+=self.c.cstats['PRO']
+            self.mainPage.displayStats[stat].setText(f"{stat}: {self.c.cstats[stat]} ({statmod(self.c.cstats[stat]):+d}) ({savebonus:+d})")
+        for skill in self.c.allskills: #bonuses and training markers are computed by character.update(); display only
+            self.mainPage.displayStats[skill[0]].setText(f"{self.c.cstats[skill[0]+'mark']}{skill[0]}: {self.c.cstats[skill[0]+'bonus']:+d}")
+        if self.c.caststat!='': self.spellsPage.spellsHeader.setText(f"Casting ability: {statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}, Save DC: {8+statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}, Spell Attack Bonus: {statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}")
+        else: self.spellsPage.spellsHeader.setText('Casting ability: ?, Save DC: ?, Spell Attack Bonus: ?') #cleared casting stat: reset to the placeholder instead of leaving the old modifier standing
+        #remove and reconstruct land and profs in case of new ones added during editing
+        while self.mainPage.langLayout.count(): 
+            item=self.mainPage.langLayout.takeAt(0)
+            widget=item.widget()
+            if widget is not None: widget.deleteLater()
+        self.mainPage.langLayout.addWidget(QLabel('Languages:',alignment=Qt.AlignmentFlag.AlignCenter))
+        for lang in self.c.langs: self.mainPage.langLayout.addWidget(QLabel(lang))
+        while self.mainPage.profLayout.count():
+            item=self.mainPage.profLayout.takeAt(0)
+            widget=item.widget()
+            if widget is not None: widget.deleteLater()
+        self.mainPage.profLayout.addWidget(QLabel('Proficiencies:',alignment=Qt.AlignmentFlag.AlignCenter))
+        for prof in self.c.profs: self.mainPage.profLayout.addWidget(QLabel(prof))
+        self.mainPage.profLayout.addStretch()
+        self.quitAllowed=False
+    def mark_dirty(self):
+        #lightweight version of update()'s modified marker: set the unsaved flag and the '*' title, without rebuilding any displays
+        self.quitAllowed=False
+        if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
+    def on_notes_changed(self):
+        self.c.notes=self.notesPage.notes.toPlainText() #keep the model current so save() never needs the GUI
+        self.mark_dirty()
+    def rest(self,restType):
+        self.c.rest(restType)
+    def save_as(self):
+        filepath,selectedfilter=QFileDialog.getSaveFileName(self,"Save File","","Py5e Files (*.5e);;All Files (*)")
+        if filepath=='': return #canceling the dialog returns an empty path, which would crash save() on open('')
+        self.c.save(filepath) #Character.save marks the sheet clean itself
+    def save(self):
+        if self.c.filepath is not None: 
+            self.c.save(self.c.filepath) #Character.save marks the sheet clean itself
+        else: self.save_as()
+    def save_and_quit(self):
+        self.save()
+        self.close()
+    def ask_to_quit(self):
+        #a modified sheet offers Save / Discard / Cancel instead of a bare Yes/Cancel,
+        #so closing never silently throws away the session's work
+        reply=QMessageBox.question(self,"Unsaved Changes","You have unsaved changes.",QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,QMessageBox.Save)
+        if reply==QMessageBox.Save:
+            try: self.save()
+            except Exception as exc:
+                path=write_crash('save on quit failed', self.c.currentversion, exc)
+                QMessageBox.critical(self,'Save Failed',f'The sheet could not be saved. Details were written to: {path}')
+                return False #the sheet stays open and marked modified
+            #save() marks the sheet clean on success; a canceled Save As (or any other
+            #save that does not complete) leaves it dirty and keeps the window open
+            return self.quitAllowed
+        elif reply==QMessageBox.Discard: return True
+        else: return False
+    def closeEvent(self,event): #intercept close events to prompt to exit unless save_and_quit has been called
+        if self.quitAllowed: event.accept()
+        else:
+            if self.ask_to_quit(): event.accept()
+            else: event.ignore()
+
+    def new_feature(self):
+        dialog=FeatureDialog(self.c)
+        if dialog.exec()==QDialog.Accepted:
+            self.c.featurelist.append(Feature(dialog.get_data(),self.c))
+            self.c.featurelist[-1].show()
+            self.c.update()
+    def new_ability(self):
+        dialog=AbilityDialog(self.c)
+        if dialog.exec()==QDialog.Accepted:
+            self.c.abilitylist.append(Ability(dialog.get_data(),self.c))
+            self.c.abilitylist[-1].show()
+            self.c.update()
+    def new_item(self):
+        dialog=ItemDialog()
+        if dialog.exec()==QDialog.Accepted:
+            self.c.backpacklist.append(Item(dialog.get_data(),self.c))
+            self.c.backpacklist[-1].show()
+            self.c.update()
+    def new_equip(self):
+        dialog=EquipDialog(self.c)
+        if dialog.exec()==QDialog.Accepted:
+            self.c.equiplist.append(Equipment(dialog.get_data(),self.c))
+            self.c.equiplist[-1].show()
+            self.c.update()
+    def new_spell(self):
+        dialog=SpellDialog(self.c.masterspellsdict)
+        if dialog.exec()==QDialog.Accepted:
+            temp=Spell(dialog.get_data(),self.c)
+            self.c.spellbookdict[str(temp.level)].append(temp)
+            self.c.spellbookdict[str(temp.level)][-1].show()
+            self.c.update()
+    def edit_character(self):
+        dialog=StatsDialog(self.c)
+        if dialog.exec()==QDialog.Accepted: dialog.get_data()
+    def edit_font(self):
+        fontSize,ok=QInputDialog.getInt(self,"Set Font Size",'Enter Font Size',value=QApplication.font().pointSize(),minValue=1,maxValue=200)
+        if ok: 
+            self.set_font(fontSize)
+            self.c.fontsize=fontSize
+            self.c.update()
+    def set_font(self,fontsize):
+        font=QApplication.font()
+        font.setPointSize(fontsize)
+        QApplication.setFont(font)
+    def edit_remove(self):
+        self.removedialog=PopupDialog('Remove...','To remove an Ability, Equipment, Feature, Item, or Spell, simply Right-Click that object and select "Delete" from the drop-down menu.')
+        self.removedialog.show()

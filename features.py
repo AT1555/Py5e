@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit
 from gui.common import ContextWidget, QDialog5e
-from utilities import parseMods, escape_text, unescape_text
+from utilities import parse_mods, escape_text, unescape_text
 
 class Feature():
     def __init__(self,featdict,c):
@@ -14,7 +14,7 @@ class Feature():
     def load(self,featdict):
         if 'NAME' in featdict: self.name=featdict['NAME']
         if 'MODS' in featdict: 
-            self.mods=parseMods(featdict['MODS'], self.c.modKeys, f"feature '{self.name}'")
+            self.mods=parse_mods(featdict['MODS'], self.c.modKeys, f"feature '{self.name}'")
         if 'TEXT' in featdict: 
             self.text=escape_text(featdict['TEXT'])
             self.description=unescape_text(featdict['TEXT'])
@@ -44,7 +44,7 @@ class FeatureWidget(ContextWidget):
     def __init__(self,entity):
         super().__init__(movable=True)
         self.entity=entity
-        self.button=QPushButton(text=self.entity.name,clicked=self.showinfo)
+        self.button=QPushButton(text=self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.button)
         self.guiLocation=self.entity.c.gui.mainPage.featureLayout
         self.guiLocation.insertWidget(self.guiLocation.count()-1,self) #before the trailing stretch, matching the abilities section
@@ -52,13 +52,13 @@ class FeatureWidget(ContextWidget):
         dialog=FeatureDialog(self.entity.c,self.entity)
         if dialog.exec()==QDialog.Accepted:
             self.entity.disable()
-            newdict=dialog.getData()
+            newdict=dialog.get_data()
             self.entity.load(newdict)
             self.button.setText(self.entity.name)
             self.entity.enable()
-    def moveUp(self):
+    def move_up(self):
         if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=True): self.entity.c.update()
-    def moveDown(self):
+    def move_down(self):
         if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=False): self.entity.c.update()
 
 class FeatureDialog(QDialog5e):
@@ -76,13 +76,13 @@ class FeatureDialog(QDialog5e):
         formLayout.addRow('Bonuses (e.g. AC:3, STR:2):',self.bonuses)
         formLayout.addRow('Description',self.description)
         mainLayout.addLayout(formLayout)
-        self.addButtonBox(mainLayout)
+        self.add_button_box(mainLayout)
         if oldFeature is not None:
             self.name.setText(oldFeature.name)
             if len(oldFeature.mods)>0: self.bonuses.setText(', '.join([f'{i[0]}:{i[1]:+d}' for i in oldFeature.mods]))
             self.description.setText(oldFeature.description)
-    def verifyData(self):
-        if not self.validateName(): return
+    def verify_data(self):
+        if not self.validate_name(): return
         if len(self.bonuses.text().strip())>0:
             try:
                 temp=[mod.strip().split(':') for mod in self.bonuses.text().split(',')]
@@ -90,7 +90,7 @@ class FeatureDialog(QDialog5e):
             except (ValueError, IndexError): #malformed bonus entries like "AC" or "AC:two"
                 QMessageBox.warning(self,'Invalid Bonus Syntax','Invalid Bonus Syntax')
                 return
-            if not self.validateBonusKeys(temp): return
+            if not self.validate_bonus_keys(temp): return
         self.accept()
-    def getData(self):
+    def get_data(self):
         return {'NAME':self.name.text().strip(),'MODS':self.bonuses.text().strip(),'TEXT':self.description.toPlainText().strip()}

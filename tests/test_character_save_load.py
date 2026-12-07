@@ -105,7 +105,7 @@ def test_save_failure_during_replace_leaves_previous_file_intact(loaded_characte
     original = out.read_text(encoding='utf-8')
 
     c.name = 'Renamed After First Save'
-    c.markDirty()
+    c.mark_dirty()
     assert c.gui.quitAllowed is False
 
     def fail_replace(*args, **kwargs):
@@ -137,7 +137,7 @@ def test_negative_quantity_is_intentional_and_round_trips(loaded_character, tmp_
     from items import ItemDialog
     c = loaded_character
     item = c.backpacklist[1]  # Beers; index 0 is Gold
-    item.gui.quantity.setValue(-2)  # fires valueChanged -> model sync + markDirty
+    item.gui.quantity.setValue(-2)  # fires valueChanged -> model sync + mark_dirty
     assert item.quantity == -2
     assert item.gui.quantity.minimum() < 0  # the in-sheet spinner is deliberately signed
     dialog = ItemDialog(item)
