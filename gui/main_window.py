@@ -1,5 +1,5 @@
-from PySide6.QtGui import QAction, QKeySequence, QShortcut
-from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QTabWidget, QLabel, QFileDialog, QMessageBox, QDialog, QInputDialog
+from PySide6.QtGui import QAction, QKeySequence, QShortcut, QColor
+from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QTabWidget, QLabel, QFileDialog, QMessageBox, QDialog, QInputDialog, QColorDialog, QPushButton, QFormLayout
 from PySide6.QtCore import Qt
 
 from items import Item, ItemDialog
@@ -7,20 +7,31 @@ from features import Feature, FeatureDialog
 from abilities import Ability, AbilityDialog
 from equipment import Equipment, EquipDialog
 from spells import Spell, SpellDialog
-from gui.common import QMainWindow5e, PopupDialog
+from gui.common import QMainWindow5e, QDialog5e, PopupDialog
 from gui.spells_page import SpellsPage
 from gui.inventory import InventoryPage
 from gui.notes_page import NotesPage
 from gui.main_page import MainPage
 from gui.stats_dialog import StatsDialog
-from utilities import statmod, basename
+from gui.arrows import arrow_paths
+from gui.palette import build_palette, build_stylesheet, readable_text
+from utilities import statmod, basename, rgb2hex
 from crashlog import write_crash
+
+def apply_theme(c):
+    #build the session theme from the sheet's two colors and apply it app-wide:
+    #an app-level stylesheet also reaches the dialogs, popups, and context menus
+    #that a window-scoped stylesheet would miss. It runs when the character
+    #session opens (phase 2), so the select and update windows keep their native look
+    palette=build_palette(c.color,c.fontcolor)
+    QApplication.instance().setStyleSheet(build_stylesheet(palette,arrow_paths(palette['text'])))
 
 class MainWindow(QMainWindow5e):
     def __init__(self,c):
         super().__init__()
         self.c=c
         self.set_font(c.fontsize)
+        apply_theme(c) #theme the session from the sheet's COLOR/FONTCOLOR pair (see apply_theme)
         self.resize(int(700*(c.fontsize/9)),int(800*(c.fontsize/9))) #700 is a guess for width, 800 perfectly fits all skills
         self.setWindowTitle('Py5e')
         self.quitAllowed=False #new (never-saved) sheets must confirm on close; character.load() re-allows silent quit for unmodified loaded sheets
@@ -67,6 +78,9 @@ class MainWindow(QMainWindow5e):
         editFontAction=QAction("Font...",self)
         editFontAction.triggered.connect(self.edit_font)
         editMenu.addAction(editFontAction)
+        editColorsAction=QAction("Colors...",self)
+        editColorsAction.triggered.connect(self.edit_colors)
+        editMenu.addAction(editColorsAction)
         editRemoveAction=QAction("Remove...",self)
         editRemoveAction.triggered.connect(self.edit_remove)
         editMenu.addAction(editRemoveAction)
@@ -225,6 +239,52 @@ class MainWindow(QMainWindow5e):
         font=QApplication.font()
         font.setPointSize(fontsize)
         QApplication.setFont(font)
+    def edit_colors(self):
+        dialog=ColorDialog(self.c)
+        if dialog.exec()==QDialog.Accepted: dialog.get_data()
     def edit_remove(self):
         self.removedialog=PopupDialog('Remove...','To remove an Ability, Equipment, Feature, Item, or Spell, simply Right-Click that object and select "Delete" from the drop-down menu.')
         self.removedialog.show()
+
+class ColorDialog(QDialog5e):
+    #edit the sheet's background and font colors (Edit > Colors...). Each row is
+    #a swatch button showing the current pick; clicking one opens the standard
+    #color picker. The picks are held here and only reach the character in
+    #get_data(), so Canceling changes nothing
+    def __init__(self,c):
+        super().__init__()
+        self.c=c
+        self.setWindowTitle('Colors')
+        self.background=list(c.color) #pending picks, applied only on OK
+        self.fontcolor=list(c.fontcolor)
+        mainLayout=QVBoxLayout()
+        self.setLayout(mainLayout)
+        self.backgroundButton=QPushButton('Background Color')
+        self.fontcolorButton=QPushButton('Font Color')
+        self.backgroundButton.clicked.connect(lambda: self.pick('background'))
+        self.fontcolorButton.clicked.connect(lambda: self.pick('font'))
+        formLayout=QFormLayout()
+        formLayout.addRow('Background:',self.backgroundButton)
+        formLayout.addRow('Font:',self.fontcolorButton)
+        mainLayout.addLayout(formLayout)
+        self.add_button_box(mainLayout)
+        self._refresh_swatches()
+    def _refresh_swatches(self):
+        #the swatch shows the pending color itself; its label uses whichever of
+        #black/white reads better on top of it. An inline stylesheet, so the
+        #swatch overrides the session theme and previews before anything is committed
+        self.backgroundButton.setStyleSheet(f"background-color: {rgb2hex(self.background)}; color: {rgb2hex(readable_text(self.background))}")
+        self.fontcolorButton.setStyleSheet(f"background-color: {rgb2hex(self.fontcolor)}; color: {rgb2hex(readable_text(self.fontcolor))}")
+    def pick(self,which):
+        current=self.background if which=='background' else self.fontcolor
+        chosen=QColorDialog.getColor(QColor(*current),self,f'Choose {which.capitalize()} Color')
+        if chosen.isValid(): #canceling keeps the previous pick
+            current[:]=[chosen.red(),chosen.green(),chosen.blue()]
+            self._refresh_swatches()
+    def verify_data(self):
+        self.accept()
+    def get_data(self):
+        self.c.color=list(self.background)
+        self.c.fontcolor=list(self.fontcolor)
+        apply_theme(self.c) #repaint the session with the new palette
+        self.c.mark_dirty() #colors are saved data: the sheet must be saved to keep them

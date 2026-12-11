@@ -151,3 +151,36 @@ def test_negative_quantity_is_intentional_and_round_trips(loaded_character, tmp_
     assert c2.backpacklist[1].quantity == -2  # the debt survives the round-trip
     c2.gui.close()
     qapp.processEvents()
+
+
+def test_malformed_color_lines_fall_back_to_defaults(tmp_path, qapp):
+    #a hand-edited or truncated COLOR/FONTCOLOR line must not crash the load: wrong
+    #component counts keep the default colors, the same fallback the select screen
+    #applies to the same lines
+    from character import Character
+    sheet = tmp_path / 'badcolors.5e'
+    sheet.write_text('%%CHARACTER\nNAME=Bad\nCOLOR=236,230\nFONTCOLOR=0,0\n\n%%ATTRIBUTES\n', encoding='utf-8')
+    c = Character('TEST')
+    c.load(str(sheet))
+    qapp.processEvents()
+    assert c.color == [236, 230, 220]
+    assert c.fontcolor == [0, 0, 0]
+    c.gui.quitAllowed = True
+    c.gui.close()
+    qapp.processEvents()
+
+
+def test_out_of_range_color_components_fall_back(tmp_path, qapp):
+    #components outside 0-255 used to flow into rgb2hex and emit an invalid hex;
+    #they now keep the defaults like any other malformed value
+    from character import Character
+    sheet = tmp_path / 'range.5e'
+    sheet.write_text('%%CHARACTER\nNAME=Range\nCOLOR=300,0,0\nFONTCOLOR=-5,0,0\n\n%%ATTRIBUTES\n', encoding='utf-8')
+    c = Character('TEST')
+    c.load(str(sheet))
+    qapp.processEvents()
+    assert c.color == [236, 230, 220]
+    assert c.fontcolor == [0, 0, 0]
+    c.gui.quitAllowed = True
+    c.gui.close()
+    qapp.processEvents()

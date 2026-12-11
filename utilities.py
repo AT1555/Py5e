@@ -33,6 +33,14 @@ def rgb2hex(rgb):
     r, g, b = rgb[0],rgb[1],rgb[2]
     return f'#{r:02x}{g:02x}{b:02x}'
 
+def parse_color(value, default):
+    #'r,g,b' value -> [r,g,b]; anything malformed (non-integer, wrong component count, outside
+    #0-255) keeps the default, so a hand-edited or truncated COLOR/FONTCOLOR line degrades to
+    #the standard colors instead of crashing the load or emitting an invalid hex
+    try: components=[int(i) for i in value.split(',')]
+    except ValueError: return default
+    return components if len(components)==3 and all(0<=i<=255 for i in components) else default
+
 def escape_text(text):
     #the .5e save format stores each TEXT value on a single line, so newlines are written as backslashes
     return text.replace('\n','\\')

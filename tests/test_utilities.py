@@ -1,5 +1,5 @@
 """Pure-logic tests for utilities.py (no Qt required)."""
-from utilities import numsuffix, statmod, rgb2hex, basename
+from utilities import numsuffix, statmod, rgb2hex, basename, parse_color
 
 
 def test_numsuffix_ordinals():
@@ -46,6 +46,23 @@ def test_rgb2hex():
     assert rgb2hex([0, 0, 0]) == '#000000'
     assert rgb2hex([255, 255, 255]) == '#ffffff'
     assert rgb2hex([115, 0, 0]) == '#730000'
+
+
+def test_parse_color_valid():
+    assert parse_color('236,230,220', [0, 0, 0]) == [236, 230, 220]
+    assert parse_color('0,0,0', [1, 2, 3]) == [0, 0, 0]
+    assert parse_color('255,255,255', [1, 2, 3]) == [255, 255, 255]
+    assert parse_color('236, 230, 220', [0, 0, 0]) == [236, 230, 220]  # whitespace tolerated
+
+
+def test_parse_color_malformed_keeps_default():
+    default = [236, 230, 220]
+    assert parse_color('236,230', default) == default  # too few components
+    assert parse_color('1,2,3,4', default) == default  # too many
+    assert parse_color('a,b,c', default) == default  # not integers
+    assert parse_color('', default) == default  # empty value
+    assert parse_color('300,0,0', default) == default  # component above 255
+    assert parse_color('-1,0,0', default) == default  # negative component
 
 
 def test_basename_handles_both_separators():

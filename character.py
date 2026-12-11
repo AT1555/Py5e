@@ -6,7 +6,7 @@ from abilities import Ability
 from equipment import Equipment
 from spells import load_spells, Spell
 from gui.main_window import MainWindow
-from utilities import statmod, basename
+from utilities import statmod, basename, parse_color
 
 class Character():
     def __init__(self,currentversion): #initalize blank character
@@ -81,8 +81,8 @@ class Character():
             elif line[0]=='SKILLS': self.skills=[i.strip() for i in line[1].split(',') if i.strip()!='']
             elif line[0]=='EXPERT': self.experts=[i.strip() for i in line[1].split(',') if i.strip()!='']
             elif line[0]=='SAVETHROWS': self.savethrows=[i.strip() for i in line[1].split(',') if i.strip()!='']
-            elif line[0]=='COLOR': self.color=[int(i) for i in line[1].strip().split(',')]
-            elif line[0]=='FONTCOLOR': self.fontcolor=[int(i) for i in line[1].strip().split(',')]
+            elif line[0]=='COLOR': self.color=parse_color(line[1],self.color) #malformed or out-of-range: keep the current (default) color, the same fallback the select screen uses
+            elif line[0]=='FONTCOLOR': self.fontcolor=parse_color(line[1],self.fontcolor)
             elif line[0]=='FONTSIZE': self.fontsize=int(float(line[1].strip()))
             elif line[0]=='CASTINGSTAT': self.caststat=line[1].strip()
             else: pass

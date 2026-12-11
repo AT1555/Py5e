@@ -9,14 +9,8 @@ from spells import load_spells
 from gui.common import QMainWindow5e
 from update import UpdateWorker, UpdateWindow
 from crashlog import install_excepthook, write_crash
-from utilities import rgb2hex, basename
+from utilities import rgb2hex, basename, parse_color
 from version import get_version
-
-def parse_color(text, default):
-    #'COLOR=r,g,b' line -> [r,g,b]; anything malformed (non-integer, wrong component count) keeps the default
-    try: values=[int(i) for i in text.split('=',1)[1].split(',')]
-    except ValueError: return default
-    return values if len(values)==3 else default
 
 class CharacterSelectWindow(QMainWindow5e):
     def __init__(self, version):
@@ -71,8 +65,8 @@ class CharacterSelectWindow(QMainWindow5e):
                 try:
                     with open(file,'r',encoding=encoding) as openfile:
                         for line in openfile:
-                            if line.startswith('COLOR') and '=' in line: bkgcolor=parse_color(line,bkgcolor)
-                            elif line.startswith('FONTCOLOR') and '=' in line: fontcolor=parse_color(line,fontcolor)
+                            if line.startswith('COLOR') and '=' in line: bkgcolor=parse_color(line.split('=',1)[1],bkgcolor)
+                            elif line.startswith('FONTCOLOR') and '=' in line: fontcolor=parse_color(line.split('=',1)[1],fontcolor)
                 except (UnicodeDecodeError,OSError): pass #non-utf-8 or unreadable sheet: keep the default colors
             charbutton=QPushButton(text=basename(file),clicked=lambda _, file=file: self.pickchar(infile=file))
             charbutton.setStyleSheet(f"background-color: {rgb2hex(bkgcolor)}; color: {rgb2hex(fontcolor)}")

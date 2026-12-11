@@ -15,7 +15,7 @@ It is written in Python with the Qt (PySide6) toolkit and ships as a fully self-
 - **Spells** - a spellbook organized by level (cantrips through 9th) with spell-slot tracking, prepared-spell toggles, and full descriptions pulled automatically from the 5e.tools database.
 - **Rests** - Short Rest, Long Rest, and Next Day reset the right abilities and hit points in one click.
 - **Notes** - a free-form notes page per character.
-- **Quality of life** - an unsaved-changes indicator, Ctrl+S to save, a confirmation prompt before closing, per-sheet font size, and right-click menus to edit, delete, or reorder abilities, equipment, features, items, and spells.
+- **Quality of life** - an unsaved-changes indicator, Ctrl+S to save, a confirmation prompt before closing, per-sheet font size and color themes, and right-click menus to edit, delete, or reorder abilities, equipment, features, items, and spells.
 
 ## Getting started
 
@@ -40,7 +40,7 @@ The menu bar provides:
 
 - **File** - Save, Save As..., Save and Quit, Quit
 - **Add** - Ability..., Equipment..., Feature..., Item..., Spell...
-- **Edit** - Character... (name, class, scores, skills, and other details), Font..., and Remove... (a reminder that deleting is done by right-click)
+- **Edit** - Character... (name, class, scores, skills, and other details), Font..., Colors... (the sheet's background and font colors, which theme the whole session), and Remove... (a reminder that deleting is done by right-click)
 - **Rest** - Short Rest, Long Rest, Next Day
 
 Right-click any ability, piece of equipment, feature, item, or spell to **Edit**, **Delete**, or **Move Up / Move Down** it.
