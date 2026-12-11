@@ -55,12 +55,12 @@ def test_default_palette_golden_values():
     expected = {
         'window': '#ece6dc',
         'surface': '#f8f2e7',
-        'button': '#d9d4ca',
+        'button': '#d0cac2',
         'button_hover': '#fff9ee',
-        'button_pressed': '#bdb8b0',
-        'border': '#b1aca3',
+        'button_pressed': '#b3afa7',
+        'border': '#b3aea5',
         'text': '#000000',
-        'muted_text': '#585651',
+        'muted_text': '#595752',
         'highlight': '#ece4d6',
         'base': '#fff9ee',
     }
@@ -74,7 +74,7 @@ def test_bundled_sheet_palette_golden_values():
     palette = build_palette([210, 215, 220], [50, 0, 100])
     assert rgb2hex(palette['window']) == '#d2d7dc'
     assert rgb2hex(palette['text']) == '#320064'
-    assert rgb2hex(palette['border']) == '#9ca0a5'
+    assert rgb2hex(palette['border']) == '#9ea3a7'
 
 
 def test_shades_order_by_luminance_on_mid_tones():
@@ -141,6 +141,24 @@ def test_muted_text_blends_font_toward_border():
     palette = build_palette([10, 20, 30], [200, 100, 50])
     font, border, muted = [200, 100, 50], palette['border'], palette['muted_text']
     assert muted == [(font[i] + border[i]) // 2 for i in range(3)]
+
+
+def test_border_sits_on_the_visible_side_of_the_background():
+    #Win11-style direction: borders darken on light bases and flip to lighten
+    #on dark ones, so structure stays visible whatever the sheet's colors
+    light = build_palette([236, 230, 220], DEFAULT_FONT)
+    dark = build_palette([10, 20, 30], [200, 100, 50])
+    assert _relative_luminance(light['border']) < _relative_luminance(light['window'])
+    assert _relative_luminance(dark['border']) > _relative_luminance(dark['window'])
+
+
+def test_border_clears_the_visibility_floor_on_every_base():
+    #the floor guarantee: whatever the background - including pure black, where
+    #neither shading direction works on its own - the border contrasts enough
+    #with the window to outline structure
+    for bg in BASE_COLORS:
+        palette = build_palette(bg, DEFAULT_FONT)
+        assert ratio(palette['border'], palette['window']) >= 1.5, f'border invisible on {bg}'
 
 
 def test_readable_text_picks_the_contrasting_extreme():

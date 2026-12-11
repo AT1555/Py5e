@@ -14,6 +14,13 @@ import colorsys
 
 from utilities import rgb2hex
 
+#the border is the one role guaranteed to stay visible whatever the sheet's
+#colors: it darkens on light bases and flips to lighten on dark ones (Win11
+#dark mode outlines controls in lighter gray), and it must contrast enough
+#with the window to outline structure - quiet, never competing with text
+_BORDER_DARKEN=0.76
+_BORDER_FLOOR=1.5
+
 
 def _clamp8(value):
     #round to the nearest 8-bit channel value; the HSV math can overshoot 0-255
@@ -108,6 +115,26 @@ def _ensure_contrast(text, backgrounds, min_ratio=3.0):
     return text
 
 
+def _derive_border(bg, darken_scale=_BORDER_DARKEN, min_ratio=_BORDER_FLOOR):
+    #Win11-style border direction: darker than the background on light bases,
+    #lighter on dark ones. Try the darkening first, then verify it clears the
+    #visibility floor against the window: on dark bases no darkening can (black
+    #on near-black never reaches the floor), so the verification flips the
+    #direction and lightens by the mirrored scale instead. If even the mirror
+    #falls short - a saturated dark base compresses against its own window -
+    #step toward white until the floor is met. The hue stays the background's
+    #in both directions, so the border keeps its place in the shade family.
+    bg_lum = _relative_luminance(bg)
+    border = _shade(bg, value_scale=darken_scale, saturation_scale=1.2)
+    if _contrast_ratio(_relative_luminance(border), bg_lum) >= min_ratio:
+        return border
+    border = _shade(bg, value_scale=1 / darken_scale, saturation_scale=1.2)
+    if _contrast_ratio(_relative_luminance(border), bg_lum) >= min_ratio:
+        return border
+    adjusted = _step_toward(border, [255, 255, 255], bg_lum, min_ratio)
+    return adjusted if adjusted is not None else [255, 255, 255]
+
+
 def readable_text(bg):
     #black or white, whichever contrasts better against bg - for surfaces whose
     #label sits directly on a picked color (the color dialog's swatch buttons)
@@ -119,12 +146,19 @@ def build_palette(bg, font):
     #the two sheet colors -> the ten named roles build_stylesheet() consumes.
     #Every shade keeps the base hue and scales value (and, for the border and
     #the highlight, saturation a little) in HSV space, so the family stays
-    #coherent for any input.
+    #coherent for any input. The scales are spaced apart deliberately: button
+    #and border sit far enough from the window, and the input fill far enough
+    #above it, that adjacent elements stay distinguishable instead of blending
+    #together - value scaling is multiplicative, so the spacing matters most
+    #on light sheets, where dark sheets compress every shade toward the base.
+    #The border is the one shade without a fixed direction: _derive_border()
+    #puts it on the visible side of the background (Win11-style) and guarantees
+    #it clears the visibility floor.
     bg = [_clamp8(c) for c in bg]
     font = [_clamp8(c) for c in font]
     window = list(bg)
-    button = _shade(bg, value_scale=0.92)
-    border = _shade(bg, value_scale=0.75, saturation_scale=1.2)
+    button = _shade(bg, value_scale=0.88)
+    border = _derive_border(bg)
     #the font color is kept exactly as chosen - the user's choice wins, even at
     #low contrast. The single exception is a font identical to the background,
     #which would be invisible: that case is replaced with a readable color
@@ -134,12 +168,12 @@ def build_palette(bg, font):
         'surface': _shade(bg, value_scale=1.05),
         'button': button,
         'button_hover': _shade(bg, value_scale=1.10),
-        'button_pressed': _shade(bg, value_scale=0.80),
+        'button_pressed': _shade(bg, value_scale=0.76),
         'border': border,
         'text': text,
         'muted_text': [(font[i] + border[i]) // 2 for i in range(3)],
         'highlight': _shade(bg, saturation_scale=1.4),
-        'base': _shade(bg, value_scale=1.15),
+        'base': _shade(bg, value_scale=1.20),
     }
 
 
