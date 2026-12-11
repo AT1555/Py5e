@@ -65,6 +65,15 @@ def test_parse_color_malformed_keeps_default():
     assert parse_color('-1,0,0', default) == default  # negative component
 
 
+def test_parse_color_malformed_does_not_alias_the_default():
+    # the result must be a fresh list: aliasing the caller's default would let
+    # a later in-place mutation of either leak into the other
+    default = [236, 230, 220]
+    result = parse_color('a,b,c', default)
+    assert result == default
+    assert result is not default
+
+
 def test_basename_handles_both_separators():
     #the window-title logic must extract the basename from Windows-style and POSIX-style paths on any host
     assert basename('C:\\Users\\AT\\Desktop\\Py5e\\Autumn.5e') == 'Autumn.5e'

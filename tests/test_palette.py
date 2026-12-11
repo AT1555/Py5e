@@ -7,7 +7,7 @@ for any input: in-range outputs, luminance ordering of the shades, and the rule
 that the chosen font color is kept exactly as-is unless it is identical to the
 background color (the one case that would be invisible).
 """
-from gui.palette import build_palette, build_stylesheet, readable_text, _contrast_ratio, _relative_luminance
+from gui.palette import build_palette, build_stylesheet, readable_text, _contrast_ratio, _ensure_contrast, _relative_luminance
 from utilities import rgb2hex
 
 DEFAULT_BG = [236, 230, 220]
@@ -118,6 +118,23 @@ def test_exact_background_match_is_replaced_with_a_readable_color():
         palette = build_palette(color, color)
         assert palette['text'] != color
         assert ratio(palette['text'], palette['window']) >= 3.0
+
+
+def test_ensure_contrast_guarantees_every_background_not_just_the_last():
+    # the sweep's guarantee is "clears min_ratio against ALL the backgrounds",
+    # independent of their order - not merely the last one it happened to
+    # check. Feasible sets only: a background family no color could clear
+    # against every member at once has no solution and is out of scope.
+    families = [
+        [[236, 230, 220], [210, 215, 220], [177, 172, 163]],  # light shades
+        [[10, 20, 30], [5, 10, 15], [2, 4, 6]],  # dark shades
+    ]
+    for backgrounds in families:
+        for start in ([0, 0, 0], [255, 255, 255], [128, 128, 128]):
+            for order in (backgrounds, backgrounds[::-1]):
+                text = _ensure_contrast(start, order)
+                for bg in order:
+                    assert ratio(text, bg) >= 3.0
 
 
 def test_muted_text_blends_font_toward_border():

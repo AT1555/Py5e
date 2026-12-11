@@ -6,9 +6,9 @@ after each test so a themed session cannot leak into the next test's windows.
 """
 import os
 import pytest
-from PySide6.QtWidgets import QApplication, QComboBox, QFrame, QPushButton, QSpinBox
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QFrame, QPushButton, QSpinBox
 
-from gui.arrows import arrow_paths
+from gui.glyphs import glyph_paths
 from gui.main_window import ColorDialog, apply_theme
 from gui.palette import build_palette, build_stylesheet
 from utilities import rgb2hex
@@ -149,7 +149,7 @@ def test_spinbox_and_combo_buttons_show_arrow_glyphs(qapp):
     # box drop-down.
     for bg, font in [([236, 230, 220], [0, 0, 0]), ([10, 20, 30], [200, 100, 50])]:
         palette = build_palette(bg, font)
-        qapp.setStyleSheet(build_stylesheet(palette, arrow_paths(palette['text'])))
+        qapp.setStyleSheet(build_stylesheet(palette, glyph_paths(palette['text'])))
         text = palette['text']
 
         box = QSpinBox()
@@ -172,21 +172,78 @@ def test_spinbox_and_combo_buttons_show_arrow_glyphs(qapp):
             f'combo drop-down arrow missing on sheet {bg}'
 
 
-def test_stylesheet_without_arrows_keeps_the_native_subcontrols(qapp):
-    # without arrow images the subcontrol rules must be absent entirely: a
-    # background-only rule would suppress the native arrows (the bug above)
+def test_checkbox_indicator_is_themed(qapp):
+    # a styled indicator drops the native artwork entirely, so the theme paints
+    # it: base fill (matching every other input field - left to palette
+    # derivation the fill comes out as the window color instead), border
+    # outline, and the check glyph in the text color. The mid-tone palette
+    # keeps base and window far enough apart that the fill assertion actually
+    # distinguishes them, and the textless checkbox means nothing but the
+    # indicator lives in the scanned strip.
+    palette = build_palette([128, 128, 128], [200, 100, 50])
+    qapp.setStyleSheet(build_stylesheet(palette, glyph_paths(palette['text'])))
+
+    def grab(checked):
+        box = QCheckBox()
+        box.setChecked(checked)
+        box.resize(80, 30)
+        return box.grab().toImage()
+
+    on, off = grab(True), grab(False)
+
+    def count(img, rgb, tol=8):
+        n = 0
+        for y in range(img.height()):
+            for x in range(40):  # the indicator strip; a textless box has nothing right of it
+                col = img.pixelColor(x, y)
+                if (abs(col.red() - rgb[0]) <= tol and abs(col.green() - rgb[1]) <= tol
+                        and abs(col.blue() - rgb[2]) <= tol):
+                    n += 1
+        return n
+
+    assert count(on, palette['base']) > 20  # the fill is the input-field role
+    assert count(on, palette['border']) > 10  # the outline is the border role
+    assert _arrow_pixels(on, palette['text'], 0, 0, 40, 30) > 3  # the checkmark paints
+    assert _arrow_pixels(off, palette['text'], 0, 0, 40, 30) == 0  # unchecked: no tick
+
+
+def test_stylesheet_without_glyphs_keeps_the_native_subcontrols(qapp):
+    # without glyph images the subcontrol rules must be absent entirely: a
+    # background-only rule would suppress the native arrows (the bug above),
+    # and a styled indicator would drop the native checkmark
     sheet = build_stylesheet(build_palette([236, 230, 220], [0, 0, 0]))
     assert 'up-button' not in sheet
     assert 'down-button' not in sheet
     assert 'drop-down' not in sheet
+    assert 'indicator' not in sheet
 
 
-def test_arrow_paths_are_written_once_per_color(qapp):
+def test_glyph_paths_are_written_once_per_color(qapp):
     # the file name embeds the color so every theme version gets its own path
-    # (Qt caches stylesheet images by path); the same color reuses its files
-    paths = arrow_paths([200, 100, 50])
-    assert set(paths) == {'up', 'down'}
+    # (Qt caches stylesheet images by path); the in-process cache then makes
+    # repeat applications free: the same color comes back as the same dict
+    paths = glyph_paths([200, 100, 50])
+    assert set(paths) == {'up', 'down', 'check'}
     for path in paths.values():
         assert os.path.isfile(path)
-    assert arrow_paths([200, 100, 50]) == paths  # same color -> same paths
-    assert arrow_paths([0, 0, 0])['up'] != paths['up']  # different color -> new file
+    assert glyph_paths([200, 100, 50]) is paths  # same color -> cached dict
+    assert glyph_paths([0, 0, 0])['up'] != paths['up']  # different color -> new file
+
+
+def test_scale_grows_the_fixed_dimensions(qapp):
+    # the theme's layout dimensions track the font size (apply_theme passes
+    # fontsize/9): at scale 2 the spin button column is 32px wide (not 16),
+    # the checkbox indicator 26px, the scrollbar 28px - and the glyph images
+    # are drawn on a larger grid, the grid size riding in the file name so
+    # the two sizes never share a cached image
+    palette = build_palette([236, 230, 220], [0, 0, 0])
+    glyphs = glyph_paths(palette['text'])
+    sheet = build_stylesheet(palette, glyphs, scale=2)
+    assert 'width: 32px;' in sheet  # spin button column: 16 x 2
+    assert 'width: 26px;' in sheet  # checkbox indicator: 13 x 2
+    assert 'width: 28px;' in sheet  # vertical scrollbar: 14 x 2
+    assert 'width: 16px;' not in sheet
+    big = glyph_paths(palette['text'], 2)
+    assert not set(big.values()) & set(glyphs.values())  # same color, other size -> new files
+    for path in big.values():
+        assert os.path.isfile(path)

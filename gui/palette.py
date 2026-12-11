@@ -69,33 +69,42 @@ def _ensure_contrast(text, backgrounds, min_ratio=3.0):
     #calls this for the one case it cannot honor as chosen - a font identical
     #to the background, which would be invisible - substituting the nearest
     #readable color; 3:1 is the WCAG large-text floor, legible without forcing
-    #maximum-contrast black or white.
+    #maximum-contrast black or white. The sweep repeats until a whole pass
+    #changes nothing: an adjustment made for one background can, in principle,
+    #drop the contrast for another, so a single pass would only guarantee the
+    #last background it happened to check. The pass count is bounded, so a
+    #pathological input cannot loop forever.
     text = list(text)
-    text_lum = _relative_luminance(text)
-    for bg in backgrounds:
-        bg_lum = _relative_luminance(bg)
-        if _contrast_ratio(text_lum, bg_lum) >= min_ratio:
-            continue
-        #move away from this background: lighten when it is darker than the
-        #text, darken when it is lighter; on an exact tie go whichever way has room.
-        #If even the extreme of that direction cannot clear the bar - pure white
-        #text on a light background can never reach 3:1, for instance - the
-        #adjustment flips to the opposite side
-        if bg_lum < text_lum:
-            up = True
-        elif bg_lum > text_lum:
-            up = False
-        else:
-            up = text_lum <= 0.5
-        target = [255, 255, 255] if up else [0, 0, 0]
-        adjusted = _step_toward(text, target, bg_lum, min_ratio)
-        if adjusted is None:  # the extreme cannot clear the bar: try the other side
-            target = [0, 0, 0] if up else [255, 255, 255]
-            adjusted = _step_toward(text, target, bg_lum, min_ratio)
-        if adjusted is None:  # neither side clears it (unreachable for valid inputs): take the extreme
-            adjusted = list(target)
-        text = adjusted
+    for _ in range(len(backgrounds) * 2 + 1):
+        stable = True
         text_lum = _relative_luminance(text)
+        for bg in backgrounds:
+            bg_lum = _relative_luminance(bg)
+            if _contrast_ratio(text_lum, bg_lum) >= min_ratio:
+                continue
+            #move away from this background: lighten when it is darker than the
+            #text, darken when it is lighter; on an exact tie go whichever way has room.
+            #If even the extreme of that direction cannot clear the bar - pure white
+            #text on a light background can never reach 3:1, for instance - the
+            #adjustment flips to the opposite side
+            if bg_lum < text_lum:
+                up = True
+            elif bg_lum > text_lum:
+                up = False
+            else:
+                up = text_lum <= 0.5
+            target = [255, 255, 255] if up else [0, 0, 0]
+            adjusted = _step_toward(text, target, bg_lum, min_ratio)
+            if adjusted is None:  # the extreme cannot clear the bar: try the other side
+                target = [0, 0, 0] if up else [255, 255, 255]
+                adjusted = _step_toward(text, target, bg_lum, min_ratio)
+            if adjusted is None:  # neither side clears it (unreachable for valid inputs): take the extreme
+                adjusted = list(target)
+            text = adjusted
+            text_lum = _relative_luminance(text)
+            stable = False
+        if stable:
+            break
     return text
 
 
@@ -134,7 +143,7 @@ def build_palette(bg, font):
     }
 
 
-def build_stylesheet(palette, arrows=None):
+def build_stylesheet(palette, glyphs=None, scale=1.0):
     #the palette -> one Qt stylesheet string. Type selectors cover every widget
     #in the session (tabs, scroll areas, spin boxes, text edits, menus,
     #tooltips, scrollbars) plus all dialogs and popups, because the string is
@@ -146,25 +155,35 @@ def build_stylesheet(palette, arrows=None):
     #sized setFixedWidth(height), so horizontal padding beyond the vertical
     #would squeeze that fixed width and clip the glyph.
     #
-    #arrows is the {'up','down'} png path dict from gui/arrows.arrow_paths().
-    #Styling a subcontrol's background makes Qt drop the style's native arrow
-    #for it, and that native arrow cannot be recolored (it ignores QPalette and
-    #the color property), so the themed sheet supplies its own glyphs through
-    #the image property. Without arrows the subcontrol rules are omitted
-    #entirely and the spin/combo buttons stay native - their arrows keep
+    #glyphs is the {'up','down','check'} png path dict from gui/glyphs.glyph_paths().
+    #Styling a subcontrol's background - or the checkbox indicator itself - makes
+    #Qt drop the style's native artwork for it, and that artwork cannot be
+    #recolored (it ignores QPalette and the color property), so the themed sheet
+    #supplies its own glyphs through the image property. Without glyphs the
+    #subcontrol rules are omitted entirely and the spin/combo buttons and
+    #checkbox indicators stay native - their arrows and checkmarks keep
     #rendering, they just cannot be themed.
+    #
+    #scale tracks the sheet's font size (apply_theme passes fontsize/9, the same
+    #heuristic the window resize uses): without it the fixed 16px spin buttons,
+    #13px checkbox indicators, 14px scrollbars, and paddings would stay
+    #default-size while everything around them grows with the font. Layout
+    #dimensions scale; hairline rules (1px borders, the menu separator) stay
+    #1px - a hairline is meant to stay thin.
+    def px(value):
+        return f'{max(1, round(value * scale))}px'
     hexes = {role: rgb2hex(color) for role, color in palette.items()}
-    if arrows:
+    if glyphs:
         spin_buttons = f"""
 QSpinBox::up-button, QSpinBox::down-button {{
     background-color: {hexes['button']};
-    width: 16px;
+    width: {px(16)};
 }}
 QSpinBox::up-button {{
-    image: url("{arrows['up']}");
+    image: url("{glyphs['up']}");
 }}
 QSpinBox::down-button {{
-    image: url("{arrows['down']}");
+    image: url("{glyphs['down']}");
 }}
 QSpinBox::up-button:hover, QSpinBox::down-button:hover {{
     background-color: {hexes['button_hover']};
@@ -174,12 +193,31 @@ QSpinBox::up-button:hover, QSpinBox::down-button:hover {{
 QComboBox::drop-down {{
     background-color: {hexes['button']};
     border-left: 1px solid {hexes['border']};
-    image: url("{arrows['down']}");
+    image: url("{glyphs['down']}");
+}}
+"""
+        #the indicator gets the base fill so it matches every other input field;
+        #left to palette derivation its outline and checkmark are themed, but
+        #the fill comes out as the window color instead. Styling the indicator
+        #drops the native checkmark, hence the glyph.
+        checkbox_indicator = f"""
+QCheckBox::indicator {{
+    width: {px(13)};
+    height: {px(13)};
+    border: 1px solid {hexes['border']};
+    background-color: {hexes['base']};
+}}
+QCheckBox::indicator:checked {{
+    image: url("{glyphs['check']}");
+}}
+QCheckBox::indicator:disabled {{
+    border-color: {hexes['muted_text']};
 }}
 """
     else:
         spin_buttons = ''
         combo_dropdown = ''
+        checkbox_indicator = ''
     return f"""
 QWidget {{
     background-color: {hexes['window']};
@@ -194,8 +232,8 @@ QPushButton {{
     background-color: {hexes['button']};
     color: {hexes['text']};
     border: 1px solid {hexes['border']};
-    border-radius: 4px;
-    padding: 3px 3px;
+    border-radius: {px(4)};
+    padding: {px(3)} {px(3)};
 }}
 QPushButton:hover {{
     background-color: {hexes['button_hover']};
@@ -214,7 +252,7 @@ QTabBar::tab {{
     background-color: {hexes['button']};
     color: {hexes['text']};
     border: 1px solid {hexes['border']};
-    padding: 4px 10px;
+    padding: {px(4)} {px(10)};
 }}
 QTabBar::tab:selected {{
     background-color: {hexes['highlight']};
@@ -247,7 +285,7 @@ QComboBox QAbstractItemView {{
     selection-background-color: {hexes['highlight']};
     selection-color: {hexes['text']};
 }}
-
+{checkbox_indicator}
 QMenuBar {{
     background-color: {hexes['window']};
     color: {hexes['text']};
@@ -280,24 +318,24 @@ QFrame[frameShape="4"], QFrame[frameShape="5"] {{
 
 QScrollBar:vertical {{
     background-color: {hexes['window']};
-    width: 14px;
+    width: {px(14)};
 }}
 QScrollBar::handle:vertical {{
     background-color: {hexes['button']};
-    border-radius: 6px;
-    min-height: 24px;
+    border-radius: {px(6)};
+    min-height: {px(24)};
 }}
 QScrollBar::handle:vertical:hover {{
     background-color: {hexes['button_hover']};
 }}
 QScrollBar:horizontal {{
     background-color: {hexes['window']};
-    height: 14px;
+    height: {px(14)};
 }}
 QScrollBar::handle:horizontal {{
     background-color: {hexes['button']};
-    border-radius: 6px;
-    min-width: 24px;
+    border-radius: {px(6)};
+    min-width: {px(24)};
 }}
 QScrollBar::handle:horizontal:hover {{
     background-color: {hexes['button_hover']};

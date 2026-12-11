@@ -13,7 +13,7 @@ from gui.inventory import InventoryPage
 from gui.notes_page import NotesPage
 from gui.main_page import MainPage
 from gui.stats_dialog import StatsDialog
-from gui.arrows import arrow_paths
+from gui.glyphs import glyph_paths
 from gui.palette import build_palette, build_stylesheet, readable_text
 from utilities import statmod, basename, rgb2hex
 from crashlog import write_crash
@@ -22,9 +22,13 @@ def apply_theme(c):
     #build the session theme from the sheet's two colors and apply it app-wide:
     #an app-level stylesheet also reaches the dialogs, popups, and context menus
     #that a window-scoped stylesheet would miss. It runs when the character
-    #session opens (phase 2), so the select and update windows keep their native look
+    #session opens (phase 2), so the select and update windows keep their native look.
+    #scale matches the window's own fontsize heuristic (MainWindow resizes at
+    #fontsize/9): the theme's fixed pixel dimensions grow with the font, so
+    #arrows, indicators, and scrollbars keep their proportions at large fonts.
     palette=build_palette(c.color,c.fontcolor)
-    QApplication.instance().setStyleSheet(build_stylesheet(palette,arrow_paths(palette['text'])))
+    scale=c.fontsize/9
+    QApplication.instance().setStyleSheet(build_stylesheet(palette,glyph_paths(palette['text'],scale),scale))
 
 class MainWindow(QMainWindow5e):
     def __init__(self,c):
