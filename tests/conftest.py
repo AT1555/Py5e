@@ -24,6 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
 
 
 @pytest.fixture(scope='session')
@@ -71,6 +72,13 @@ def _dispose(qapp, c):
     try:
         if c.gui is not None:
             c.gui.quitAllowed = True
+            # A closed top-level window is only hidden, never destroyed: Qt
+            # keeps it registered, and every later test then pays for all the
+            # windows leaked before it (setups grew from a flat ~40ms to 3-4s
+            # each across the suite). WA_DeleteOnClose destroys the window on
+            # close, releasing the widget tree - and the Character it roots -
+            # back to the collector.
+            c.gui.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             c.gui.close()
     except Exception:
         pass
