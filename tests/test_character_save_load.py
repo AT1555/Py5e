@@ -266,3 +266,49 @@ def test_character_colors_are_independent_lists():
     c2 = Character('TEST')
     assert c2.color == [236, 230, 220]
     assert c2.color is not c.color
+
+
+def test_negative_ability_counts_clamp_to_zero(tmp_path, qapp):
+    #a hand-edited sheet with negative counts loads without crashing: uses floor
+    #at zero, and the corrected values are what the next save writes
+    import sheetfile
+    from character import Character
+    sheet = tmp_path / 'negative.5e'
+    sheet.write_text(
+        '[character]\nname = "Clamp"\n\n[[ability]]\nname = "Trial"\nmax = -3\nremaining = -5\nrest = ""\ntext = ""\n',
+        encoding='utf-8')
+    c = Character('TEST')
+    c.load(str(sheet))
+    qapp.processEvents()
+    ability = c.abilitylist[0]
+    assert ability.numleft == 0
+    assert ability.maxnum == 0
+    assert ability.maxnumraw == 0  # the corrected value is what saves
+    out = tmp_path / 'saved.5e'
+    c.save(str(out))
+    doc = sheetfile.load(str(out))
+    assert doc['abilities'][0]['max'] == 0
+    assert doc['abilities'][0]['remaining'] == 0
+    c.gui.quitAllowed = True
+    c.gui.close()
+    qapp.processEvents()
+
+
+def test_legacy_stringified_negative_max_floors_at_zero(tmp_path, qapp):
+    #legacy sheets store MAX as written (a string), so the clamp in Ability.load
+    #cannot reach it: recompute_max floors the resolved value instead, and the
+    #sheet opens with a usable (if empty) track
+    from character import Character
+    sheet = tmp_path / 'neglegacy.5e'
+    sheet.write_text(
+        '%%CHARACTER\nNAME=Neg\n%%ATTRIBUTES\n%ABILITY\nNAME=Trial\nMAX=-3\nREMAINING=-2\nTEXT=\n\n%%NOTES\n.\n',
+        encoding='utf-8')
+    c = Character('TEST')
+    c.load(str(sheet))
+    qapp.processEvents()
+    ability = c.abilitylist[0]
+    assert ability.maxnum == 0
+    assert ability.numleft == 0
+    c.gui.quitAllowed = True
+    c.gui.close()
+    qapp.processEvents()

@@ -20,9 +20,16 @@ class Ability():
         #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text
         if 'name' in abilitydict: self.name=abilitydict['name']
         if 'max' in abilitydict:
-            self.maxnumraw=abilitydict['max']
+            raw=abilitydict['max']
+            #a negative literal maximum is meaningless: clamp it here, on the raw value,
+            #so the corrected number is what the next save writes. Only the plain-integer
+            #form is clamped - a name ('CHA', 'Perception') resolves in recompute_max,
+            #which floors the result at 1, and a legacy stringified negative is floored
+            #there too (see recompute_max).
+            if isinstance(raw,int) and raw<0: raw=0
+            self.maxnumraw=raw
             self.recompute_max()
-        if 'remaining' in abilitydict: self.numleft=int(abilitydict['remaining'])
+        if 'remaining' in abilitydict: self.numleft=max(0,int(abilitydict['remaining'])) #uses can never go below zero: a hand-edited negative count floors at 0 and the sheet still opens
         if 'rest' in abilitydict: self.resttype=abilitydict['rest']
         if 'spellslot' in abilitydict: self.spellslot=bool(abilitydict['spellslot'])
         if 'text' in abilitydict: 
@@ -31,7 +38,7 @@ class Ability():
     def recompute_max(self):
         #MAX is either a literal count or a name whose current value supplies the maximum.
         try:
-            self.maxnum=int(self.maxnumraw) #a plain integer maximum
+            self.maxnum=max(0,int(self.maxnumraw)) #a plain integer maximum, floored at 0 (a legacy stringified negative is meaningless: uses never go below zero)
             return
         except ValueError:
             pass #not a number: resolve the name below
