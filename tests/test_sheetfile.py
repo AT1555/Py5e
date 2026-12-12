@@ -79,7 +79,7 @@ def test_toml_roundtrip_preserves_the_canonical_document(tmp_path):
                    'str':16,'dex':8,'con':12,'int':10,'wis':8,'cha':7,'pro':5,
                    'languages':['Common'],'profs':['Shortswords'],'skills':['Athletics'],'experts':['Perception'],
                    'savethrows':['STR'],'caststat':'INT','color':[210,215,220],'fontcolor':[50,0,100],'fontsize':10},
-        abilities=[{'name':'Inspiration','max':'CHA','remaining':3,'rest':'SR','spellslot':True,'text':'a d6'}],
+        abilities=[{'name':'1st Level Inspiration','max':'CHA','remaining':3,'rest':'SR','spellslot':True,'text':'a d6'}], #the level-digit name rule (see _validate_document) applies to spell-slot abilities: this fixture could never load in the GUI with a name like 'Inspiration'
         equips=[{'name':'Plate','mods':['AC:+3'],'hitdamage':[0,'0'],'scaling':'no','prof':False,'maxdex':None,'equipped':True,'text':'heavy'}],
         spells=[{'name':'Fire Bolt','lookup':'fire bolt','level':0,'prep':True,'text':'a d10'}],
         features=[{'name':'Tough','mods':['MAXHP:+10'],'text':'hardy'}],
@@ -135,6 +135,64 @@ def test_bad_typed_values_are_reported_by_key(tmp_path,body,fragment):
     with pytest.raises(SheetError) as excinfo:
         sheetfile.load(str(p))
     assert fragment in str(excinfo.value)
+
+@pytest.mark.parametrize(('body','fragment'),[
+    ('[character]\nname = "x"\n\n[[ability]]\nname = "Fire"\nspellslot = true','level digit'),
+    ('[character]\nname = "x"\n\n[[ability]]\nspellslot = true','level digit'), #no name at all
+    ('[character]\nname = "x"\n\n[[ability]]\nname = ""\nspellslot = true','level digit'),
+    ('[character]\nname = "x"\n\n[[spell]]\nname = "y"\nlevel = 12','level'),
+    ('[character]\nname = "x"\n\n[[spell]]\nname = "y"\nlevel = -1','level'),
+    ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nmods = ["AC"]','AC'),
+    ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nmods = ["AC:two"]','AC:two'),
+    ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nmods = ["AC:3:4"]','AC:3:4'),
+    ('[character]\nname = "x"\n\n[[feature]]\nname = "y"\nmods = ["STR"]','STR'),
+])
+def test_value_rule_violations_are_rejected(tmp_path,body,fragment):
+    #the GUI layer's structural requirements are enforced at the file boundary: each
+    #names the section, the row, and the offending value, so a hand-edited sheet
+    #can be fixed instead of crashing mid-open
+    p=tmp_path/'bad.5e'
+    p.write_text(body+'\n',encoding='utf-8')
+    with pytest.raises(SheetError) as excinfo:
+        sheetfile.load(str(p))
+    message=str(excinfo.value)
+    assert fragment in message
+    assert '#' in message #the offending row is named
+
+def test_valid_value_rules_still_load(tmp_path):
+    #digit-named spell slots, in-range levels, and well-formed MODS pass untouched
+    p=tmp_path/'good.5e'
+    p.write_text('[character]\nname = "x"\n\n[[ability]]\nname = "1st Level"\nspellslot = true\n\n[[spell]]\nname = "y"\nlevel = 9\n\n[[equip]]\nname = "z"\nmods = ["AC:+3", "STR:-2"]\n\n[[feature]]\nname = "w"\nmods = ["MAXHP:+5"]\n',encoding='utf-8')
+    loaded=sheetfile.load(str(p))
+    assert loaded['abilities'][0]['spellslot'] is True
+    assert loaded['spells'][0]['level']==9
+    assert loaded['equips'][0]['mods']==['AC:+3', 'STR:-2']
+    assert loaded['features'][0]['mods']==['MAXHP:+5']
+
+def test_spell_without_a_level_is_legal(tmp_path):
+    #an absent level is the consumer's to default (master spell data, else 0):
+    #the validation only checks a level that is present
+    p=tmp_path/'nolevel.5e'
+    p.write_text('[character]\nname = "x"\n\n[[spell]]\nname = "y"\n',encoding='utf-8')
+    loaded=sheetfile.load(str(p))
+    assert 'level' not in loaded['spells'][0]
+
+def test_legacy_value_rule_violations_are_rejected_too(tmp_path):
+    #the validation runs after both readers: a legacy sheet with an out-of-range
+    #level, a badly named spell-slot ability, or a malformed MODS entry fails with
+    #SheetError instead of crashing mid-open (each of those crashed the old open)
+    bad_level=tmp_path/'level.5e'
+    bad_level.write_text('%%CHARACTER\nNAME=Old\n%%ATTRIBUTES\n%SPELL\nNAME=S\nLEVEL=12\n',encoding='utf-8')
+    with pytest.raises(SheetError):
+        sheetfile.load(str(bad_level))
+    bad_slot=tmp_path/'slot.5e'
+    bad_slot.write_text('%%CHARACTER\nNAME=Old\n%%ATTRIBUTES\n%ABILITY\nNAME=Fire\nSPELLSLOT=YES\n',encoding='utf-8')
+    with pytest.raises(SheetError):
+        sheetfile.load(str(bad_slot))
+    bad_mods=tmp_path/'mods.5e'
+    bad_mods.write_text('%%CHARACTER\nNAME=Old\n%%ATTRIBUTES\n%EQUIP\nNAME=E\nMODS=AC\n',encoding='utf-8')
+    with pytest.raises(SheetError):
+        sheetfile.load(str(bad_mods))
 
 def test_garbage_file_raises_sheet_error(tmp_path):
     p=tmp_path/'garbage.5e'

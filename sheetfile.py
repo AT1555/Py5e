@@ -68,6 +68,15 @@ SheetError.
 SHEETERROR is the one error type load() raises for files that are not readable
 sheets (missing blocks, malformed values, invalid TOML); file-level problems
 (missing or unreadable files) propagate untouched, as before.
+
+VALUE RULES: beyond key types, load() checks the structural requirements the
+GUI layer depends on, for both formats: a spell-slot ability's name must start
+with a level digit (0-9) - its first character picks the level column - a
+spell's stored level must be 0-9, and every MODS entry must be 'KEY:VALUE'
+with an integer value. A violation raises SheetError naming the section and
+row, so a hand-edited sheet fails at the boundary instead of crashing
+mid-open; nothing that opens successfully today can be newly rejected, since
+every one of those cases crashed the open before.
 """
 import os
 import tomllib
@@ -75,7 +84,7 @@ import tomllib
 import tomli_w
 
 import legacy
-from utilities import parse_color, normalize_color, DEFAULT_COLOR, DEFAULT_FONTCOLOR
+from utilities import parse_color, normalize_color, parse_mod_entry, DEFAULT_COLOR, DEFAULT_FONTCOLOR
 
 FORMAT = 1
 
@@ -86,17 +95,21 @@ def load(filepath):
     """Read a sheet (TOML or legacy .5e) and return its canonical document."""
     with open(filepath, 'rb') as f: #OSError (missing/unreadable) propagates untouched: that is not a format error
         raw = f.read()
+    doc = None
     try:
-        return _load_toml(raw) #TOML first: valid TOML always wins, even when a
+        doc = _load_toml(raw) #TOML first: valid TOML always wins, even when a
         #multiline string happens to contain a line starting with '%%'
     except (tomllib.TOMLDecodeError, UnicodeDecodeError):
         pass #not TOML: fall through to the legacy check
-    if _is_legacy(raw):
+    if doc is None and _is_legacy(raw):
         try:
-            return legacy.parse(filepath)
+            doc = legacy.parse(filepath)
         except (KeyError, ValueError, IndexError, TypeError, NameError) as exc: #NameError: a KEY=VALUE line before any %TYPE line in %%ATTRIBUTES leaves currenttype unbound - the old parser failed the same way; wrap it so SheetError stays the one error type
             raise SheetError(f"'{filepath}' is not a readable legacy sheet: {exc}") from exc
-    raise SheetError(f"'{filepath}' is not a readable Py5e sheet: not valid TOML and no legacy markers")
+    if doc is None:
+        raise SheetError(f"'{filepath}' is not a readable Py5e sheet: not valid TOML and no legacy markers")
+    _validate_document(doc) #value rules both readers must satisfy: see _validate_document
+    return doc
 
 def save(filepath, document):
     """Write a canonical document as TOML, atomically.
@@ -257,6 +270,34 @@ def _load_entities(doc, section, spec):
             if v is not None: d[key] = v
         out.append(d)
     return out
+
+_LEVEL_DIGITS = '0123456789'
+
+def _validate_document(doc):
+    #value rules the type validation cannot express, checked once after the reader
+    #boundary so both formats get them. Each is a structural requirement of the GUI
+    #layer: a spell-slot ability's first name character picks its level column (a
+    #missing or non-digit name used to crash the open with a bare KeyError/IndexError
+    #mid-construction), and a spell's stored level picks its column. Malformed MODS
+    #entries are rejected here too, naming the section and row; parse_mods carries
+    #the same rule (via parse_mod_entry) as the second line of defense for callers
+    #that do not go through the file layer.
+    for i, row in enumerate(doc['abilities']):
+        if row.get('spellslot'):
+            name = row.get('name')
+            if not name or name[0] not in _LEVEL_DIGITS:
+                raise SheetError(f"[[ability]] #{i + 1}: a spell-slot ability must have a name starting with a level digit (0-9), got {name!r}")
+    for i, row in enumerate(doc['spells']):
+        level = row.get('level') #absent is legal: the consumer defaults it (master spell data, else 0)
+        if level is not None and not 0 <= level <= 9:
+            raise SheetError(f'[[spell]] #{i + 1}: spell level must be 0-9, got {level!r}')
+    for section, plural in (('equip', 'equips'), ('feature', 'features')):
+        for i, row in enumerate(doc[plural]):
+            for entry in row.get('mods', []):
+                try:
+                    parse_mod_entry(entry)
+                except ValueError as exc:
+                    raise SheetError(f'[[{section}]] #{i + 1}: {exc}') from exc
 
 # --- writing TOML ------------------------------------------------------------------
 
