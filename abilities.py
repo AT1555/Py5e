@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e
-from utilities import statmod, escape_text, unescape_text
+from utilities import statmod
 
 class Ability():
     def __init__(self,abilitydict,c):
@@ -17,19 +17,17 @@ class Ability():
         self.spellgui=None #spell-slot widget on the Spells page; created in show() only if spellslot
         self.load(abilitydict)
     def load(self,abilitydict):
-        if 'NAME' in abilitydict: self.name=abilitydict['NAME']
-        if 'MAX' in abilitydict:
-            self.maxnumraw=abilitydict['MAX']
+        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text
+        if 'name' in abilitydict: self.name=abilitydict['name']
+        if 'max' in abilitydict:
+            self.maxnumraw=abilitydict['max']
             self.recompute_max()
-        if 'REMAINING' in abilitydict: self.numleft=int(abilitydict['REMAINING'])
-        if 'REST' in abilitydict: 
-            self.resttype=abilitydict['REST']
-            if self.resttype.lower()=='none': self.resttype='' #remove legacy 'none' value
-        if 'SPELLSLOT' in abilitydict: 
-            if 'y' in abilitydict['SPELLSLOT'].lower(): self.spellslot=True
-        if 'TEXT' in abilitydict: 
-            self.text=escape_text(abilitydict['TEXT'])
-            self.description=unescape_text(abilitydict['TEXT'])
+        if 'remaining' in abilitydict: self.numleft=int(abilitydict['remaining'])
+        if 'rest' in abilitydict: self.resttype=abilitydict['rest']
+        if 'spellslot' in abilitydict: self.spellslot=bool(abilitydict['spellslot'])
+        if 'text' in abilitydict: 
+            self.text=abilitydict['text']
+            self.description=self.text
     def recompute_max(self):
         #MAX is either a literal count or a name whose current value supplies the maximum.
         try:
@@ -89,7 +87,9 @@ class Ability():
         self.c.abilitylist.remove(self)
         self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
-        return f"%ABILITY\nNAME={self.name}\nMAX={self.maxnumraw}\nREMAINING={self.numleft}\nREST={self.resttype}\nSPELLSLOT={'YES' if self.spellslot else 'NO'}\nTEXT={self.text}\n\n" #maxnumraw (not maxnum) so that skill/score-based maximums stay dynamic across save/reload
+        #canonical document shape (see sheetfile.py); maxnumraw (not maxnum) so that
+        #skill/score-based maximums stay dynamic across save/reload
+        return {'name':self.name,'max':self.maxnumraw,'remaining':self.numleft,'rest':self.resttype,'spellslot':self.spellslot,'text':self.text}
 
 class AbilityWidget(ContextWidget):
     def __init__(self,entity,spellslot=False):
@@ -169,5 +169,7 @@ class AbilityDialog(QDialog5e):
                     return 
         self.accept()
     def get_data(self):
-        return {'NAME':self.name.text().strip(),'MAX':self.maxuse.text().strip(),'REST':self.resttype.currentData(),'SPELLSLOT':'y' if self.spellslot.isChecked() else 'n','TEXT':self.description.toPlainText().strip()}
+        #canonical document shape; 'spellslot' is safe to emit even when editing (the row is
+        #hidden then, but the checkbox is prefilled with the ability's current value)
+        return {'name':self.name.text().strip(),'max':self.maxuse.text().strip(),'rest':self.resttype.currentData(),'spellslot':self.spellslot.isChecked(),'text':self.description.toPlainText().strip()}
     

@@ -2,7 +2,7 @@ from glob import glob
 import json
 from pathlib import Path
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import numsuffix, escape_text, unescape_text
+from utilities import numsuffix
 from spelltext import render_entries, level_school_to_full, time_to_full, range_to_full, components_to_full, duration_to_full
 from crashlog import write_crash
 from PySide6.QtWidgets import QPushButton, QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox, QTextEdit
@@ -72,12 +72,13 @@ class Spell():
         self.prep=False
         self.load(spelldict)
     def load(self,spelldict):
-        if 'NAME' in spelldict: self.name=spelldict['NAME']
-        if 'LOOKUP' in spelldict: 
-            if spelldict['LOOKUP']=='1': self.lookup=spelldict['NAME'] #needed for the transtion to new code.
-            elif spelldict['LOOKUP']=='0': self.lookup=''
-            else: self.lookup=spelldict['LOOKUP']
-        else: self.lookup=spelldict['NAME']
+        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text
+        if 'name' in spelldict: self.name=spelldict['name']
+        if 'lookup' in spelldict: 
+            if spelldict['lookup']=='1': self.lookup=spelldict['name'] #needed for the transtion to new code.
+            elif spelldict['lookup']=='0': self.lookup=''
+            else: self.lookup=spelldict['lookup']
+        else: self.lookup=spelldict['name'] #no lookup and no name: a spell with no identity to default to, KeyError here exactly as the legacy parser always raised (carved out in sheetfile's docstring)
         self.description=''
         if self.lookup in self.c.masterspellsdict:
             match=self.c.masterspellsdict[self.lookup]
@@ -86,20 +87,19 @@ class Spell():
                 self.description=build_spell_description(match)
             except Exception as exc: #5etools data missing keys or unexpectedly shaped: the sheet must still open
                 write_crash(f"spell '{self.lookup}' - spell data could not be used", None, exc)
-                try: self.level=int(spelldict['LEVEL']) #the sheet's own level marker is the safe fallback
+                try: self.level=int(spelldict['level']) #the sheet's own level marker is the safe fallback
                 except (KeyError,ValueError): self.level=0
                 self.description=f"{numsuffix(self.level)}-level spell (description unavailable)"
         else:
-            if 'LEVEL' in spelldict: 
-                try: self.level=int(spelldict['LEVEL'])
+            if 'level' in spelldict: 
+                try: self.level=int(spelldict['level'])
                 except ValueError: self.level=0
-        if 'PREP' in spelldict: self.prep=bool(int(spelldict['PREP']))
-        if 'TEXT' in spelldict: 
-            self.text=escape_text(spelldict['TEXT'])
-            extra=unescape_text(spelldict['TEXT'])
-            if extra.strip(): #a blank line separates the spell text from the user's flavor text; whitespace-only text adds nothing (and no stray blank line)
+        if 'prep' in spelldict: self.prep=bool(spelldict['prep'])
+        if 'text' in spelldict: 
+            self.text=spelldict['text'] #real newlines: the legacy backslash encoding is unwrapped at the file boundary
+            if self.text.strip(): #a blank line separates the spell text from the user's flavor text; whitespace-only text adds nothing (and no stray blank line)
                 if self.description: self.description+='\n\n'
-                self.description+=extra
+                self.description+=self.text
     def update(self):
         if not self.prep: self.gui.toggleButton.setText('\u2610')
         else: self.gui.toggleButton.setText('\u2611')
@@ -115,7 +115,8 @@ class Spell():
         self.c.spellbookdict[str(self.level)].remove(self)
         self.c.update()
     def save(self):
-        return f"%SPELL\nNAME={self.name}\nLOOKUP={self.lookup}\nLEVEL={self.level}\nPREP={int(self.prep)}\nTEXT={self.text}\n\n"
+        #canonical document shape (see sheetfile.py); prep is a real bool now
+        return {'name':self.name,'lookup':self.lookup,'level':self.level,'prep':bool(self.prep),'text':self.text}
 
 class SpellWidget(ContextWidget):
     def __init__(self,entity):
@@ -178,9 +179,10 @@ class SpellDialog(QDialog5e):
                 self.lookup.insertItem(0,oldSpell.lookup)
             self.lookup.setCurrentText(oldSpell.lookup)
             self.level.setValue(oldSpell.level) #pre-fill the level: for custom spells (no lookup) the dialog's level is what gets saved, so a blank field would reset the spell to a cantrip on every edit
-            self.description.setText(unescape_text(oldSpell.text))
+            self.description.setText(oldSpell.text) #real newlines: no decoding needed
     def verify_data(self):
         if not self.validate_name('No display name provided.'): return
         self.accept()
     def get_data(self):
-        return {'NAME':self.name.text().strip(),'LEVEL':self.level.value(),'LOOKUP':self.lookup.currentText(),'TEXT':self.description.toPlainText().strip()}
+        #canonical document shape; 'prep' is deliberately absent so an edit keeps the spell's prepared state
+        return {'name':self.name.text().strip(),'level':self.level.value(),'lookup':self.lookup.currentText(),'text':self.description.toPlainText().strip()}

@@ -12,6 +12,7 @@ import re
 import pytest
 
 from Py5e import CharacterSelectWindow, open_character
+from sheetfile import SheetError
 
 
 def test_open_character_loads_an_existing_sheet(qapp, tmp_path):
@@ -28,7 +29,7 @@ def test_open_character_loads_an_existing_sheet(qapp, tmp_path):
 def test_open_character_raises_on_a_file_that_is_not_a_sheet(qapp, tmp_path):
     sheet = tmp_path / 'corrupt.5e'
     sheet.write_text('this is not a .5e file at all\n', encoding='utf-8')
-    with pytest.raises(KeyError):  # no %%CHARACTER block
+    with pytest.raises(SheetError):  # not valid TOML and no legacy %% markers
         open_character('TEST', str(sheet))
 
 

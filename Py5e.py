@@ -9,7 +9,8 @@ from spells import load_spells
 from gui.common import QMainWindow5e
 from update import UpdateWorker, UpdateWindow
 from crashlog import install_excepthook, write_crash
-from utilities import rgb2hex, basename, parse_color
+from utilities import rgb2hex, basename
+from sheetfile import sheet_colors
 from version import get_version
 
 class CharacterSelectWindow(QMainWindow5e):
@@ -59,15 +60,7 @@ class CharacterSelectWindow(QMainWindow5e):
         layout.addWidget(QPushButton(text='New Character',clicked=lambda _, file='NEW_CHARACTER': self.pickchar(infile=file)))
         masterspellsdict=load_spells() #now runs after the worker's downloads finish (latent ordering assumption fixed)
         for file in sorted(glob('*.5e')):
-            bkgcolor=[236,230,220]
-            fontcolor=[0,0,0]
-            for encoding in ['utf-8','cp1252']:
-                try:
-                    with open(file,'r',encoding=encoding) as openfile:
-                        for line in openfile:
-                            if line.startswith('COLOR') and '=' in line: bkgcolor=parse_color(line.split('=',1)[1],bkgcolor)
-                            elif line.startswith('FONTCOLOR') and '=' in line: fontcolor=parse_color(line.split('=',1)[1],fontcolor)
-                except (UnicodeDecodeError,OSError): pass #non-utf-8 or unreadable sheet: keep the default colors
+            bkgcolor,fontcolor=sheet_colors(file) #both sheet formats honored; malformed or unreadable files keep the default colors
             charbutton=QPushButton(text=basename(file),clicked=lambda _, file=file: self.pickchar(infile=file))
             charbutton.setStyleSheet(f"background-color: {rgb2hex(bkgcolor)}; color: {rgb2hex(fontcolor)}")
             layout.addWidget(charbutton)

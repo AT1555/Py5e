@@ -68,7 +68,7 @@ def test_default_palette_golden_values():
 
 
 def test_bundled_sheet_palette_golden_values():
-    # TestCharacter.5e's colors (COLOR=210,215,220 / FONTCOLOR=50,0,100): the
+    # TestCharacter_legacy.5e's colors (COLOR=210,215,220 / FONTCOLOR=50,0,100): the
     # dark purple font is readable on the light blue-gray base, so it is kept
     # exactly as stored
     palette = build_palette([210, 215, 220], [50, 0, 100])

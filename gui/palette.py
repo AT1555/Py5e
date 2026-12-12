@@ -1,6 +1,7 @@
 #Derive the session's color scheme from a sheet's two chosen colors.
 #build_palette() takes the background and font colors stored on a Character
-#(the COLOR/FONTCOLOR lines of the .5e file) and returns a dict of named
+#(the sheet's color/fontcolor fields, whatever file format they came from) and
+#returns a dict of named
 #[r,g,b] roles (window, surface, button, ...); build_stylesheet() turns that
 #dict into one Qt stylesheet string, applied app-wide when the character
 #session opens. Shades are derived in HSV space - hue and saturation kept,

@@ -1,18 +1,20 @@
 from crashlog import write_crash
 
-def parse_mods(modsstring, validkeys, source):
-    #parse a 'KEY:VAL, KEY:VAL' MODS string into [[KEY, int(VAL)], ...], the format used by
-    #Equipment and Feature. Entries whose key is not in validkeys are dropped: applying them
-    #would raise KeyError in enable()/disable() and crash sheet load. The drop is recorded in
-    #the crashlog so a typo stays diagnosable instead of failing silently.
-    if modsstring.strip()=='': return []
-    mods=[mod.strip().split(':') for mod in modsstring.split(',')]
-    for mod in mods: mod[1]=int(mod[1])
-    bad=[mod[0] for mod in mods if mod[0] not in validkeys]
+def parse_mods(mods, validkeys, source):
+    #parse a list of 'KEY:VAL' MODS entries into [[KEY, int(VAL)], ...], the format used by
+    #Equipment and Feature. TOML sheets store mods as a list of strings; the legacy parser
+    #splits its comma-joined string into the same list shape. Entries whose key is not in
+    #validkeys are dropped: applying them would raise KeyError in enable()/disable() and
+    #crash sheet load. The drop is recorded in the crashlog so a typo stays diagnosable
+    #instead of failing silently.
+    if len(mods)==0: return []
+    parsed=[entry.strip().split(':') for entry in mods]
+    for mod in parsed: mod[1]=int(mod[1])
+    bad=[mod[0] for mod in parsed if mod[0] not in validkeys]
     if len(bad)>0:
         write_crash(f'{source} - skipped unknown MODS key(s): {bad}', None, None)
-        mods=[mod for mod in mods if mod[0] in validkeys]
-    return mods
+        parsed=[mod for mod in parsed if mod[0] in validkeys]
+    return parsed
 
 def numsuffix(num):
     if 11<=int(num)%100<=13: return f'{num}th' #the teens take 'th': 11th, 12th, 13th (as do 111th, 112th, 113th, ...)
@@ -33,6 +35,14 @@ def rgb2hex(rgb):
     r, g, b = rgb[0],rgb[1],rgb[2]
     return f'#{r:02x}{g:02x}{b:02x}'
 
+#The standard sheet colors: the cream background and black text every new sheet starts
+#with, and the fallback whenever a stored color is malformed. Defined once, here - the
+#layer the model, both readers, and the writer all import - so a change to the default
+#is a one-line edit. Consumers pass them to parse_color/normalize_color (which always
+#return fresh lists) or copy them explicitly; nothing mutates them.
+DEFAULT_COLOR=[236,230,220]
+DEFAULT_FONTCOLOR=[0,0,0]
+
 def parse_color(value, default):
     #'r,g,b' value -> [r,g,b]; anything malformed (non-integer, wrong component count, outside
     #0-255) keeps the default, so a hand-edited or truncated COLOR/FONTCOLOR line degrades to
@@ -42,10 +52,15 @@ def parse_color(value, default):
     except ValueError: return list(default)
     return components if len(components)==3 and all(0<=i<=255 for i in components) else list(default)
 
-def escape_text(text):
-    #the .5e save format stores each TEXT value on a single line, so newlines are written as backslashes
-    return text.replace('\n','\\')
-
-def unescape_text(text):
-    #reverse of escape_text: turn the stored backslash-newlines back into real line breaks for display
-    return text.replace('\\','\n')
+def normalize_color(value, default):
+    #any canonical color value -> validated [r,g,b]: accepts the 'r,g,b' string form and
+    #[r,g,b] sequences (ints); anything malformed keeps the default, so a hand-edited color
+    #degrades to the standard colors instead of crashing the load or emitting an invalid hex.
+    #Bools are rejected like every other numeric path in the format layer: [true,false,false]
+    #is not a color. The default comes back as a fresh list, so the caller's list is never aliased.
+    if isinstance(value, str): return parse_color(value, default)
+    try:
+        if any(isinstance(i, bool) for i in value): return list(default)
+        components=[int(i) for i in value]
+    except (TypeError, ValueError): return list(default)
+    return components if len(components)==3 and all(0<=i<=255 for i in components) else list(default)

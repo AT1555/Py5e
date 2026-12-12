@@ -1,5 +1,5 @@
 """Pure-logic tests for utilities.py (no Qt required)."""
-from utilities import numsuffix, statmod, rgb2hex, basename, parse_color
+from utilities import numsuffix, statmod, rgb2hex, basename, parse_color, normalize_color
 
 
 def test_numsuffix_ordinals():
@@ -70,6 +70,23 @@ def test_parse_color_malformed_does_not_alias_the_default():
     # a later in-place mutation of either leak into the other
     default = [236, 230, 220]
     result = parse_color('a,b,c', default)
+    assert result == default
+    assert result is not default
+
+
+def test_normalize_color_accepts_both_forms_and_rejects_bools():
+    # the canonical color accepts the 'r,g,b' string form and [r,g,b] lists;
+    # anything malformed keeps the default - including bools, which int() would
+    # silently coerce to 1/0 (every other numeric path in the format layer
+    # rejects them, so colors do too)
+    assert normalize_color('1,2,3', [0, 0, 0]) == [1, 2, 3]
+    assert normalize_color([4, 5, 6], [0, 0, 0]) == [4, 5, 6]
+    assert normalize_color([True, False, False], [236, 230, 220]) == [236, 230, 220]
+    assert normalize_color([1, 2], [236, 230, 220]) == [236, 230, 220]  # too few components
+    assert normalize_color([1, 2, 300], [236, 230, 220]) == [236, 230, 220]  # out of range
+    assert normalize_color('not,a,color', [236, 230, 220]) == [236, 230, 220]
+    default = [236, 230, 220]
+    result = normalize_color(7, default)  # not iterable: keeps the default, fresh list
     assert result == default
     assert result is not default
 

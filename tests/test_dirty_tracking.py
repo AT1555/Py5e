@@ -75,7 +75,7 @@ def test_failed_save_leaves_the_sheet_dirty(loaded_character, tmp_path):
     # the write failed: the sheet must still be marked modified, with its old path and title intact
     assert c.gui.quitAllowed is False
     assert c.gui.windowTitle().startswith('*')
-    assert c.filepath.endswith('TestCharacter.5e')
+    assert c.filepath.endswith('TestCharacter_legacy.5e')
 
 
 # ---------------- Save / Discard / Cancel quit dialog ----------------

@@ -8,14 +8,14 @@ from features import Feature, FeatureDialog
 
 
 def test_feature_drops_unknown_mods_keys(character):
-    feat = Feature({'NAME': 'Broken Feature', 'MODS': 'STM:+2, STR:+1', 'TEXT': ''}, character)
+    feat = Feature({'name': 'Broken Feature', 'mods': ['STM:+2','STR:+1'], 'text': ''}, character)
     # the typo'd key is dropped, the valid one kept and applied
     assert feat.mods == [['STR', 1]]
     assert character.cstats['STR'] == 11
 
 
 def test_equipment_drops_unknown_mods_keys(character):
-    equip = Equipment({'NAME': 'Typo Gear', 'MODS': 'STM:+2, AC:+1', 'TEXT': ''}, character)
+    equip = Equipment({'name': 'Typo Gear', 'mods': ['STM:+2','AC:+1'], 'text': ''}, character)
     assert equip.mods == [['AC', 1]]
     character.equiplist.append(equip)  #AC is derived from the equiplist: the item must be registered to count
     equip.enable()
@@ -25,15 +25,15 @@ def test_equipment_drops_unknown_mods_keys(character):
 
 
 def test_mods_targeting_skill_names_are_valid(character):
-    feat = Feature({'NAME': 'Skill Feature', 'MODS': 'Perception:+1', 'TEXT': ''}, character)
+    feat = Feature({'name': 'Skill Feature', 'mods': ['Perception:+1'], 'text': ''}, character)
     assert feat.mods == [['Perception', 1]]
     assert character.cstats['Perception'] == 1
 
 
 def test_empty_mods_string_is_not_an_error(character):
-    feat = Feature({'NAME': 'No Mods', 'MODS': '', 'TEXT': ''}, character)
+    feat = Feature({'name': 'No Mods', 'mods': [], 'text': ''}, character)
     assert feat.mods == []
-    equip = Equipment({'NAME': 'No Mods Gear', 'MODS': '', 'TEXT': ''}, character)
+    equip = Equipment({'name': 'No Mods Gear', 'mods': [], 'text': ''}, character)
     assert equip.mods == []
 
 

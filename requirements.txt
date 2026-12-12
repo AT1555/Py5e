@@ -1,6 +1,7 @@
 # Runtime dependencies
 PySide6==6.11.0
 requests==2.34.2
+tomli_w==1.2.0
 
 # Development / testing
 pytest==9.2.0

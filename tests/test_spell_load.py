@@ -25,7 +25,7 @@ def test_malformed_entry_falls_back_without_crash(character):
     _install(character, 'Broken Spell', {'school': 'V'})  # no level, no time, nothing else
     try:
         with mock.patch('spells.write_crash') as crash:
-            spell = Spell({'NAME': 'Broken', 'LOOKUP': 'Broken Spell', 'LEVEL': '3'}, character)
+            spell = Spell({'name': 'Broken', 'lookup': 'Broken Spell', 'level': 3}, character)
         crash.assert_called_once()
         assert spell.level == 3  # the sheet's own LEVEL marker is the fallback
         assert spell.description == '3rd-level spell (description unavailable)'
@@ -36,7 +36,7 @@ def test_unknown_school_falls_back(character):
     _install(character, 'Wrong School', dict(WELL_FORMED, school='ZZ'))
     try:
         with mock.patch('spells.write_crash') as crash:
-            spell = Spell({'NAME': 'Wrong School', 'LOOKUP': 'Wrong School', 'LEVEL': '1'}, character)
+            spell = Spell({'name': 'Wrong School', 'lookup': 'Wrong School', 'level': 1}, character)
         crash.assert_called_once()
         assert spell.level == 1
         assert 'description unavailable' in spell.description
@@ -47,7 +47,7 @@ def test_fallback_keeps_custom_text(character):
     _install(character, 'Broken Spell', {'school': 'V'})
     try:
         with mock.patch('spells.write_crash'):
-            spell = Spell({'NAME': 'Broken', 'LOOKUP': 'Broken Spell', 'LEVEL': '3', 'TEXT': 'My own note.'}, character)
+            spell = Spell({'name': 'Broken', 'lookup': 'Broken Spell', 'level': 3, 'text': 'My own note.'}, character)
         assert spell.description.startswith('3rd-level spell (description unavailable)')
         assert 'My own note.' in spell.description  # user text still appended after the placeholder
         #a blank line separates the spell text from the user's flavor text
@@ -59,7 +59,7 @@ def test_custom_text_separated_by_blank_line(character):
     #a looked-up spell with user flavor text: the text must not run into the spell description
     _install(character, 'Test Effect', dict(WELL_FORMED))
     try:
-        spell = Spell({'NAME': 'Test Effect', 'LOOKUP': 'Test Effect', 'TEXT': 'A homebrew addition.'}, character)
+        spell = Spell({'name': 'Test Effect', 'lookup': 'Test Effect', 'text': 'A homebrew addition.'}, character)
         assert 'A test effect.\n\nA homebrew addition.' in spell.description
         assert spell.text == 'A homebrew addition.'
     finally:
@@ -67,14 +67,14 @@ def test_custom_text_separated_by_blank_line(character):
 
 def test_custom_text_on_custom_spell_has_no_leading_blank_line(character):
     #no database entry: the flavor text is the whole description
-    spell = Spell({'NAME': 'Homebrew', 'LOOKUP': '0', 'LEVEL': '2', 'TEXT': 'My own spell.'}, character)
+    spell = Spell({'name': 'Homebrew', 'lookup': '0', 'level': 2, 'text': 'My own spell.'}, character)
     assert spell.description == 'My own spell.'
 
 def test_empty_custom_text_adds_no_trailing_blank_line(character):
     #TEXT='' must not leave a stray blank line (or newline) at the end of the description
     _install(character, 'Test Effect', dict(WELL_FORMED))
     try:
-        spell = Spell({'NAME': 'Test Effect', 'LOOKUP': 'Test Effect', 'TEXT': ''}, character)
+        spell = Spell({'name': 'Test Effect', 'lookup': 'Test Effect', 'text': ''}, character)
         assert spell.description.endswith('A test effect.')
     finally:
         del character.masterspellsdict['Test Effect']
@@ -84,7 +84,7 @@ def test_wellformed_entry_still_builds_full_description(character):
     #and body (wording follows the 5e.tools classic style after the spelltext port)
     _install(character, 'Test Effect', dict(WELL_FORMED))
     try:
-        spell = Spell({'NAME': 'Test Effect', 'LOOKUP': 'Test Effect'}, character)
+        spell = Spell({'name': 'Test Effect', 'lookup': 'Test Effect'}, character)
         assert '1st-level evocation' in spell.description
         assert 'Casting Time: 1 action' in spell.description
         assert 'Range: 30 feet' in spell.description
@@ -97,7 +97,7 @@ def test_wellformed_entry_still_builds_full_description(character):
 def test_unknown_lookup_still_uses_sheet_level(character):
     #a lookup that is simply absent from the database: no crashlog, level from the sheet
     with mock.patch('spells.write_crash') as crash:
-        spell = Spell({'NAME': 'Custom', 'LOOKUP': 'A Spell That Does Not Exist', 'LEVEL': '4'}, character)
+        spell = Spell({'name': 'Custom', 'lookup': 'A Spell That Does Not Exist', 'level': 4}, character)
     crash.assert_not_called()
     assert spell.level == 4
     assert spell.description == ''

@@ -1,12 +1,12 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import statmod, parse_mods, escape_text, unescape_text
+from utilities import statmod, parse_mods
 
 class Equipment():
     def __init__(self,equipdict,c):
         self.c=c
         self.mods=[]
-        self.hitdamage=[0,0]
+        self.hitdamage=[0,'0'] #one consistent shape: [to-hit int, damage string]; '0' damage means "no weapon"
         self.scaling='no' 
         self.equipped=False
         self.prof=False
@@ -16,24 +16,21 @@ class Equipment():
         self.gui=None
         self.load(equipdict)
     def load(self,equipdict):
+        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text.
         #data keys absent from equipdict mean "cleared", not "keep the old value": the edit
         #dialog omits fields the user emptied. At construction the resets are identical to
-        #the __init__ defaults, so file loading is unaffected. EQUIPPED is the exception -
+        #the __init__ defaults, so file loading is unaffected. 'equipped' is the exception -
         #the edit flow manages equip state itself and never emits the key.
-        self.name=equipdict.get('NAME','?')
-        self.mods=parse_mods(equipdict.get('MODS',''), self.c.modKeys, f"equipment '{self.name}'")
-        hitdamage=equipdict.get('HITDAMAGE','')
-        self.hitdamage=[int(hitdamage.split()[0]),hitdamage.split()[1]] if hitdamage.strip() else [0,0] #token split unchanged (see B5: spaces in the damage part are a known migration-era issue)
-        self.scaling=equipdict.get('SCALING','no')
-        self.prof=equipdict.get('PROF','').strip().lower() in ('y','yes')
-        maxdex=equipdict.get('MAXDEX','')
-        self.maxdex=int(maxdex) if maxdex.strip() else None
-        if 'EQUIPPED' in equipdict: #tuple membership, not substring: 'e' in 'yes' used to match
-            if equipdict['EQUIPPED'].strip().lower() in ('y','yes'): self.equipped=True
-            elif equipdict['EQUIPPED'].strip().lower() in ('n','no'): self.equipped=False
-        if 'TEXT' in equipdict: 
-            self.text=escape_text(equipdict['TEXT'])
-            self.description=unescape_text(equipdict['TEXT'])
+        self.name=equipdict.get('name','?')
+        self.mods=parse_mods(equipdict.get('mods',[]), self.c.modKeys, f"equipment '{self.name}'")
+        self.hitdamage=equipdict.get('hitdamage',[0,'0'])
+        self.scaling=equipdict.get('scaling','no')
+        self.prof=bool(equipdict.get('prof',False))
+        self.maxdex=equipdict.get('maxdex')
+        if 'equipped' in equipdict: self.equipped=bool(equipdict['equipped'])
+        if 'text' in equipdict: 
+            self.text=equipdict['text']
+            self.description=self.text
         else: self.text=''; self.description='(No Description)'
         if self.equipped: self.enable()
     def refresh_display(self):
@@ -94,17 +91,8 @@ class Equipment():
         self.c.equiplist.remove(self)
         self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
-        tempstring=f"%EQUIP\nNAME={self.name}"
-        if len(self.mods)>0: 
-            tempstring+="\nMODS="
-            for mod in self.mods: tempstring+=f"{mod[0]}:{mod[1]:+d}, "
-            tempstring=tempstring[:-2]
-        if str(self.hitdamage[1])!='0':tempstring+=f"\nHITDAMAGE={self.hitdamage[0]} {self.hitdamage[1]}"
-        if self.scaling!='no':tempstring+=f"\nSCALING={self.scaling}"
-        if self.prof: tempstring+="\nPROF=YES"
-        if self.maxdex is not None: tempstring+=f"\nMAXDEX={self.maxdex:+d}"
-        if self.equipped: tempstring+='\nEQUIPPED=YES'
-        return tempstring+f'\nTEXT={self.text}\n\n'
+        #canonical document shape (see sheetfile.py): hitdamage as one consistent [int, str] pair
+        return {'name':self.name,'mods':[f'{mod[0]}:{mod[1]:+d}' for mod in self.mods],'hitdamage':[int(self.hitdamage[0]),str(self.hitdamage[1])],'scaling':self.scaling,'prof':self.prof,'maxdex':self.maxdex,'equipped':self.equipped,'text':self.text}
 
 class EquipWidget(ContextWidget):
     def __init__(self,entity):
@@ -151,7 +139,7 @@ class EquipDialog(QDialog5e):
         self.maxdex=NoWheelSpinBox()
         self.maxdexcheck=QCheckBox()
         self.tohit=QLineEdit()
-        self.tohitstring='' #validated ToHit Damage string, filled in by verify_data
+        self.tohitparts=None #validated [to-hit, damage] pair, filled in by verify_data
         self.scaling=QComboBox()
         self.scaling.addItems(['','STR','DEX','CON','INT','WIS','CHA'])
         self.prof=QCheckBox()
@@ -172,7 +160,7 @@ class EquipDialog(QDialog5e):
             if oldEquip.maxdex is not None: 
                 self.maxdexcheck.setChecked(True)
                 self.maxdex.setValue(oldEquip.maxdex)
-            if oldEquip.hitdamage!=[0,0]: self.tohit.setText(f'{oldEquip.hitdamage[0]}/{oldEquip.hitdamage[1]}') #slash-separated, the format this field validates (a space here made untouched fields fail validation on edit)
+            if str(oldEquip.hitdamage[1])!='0': self.tohit.setText(f'{oldEquip.hitdamage[0]}/{oldEquip.hitdamage[1]}') #slash-separated, the format this field validates (a space here made untouched fields fail validation on edit)
             if oldEquip.scaling!='no': self.scaling.setCurrentText(oldEquip.scaling)
             if oldEquip.prof: self.prof.setChecked(True)
             self.description.setText(oldEquip.description)
@@ -192,19 +180,19 @@ class EquipDialog(QDialog5e):
                 tohit=int(tohitparts[0])
                 damage=tohitparts[1].strip()
                 if len(damage)<1: raise ValueError #empty damage portion, e.g. "0/"
-                self.tohitstring=f"{tohit} {damage}"
+                self.tohitparts=[tohit,damage]
             except (ValueError, IndexError): #malformed To Hit/Damage entries like "d6" or "1/"
                 QMessageBox.warning(self,'Invalid To Hit/Damage Syntax','Invalid To Hit/Damage Syntax. Expected format: ToHit/Damage (e.g. 1/1d6+1).')
                 return
-        else: self.tohitstring=''
+        else: self.tohitparts=None
         self.accept()
     def get_data(self):
-        outdict={'NAME':self.name.text().strip()}
-        if len(self.tohitstring)>0: outdict['HITDAMAGE']=self.tohitstring #use the string validated by verify_data instead of re-parsing the field
-        if len(self.bonuses.text().strip())>0: outdict['MODS']=self.bonuses.text().strip()
-        if self.prof.isChecked(): outdict['PROF']="YES"
-        else: outdict['PROF']="NO"
-        if self.maxdexcheck.isChecked(): outdict['MAXDEX']=self.maxdex.value()
-        if self.scaling.currentText()!='': outdict['SCALING']=self.scaling.currentText()
-        if self.description.toPlainText().strip()!='': outdict['TEXT']=self.description.toPlainText().strip()
+        #canonical document shape; absent keys mean "cleared" (see Equipment.load)
+        outdict={'name':self.name.text().strip()}
+        if self.tohitparts is not None: outdict['hitdamage']=list(self.tohitparts) #use the validated pair instead of re-parsing the field
+        if len(self.bonuses.text().strip())>0: outdict['mods']=[mod.strip() for mod in self.bonuses.text().split(',')]
+        outdict['prof']=self.prof.isChecked()
+        if self.maxdexcheck.isChecked(): outdict['maxdex']=self.maxdex.value()
+        if self.scaling.currentText()!='': outdict['scaling']=self.scaling.currentText()
+        if self.description.toPlainText().strip()!='': outdict['text']=self.description.toPlainText().strip()
         return outdict

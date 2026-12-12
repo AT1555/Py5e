@@ -1,30 +1,32 @@
-from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit
+from PySide6.QtWidgets import QVBoxLayout, QPushButton, QDialog, QTextEdit, QFormLayout, QLineEdit
 from gui.common import ContextWidget, NoWheelSpinBox, QDialog5e
-from utilities import escape_text, unescape_text
 
 class Item():
-    def __init__(self,bpline,c):
+    def __init__(self,itemdict,c):
         self.c=c
         self.quantity=0
         self.name=''
         self.text=''
         self.description=''
-        self.load(bpline)
-    def load(self,bpline):
-        self.quantity=int(bpline.split(':')[1])
-        self.name=bpline.split(':')[0].strip()
-        if len(bpline.split(':'))>2: 
-            self.text=escape_text(':'.join(bpline.split(':')[2:]).strip())
-            self.description=unescape_text(self.text).strip()
+        self.load(itemdict)
+    def load(self,itemdict):
+        #canonical document shape (see sheetfile.py): the legacy colon-delimited line is
+        #split into this dict by legacy.py, so the file format never reaches this far
+        if 'name' in itemdict: self.name=itemdict['name']
+        if 'quantity' in itemdict: self.quantity=int(itemdict['quantity'])
+        if 'text' in itemdict:
+            self.text=itemdict['text']
+            self.description=self.text.strip()
             if len(self.description)==0: self.description='(No Description)'
-        else: self.description='(No Description)'
+        else: self.description='(No Description)' #a missing description part keeps the same placeholder the old format always showed, so the info popup never comes up empty
     def show(self):
         self.gui=ItemWidget(self)
     def delete(self):
         self.c.backpacklist.remove(self)
         self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
-        return f"{self.name}:{self.quantity}:{self.text}\n"
+        #canonical document shape (see sheetfile.py)
+        return {'name':self.name,'quantity':self.quantity,'text':self.text}
     
 class ItemWidget(ContextWidget):
     def __init__(self,entity):
@@ -48,8 +50,8 @@ class ItemWidget(ContextWidget):
     def edit(self):
         dialog=ItemDialog(self.entity)
         if dialog.exec()==QDialog.Accepted:
-            newstring=dialog.get_data()
-            self.entity.load(newstring)
+            newdict=dialog.get_data()
+            self.entity.load(newdict)
             self.quantity.setValue(self.entity.quantity)
             self.button.setText(self.entity.name)
             self.entity.c.mark_dirty() #an item edit changes saved data (name/description may change without the quantity signal firing)
@@ -80,9 +82,7 @@ class ItemDialog(QDialog5e):
             self.text.setText(oldItem.description)
     def verify_data(self):
         if not self.validate_name(): return
-        if ':' in self.name.text(): 
-            QMessageBox.warning(self,'Invalid Name','Name cannot contain ":".')
-            return 
         self.accept()
     def get_data(self):
-        return f"{self.name.text()}:{self.number.value()}:{escape_text(self.text.toPlainText().strip())}"
+        #canonical document shape: real newlines in the text, no escaping (the format layer owns that)
+        return {'name':self.name.text().strip(),'quantity':self.number.value(),'text':self.text.toPlainText().strip()}

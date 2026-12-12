@@ -35,7 +35,7 @@ class MainWindow(QMainWindow5e):
         super().__init__()
         self.c=c
         self.set_font(c.fontsize)
-        apply_theme(c) #theme the session from the sheet's COLOR/FONTCOLOR pair (see apply_theme)
+        apply_theme(c) #theme the session from the sheet's color/fontcolor fields (see apply_theme)
         self.resize(int(700*(c.fontsize/9)),int(800*(c.fontsize/9))) #700 is a guess for width, 800 perfectly fits all skills
         self.setWindowTitle('Py5e')
         self.quitAllowed=False #new (never-saved) sheets must confirm on close; character.load() re-allows silent quit for unmodified loaded sheets

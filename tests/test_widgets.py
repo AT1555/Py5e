@@ -196,7 +196,7 @@ def test_move_cantrip_with_zero_level_slot(loaded_character):
     layout = c.gui.spellsPage.spellLVLLayouts['0']
     # A "0th Level" spell slot inserts its widget at index 0, displacing the
     # Cantrips label off index 0.
-    slot = Ability({'NAME': '0th Level Spells', 'MAX': 0, 'REST': 'LR', 'SPELLSLOT': 'YES', 'TEXT': ''}, c)
+    slot = Ability({'name': '0th Level Spells', 'max': 0, 'rest': 'LR', 'spellslot': True, 'text': ''}, c)
     c.abilitylist.append(slot)
     slot.show()
     assert isinstance(layout.itemAt(0).widget(), AbilityWidget)  # slot now at index 0
@@ -243,7 +243,7 @@ def test_spell_edit_level_change_moves_spell_and_widget(loaded_character, monkey
     widget = spell.gui
     old_layout = c.gui.spellsPage.spellLVLLayouts['0']
     _stub_spell_dialog(monkeypatch, QDialog.Accepted,
-                       {'NAME': spell.name, 'LEVEL': 2, 'LOOKUP': '0', 'TEXT': ''})
+                       {'name': spell.name, 'level': 2, 'lookup': '0', 'text': ''})
     widget.edit()
     assert spell.level == 2
     assert spell in c.spellbookdict['2']
@@ -264,7 +264,7 @@ def test_spell_edit_same_level_leaves_spell_in_place(loaded_character, monkeypat
     widget = spell.gui
     layout = c.gui.spellsPage.spellLVLLayouts['1']
     _stub_spell_dialog(monkeypatch, QDialog.Accepted,
-                       {'NAME': 'Renamed Spell', 'LEVEL': 1, 'LOOKUP': '0', 'TEXT': ''})
+                       {'name': 'Renamed Spell', 'level': 1, 'lookup': '0', 'text': ''})
     widget.edit()
     assert spell.name == 'Renamed Spell'
     assert spell.level == 1

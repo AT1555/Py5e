@@ -48,7 +48,7 @@ Exit codes: `0` success, `1` a reported `BuildError` (the message names the fix)
 
 **Preflight (every mode):** the tag matches `update.validate_tag`'s contract
 (`YYYY_MM_DD`); the tag does not already exist locally; the working tree is clean;
-PyInstaller is importable; and the test suite passes (~1.4 s; `--no-test` skips it -
+PyInstaller is importable; and the test suite passes (~25 s; `--no-test` skips it -
 CI runs the suite on every push anyway).
 
 **Build:** writes a generated `_version.py` (`VERSION = '<tag>'`), runs
@@ -83,12 +83,12 @@ is the whole mechanism:
   published releases are the same dates, so this equals the latest published version -
   which keeps the in-app updater in its up-to-date branch during development.
 - **Last resort:** `'unknown'`, which sorts after any date tag (so the updater still
-  never fires) and is inert in sheets (the `%%VERSION` marker is read on load but not
+  never fires) and is inert in sheets (the sheet's version stamp is read on load but not
   yet used by any logic).
 
 The resolved version flows to the crashlog excepthook, the update worker, the select
 window, and `Character.currentversion` - the value stamped into every saved sheet as
-`%%VERSION`. It is resolved once, inside the `__main__` block of `Py5e.py`.
+the `app-version` key. It is resolved once, inside the `__main__` block of `Py5e.py`.
 
 ## Manual testing before deploying
 
@@ -187,7 +187,7 @@ same tag it releases under.
   `validate_tag` from it precisely so the tag rule cannot drift. Any change to the
   asset name, digest handling, or version comparison must be mirrored in both places
   and covered by tests (`tests/test_update.py`, `tests/test_version.py`).
-- The test suite (`python -m pytest -q`, ~1.4 s) is the safety net for every change in
+- The test suite (`python -m pytest -q`, ~25 s) is the safety net for every change in
   this area; the build script runs it as a preflight by default.
 - `version.py`'s docstring explains the resolution order and why each fallback is safe;
   read it before touching anything version-related.

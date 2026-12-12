@@ -1,0 +1,222 @@
+"""Tests for the sheet file layer: TOML read/write, format detection, and the color scan.
+
+sheetfile owns everything format-specific: the canonical document shape, the
+TOML reader/writer, the legacy-vs-TOML detection, and the select window's quick
+color scan. Character and the entities never touch the file format directly.
+"""
+from pathlib import Path
+
+import pytest
+
+import sheetfile
+from sheetfile import SheetError, sheet_colors
+
+PROJECT_ROOT=Path(__file__).resolve().parents[1]
+
+def _doc(**overrides):
+    #a minimal canonical document - the shape Character.save() produces
+    d={'app_version':None,'notes':'',
+       'character':{'name':'Test'},
+       'abilities':[],'equips':[],'spells':[],'features':[],'items':[]}
+    d.update(overrides)
+    return d
+
+# --- writing ------------------------------------------------------------------
+
+def test_absent_app_version_is_omitted(tmp_path):
+    out=str(tmp_path/'nover.5e')
+    sheetfile.save(out,_doc())
+    text=open(out,encoding='utf-8').read()
+    assert 'app-version' not in text
+    assert sheetfile.load(out)['app_version'] is None
+
+def test_multiline_text_uses_triple_quoted_blocks(tmp_path):
+    #the chosen layout: multi-line text stays readable and hand-editable
+    document=_doc(notes='line one\nline two\n')
+    out=str(tmp_path/'notes.5e')
+    sheetfile.save(out,document)
+    text=open(out,encoding='utf-8').read()
+    assert '"""' in text
+    assert sheetfile.load(out)['notes']=='line one\nline two\n'
+
+def test_saved_sheets_are_byte_stable(tmp_path):
+    #the same document always produces the same bytes: fixed key order everywhere,
+    #no timestamps, no randomness
+    document=_doc(notes='stable',abilities=[{'name':'A','max':3,'remaining':1,'rest':'LR','spellslot':False,'text':'t'}])
+    first=str(tmp_path/'first.5e')
+    second=str(tmp_path/'second.5e')
+    sheetfile.save(first,document)
+    sheetfile.save(second,document)
+    assert open(first,'rb').read()==open(second,'rb').read()
+
+def test_saved_file_uses_lf_line_endings(tmp_path):
+    #a sheet is byte-identical no matter which machine saved it
+    out=str(tmp_path/'lf.5e')
+    sheetfile.save(out,_doc(notes='x\r\ny'))
+    assert b'\r' not in open(out,'rb').read()
+
+def test_atomic_save_leaves_the_previous_sheet_intact(tmp_path,monkeypatch):
+    #a failed write must never half-overwrite the saved sheet, and must clean up
+    #its temp file; the exception still propagates so the caller keeps the sheet dirty
+    out=str(tmp_path/'atomic.5e')
+    sheetfile.save(out,_doc(notes='first'))
+    def fail_replace(*args,**kwargs):
+        raise OSError('simulated disk failure')
+    monkeypatch.setattr(sheetfile.os,'replace',fail_replace)
+    with pytest.raises(OSError):
+        sheetfile.save(out,_doc(notes='second'))
+    assert sheetfile.load(out)['notes']=='first'
+    import os
+    assert not os.path.exists(out+'.tmp')
+
+# --- reading -------------------------------------------------------------------
+
+def test_toml_roundtrip_preserves_the_canonical_document(tmp_path):
+    document=_doc(
+        app_version='9.9.9',
+        notes='line one\nline two',
+        character={'name':'Roundtrip','class':'Fighter 3','hp':24,'maxhp':25,'temphp':5,'speed':30,
+                   'str':16,'dex':8,'con':12,'int':10,'wis':8,'cha':7,'pro':5,
+                   'languages':['Common'],'profs':['Shortswords'],'skills':['Athletics'],'experts':['Perception'],
+                   'savethrows':['STR'],'caststat':'INT','color':[210,215,220],'fontcolor':[50,0,100],'fontsize':10},
+        abilities=[{'name':'Inspiration','max':'CHA','remaining':3,'rest':'SR','spellslot':True,'text':'a d6'}],
+        equips=[{'name':'Plate','mods':['AC:+3'],'hitdamage':[0,'0'],'scaling':'no','prof':False,'maxdex':None,'equipped':True,'text':'heavy'}],
+        spells=[{'name':'Fire Bolt','lookup':'fire bolt','level':0,'prep':True,'text':'a d10'}],
+        features=[{'name':'Tough','mods':['MAXHP:+10'],'text':'hardy'}],
+        items=[{'name':'Gold','quantity':100,'text':''}])
+    out=str(tmp_path/'sheet.5e')
+    sheetfile.save(out,document)
+    loaded=sheetfile.load(out)
+    assert loaded=={'format':1,'app_version':'9.9.9','notes':'line one\nline two',
+                    'character':document['character'],
+                    'abilities':document['abilities'],
+                    'equips':[{'name':'Plate','mods':['AC:+3'],'hitdamage':[0,'0'],'scaling':'no','prof':False,'equipped':True,'text':'heavy'}], #maxdex omitted while uncapped: TOML has no null
+                    'spells':document['spells'],'features':document['features'],'items':document['items']}
+
+def test_empty_entity_lists_roundtrip(tmp_path):
+    out=str(tmp_path/'empty.5e')
+    sheetfile.save(out,_doc())
+    loaded=sheetfile.load(out)
+    assert loaded['abilities']==[] and loaded['equips']==[] and loaded['spells']==[]
+    assert loaded['features']==[] and loaded['items']==[]
+
+def test_unknown_keys_are_ignored(tmp_path):
+    #hand-editing tolerance, matching the legacy loader: keys the sheet doesn't
+    #know about are skipped, not rejected
+    p=tmp_path/'extra.5e'
+    p.write_text('[character]\nname = "x"\nsurprise = 1\n\n[[ability]]\nname = "y"\nextra = "z"\n',encoding='utf-8')
+    loaded=sheetfile.load(str(p))
+    assert loaded['character']=={'name':'x'}
+    assert loaded['abilities']==[{'name':'y'}]
+
+def test_gold_key_in_a_toml_sheet_is_ignored(tmp_path):
+    #gold is a legacy-only stat: legacy.py surfaces it, Character.load turns it
+    #into a Gold backpack item, and the upgrade path leaves Gold items in the
+    #backpack - so a TOML sheet never carries a gold key, and one in a hand-edited
+    #sheet is ignored like any other unknown key
+    p=tmp_path/'gold.5e'
+    p.write_text('[character]\nname = "x"\ngold = 250\n',encoding='utf-8')
+    loaded=sheetfile.load(str(p))
+    assert 'gold' not in loaded['character']
+
+@pytest.mark.parametrize(('body','fragment'),[
+    ('[character]\nname = "x"\nhp = "abc"','hp'), #wrong type
+    ('[character]\nname = "x"\nlanguages = "Common"','languages'), #a bare string is not a list
+    ('[character]\nname = "x"\nfontsize = true','fontsize'), #bools are not integers
+    ('[character]\nname = 5','name'),
+    ('[character]\nname = "x"\n\n[[ability]]\nname = "y"\nspellslot = 1','spellslot'), #1 is not true
+    ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nhitdamage = [1, 2]','hitdamage'), #the damage part must be a string
+    ('[character]\nname = "x"\n\n[[spell]]\nname = "y"\nlevel = "first"','level'),
+])
+def test_bad_typed_values_are_reported_by_key(tmp_path,body,fragment):
+    #every structural problem names the offending key, so a hand-edited sheet can be fixed
+    p=tmp_path/'bad.5e'
+    p.write_text(body+'\n',encoding='utf-8')
+    with pytest.raises(SheetError) as excinfo:
+        sheetfile.load(str(p))
+    assert fragment in str(excinfo.value)
+
+def test_garbage_file_raises_sheet_error(tmp_path):
+    p=tmp_path/'garbage.5e'
+    p.write_text('this is not a sheet at all\n',encoding='utf-8')
+    with pytest.raises(SheetError):
+        sheetfile.load(str(p))
+
+def test_toml_without_a_character_table_raises_sheet_error(tmp_path):
+    p=tmp_path/'nochar.5e'
+    p.write_text('format = 1\nnotes = "x"\n',encoding='utf-8')
+    with pytest.raises(SheetError):
+        sheetfile.load(str(p))
+
+def test_future_format_is_rejected(tmp_path):
+    p=tmp_path/'future.5e'
+    p.write_text('format = 2\n\n[character]\nname = "x"\n',encoding='utf-8')
+    with pytest.raises(SheetError) as excinfo:
+        sheetfile.load(str(p))
+    assert 'format' in str(excinfo.value)
+
+def test_missing_file_raises_oserror_not_sheet_error(tmp_path):
+    #file-level problems are not format errors: they propagate untouched, as before
+    with pytest.raises(OSError):
+        sheetfile.load(str(tmp_path/'missing.5e'))
+
+# --- format detection ----------------------------------------------------------
+
+def test_legacy_sheet_loads_through_the_same_entrypoint(tmp_path):
+    p=tmp_path/'old.5e'
+    p.write_text('%%CHARACTER\nNAME=Old Sheet\nHP=10\nGOLD=250\n%%ATTRIBUTES\n%ABILITY\nNAME=Luck\nREST=none\n%%BACKPACK\nRope:1:hemp\n%%NOTES\nold notes\n',encoding='utf-8')
+    loaded=sheetfile.load(str(p))
+    assert loaded['format'] is None #a legacy sheet has no format stamp
+    assert loaded['character']['name']=='Old Sheet'
+    assert loaded['character']['hp']==10
+    assert loaded['character']['gold']==250.0
+    assert loaded['abilities']==[{'name':'Luck','rest':''}]
+    assert loaded['items']==[{'name':'Rope','quantity':1,'text':'hemp'}]
+    assert loaded['notes']=='old notes\n'
+
+def test_toml_sheet_whose_notes_mention_the_legacy_marker_stays_toml(tmp_path):
+    #detection is TOML-first on purpose: multiline strings let a sheet's notes
+    #legitimately contain a line starting with '%%', and marker sniffing alone
+    #would misread such a sheet as legacy
+    document=_doc(notes='%%CHARACTER\nNAME=trap\n')
+    out=str(tmp_path/'trap.5e')
+    sheetfile.save(out,document)
+    assert any(line.startswith('%%') for line in open(out,encoding='utf-8')) #the file really does contain the marker line
+    loaded=sheetfile.load(out)
+    assert loaded['format']==1
+    assert loaded['notes']=='%%CHARACTER\nNAME=trap\n'
+
+# --- the bundled current-format sheet --------------------------------------------
+
+def test_bundled_toml_sheet_loads():
+    #the project root's TestCharacter.5e is the bundled current-format sheet:
+    #valid TOML, format-stamped, and carrying the reference character's data
+    #(its legacy twin lives at tests/TestCharacter_legacy.5e)
+    doc=sheetfile.load(str(PROJECT_ROOT/'TestCharacter.5e'))
+    assert doc['format']==1
+    assert doc['app_version'] #stamped with a real version, not a test stub
+    ch=doc['character']
+    assert ch['name']=='Test Character'
+    assert ch['hp']==24 and ch['temphp']==5
+    assert ch['color']==[210,215,220] and ch['fontcolor']==[50,0,100]
+    assert doc['items'][0]=={'name':'Gold','quantity':100,'text':''}
+    assert doc['abilities'] and doc['equips'] and doc['spells'] and doc['features']
+    assert doc['notes'].startswith('Test Character')
+
+# --- the select window's color scan --------------------------------------------
+
+def test_sheet_colors_from_a_toml_sheet(tmp_path):
+    p=tmp_path/'c.5e'
+    p.write_text('[character]\ncolor = [1, 2, 3]\nfontcolor = [4, 5, 6]\n',encoding='utf-8')
+    assert sheet_colors(str(p))==[[1,2,3],[4,5,6]]
+
+def test_sheet_colors_from_a_legacy_sheet(tmp_path):
+    p=tmp_path/'c.5e'
+    p.write_text('%%CHARACTER\nCOLOR=210,215,220\nFONTCOLOR=50,0,100\n',encoding='utf-8')
+    assert sheet_colors(str(p))==[[210,215,220],[50,0,100]]
+
+def test_sheet_colors_malformed_or_missing_degrade_to_defaults(tmp_path):
+    p=tmp_path/'c.5e'
+    p.write_text('%%CHARACTER\nCOLOR=not,a,color\n',encoding='utf-8')
+    assert sheet_colors(str(p))==[[236,230,220],[0,0,0]]
+    assert sheet_colors(str(tmp_path/'missing.5e'))==[[236,230,220],[0,0,0]] #a missing sheet keeps the standard colors, exactly as the old scan did

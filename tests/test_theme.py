@@ -21,7 +21,7 @@ def reset_stylesheet(qapp):
 
 
 def test_loaded_sheet_themes_the_session(loaded_character, qapp):
-    #TestCharacter.5e carries COLOR=210,215,220 / FONTCOLOR=50,0,100, and the
+    #TestCharacter_legacy.5e carries COLOR=210,215,220 / FONTCOLOR=50,0,100, and the
     #MainWindow built during its load applied the derived theme app-wide
     sheet = qapp.styleSheet()
     assert sheet != ''

@@ -47,7 +47,7 @@ Right-click any ability, piece of equipment, feature, item, or spell to **Edit**
 
 ## Character files
 
-Each character lives in a single `.5e` file - a plain-text, human-readable format organized into blocks (core details; abilities, equipment, features, and spells; inventory; notes; and a version marker). Because they're just text, you can back them up, keep them in version control, or hand-edit them in any text editor. Sheets are saved to the folder Py5e was launched from.
+Each character lives in a single `.5e` file - a plain-text, human-readable TOML document: character details, then abilities, equipment, features, spells, and inventory as tables, plus a notes block. Because they're just text, you can back them up, keep them in version control, or hand-edit them in any text editor. Older `.5e` files in the previous format keep loading, and upgrade themselves the first time you save them. Sheets are saved to the folder Py5e was launched from.
 
 ## Technical notes
 

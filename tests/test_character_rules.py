@@ -6,7 +6,7 @@ from utilities import statmod
 
 
 def _make_ability(c, name, maxuses, resttype):
-    ability = Ability({'NAME': name, 'MAX': maxuses, 'REST': resttype, 'TEXT': ''}, c)
+    ability = Ability({'name': name, 'max': maxuses, 'rest': resttype, 'text': ''}, c)
     c.abilitylist.append(ability)
     ability.show()
     return ability
@@ -58,7 +58,7 @@ def test_long_rest_sets_hp_to_current_max_and_clears_temp_hp(character):
     c.show()
     c.stats['MAXHP'] = 20
     c.cstats['MAXHP'] = 20
-    aid = Feature({'NAME': 'Aid', 'MODS': 'MAXHP:+5'}, c)  # raises the current max to 25
+    aid = Feature({'name': 'Aid', 'mods': ['MAXHP:+5']}, c)  # raises the current max to 25
     c.featurelist.append(aid)
     assert c.cstats['MAXHP'] == 25
     c.stats['HP'] = 10
@@ -109,7 +109,7 @@ def test_rest_cascades_only_for_abilities_that_refill(character, monkeypatch):
 
 def test_dynamic_max_from_ability_score_refreshes_on_score_change(character):
     c = character
-    ability = Ability({'NAME': 'Channel Divinity', 'MAX': 'WIS', 'TEXT': ''}, c)
+    ability = Ability({'name': 'Channel Divinity', 'max': 'WIS', 'text': ''}, c)
     c.abilitylist.append(ability)
     assert ability.maxnum == 1  # WIS 10 -> statmod 0 -> minimum of 1 use
     c.cstats['WIS'] = 18
@@ -119,7 +119,7 @@ def test_dynamic_max_from_ability_score_refreshes_on_score_change(character):
 
 def test_dynamic_max_from_skill_uses_the_skill_bonus(character):
     c = character
-    ability = Ability({'NAME': 'Keen Mind', 'MAX': 'Perception', 'TEXT': ''}, c)
+    ability = Ability({'name': 'Keen Mind', 'max': 'Perception', 'text': ''}, c)
     c.abilitylist.append(ability)
     assert ability.maxnum == 1
     c.cstats['Perception'] = 3  # an item-style bonus to the skill
@@ -152,7 +152,7 @@ def test_jack_of_all_trades_grants_half_proficiency(character):
     c.cstats['PRO'] = 4
     c.update()
     assert c.cstats['Athleticsbonus'] == 0  # no feature yet: an untrained skill gets nothing
-    jack = Feature({'NAME': 'Jack of All Trades', 'TEXT': ''}, c)
+    jack = Feature({'name': 'Jack of All Trades', 'text': ''}, c)
     c.featurelist.append(jack)
     c.update()
     assert c.cstats['Athleticsbonus'] == 2  # half proficiency, rounded down
@@ -164,7 +164,7 @@ def test_jack_of_all_trades_does_not_affect_trained_skills(character):
     c.skills = ['Athletics']
     c.update()
     assert c.cstats['Athleticsbonus'] == 4  # full proficiency
-    jack = Feature({'NAME': 'Jack of All Trades', 'TEXT': ''}, c)
+    jack = Feature({'name': 'Jack of All Trades', 'text': ''}, c)
     c.featurelist.append(jack)
     c.update()
     assert c.cstats['Athleticsbonus'] == 4  # does not stack with proficiency
@@ -181,7 +181,7 @@ def test_jack_matching_requires_all_four_words(character):
     c = character
     c.cstats['PRO'] = 4
     for name in ('Jackal Ambusher', "Jackson's Aid", 'Jack', 'Jack of All', 'Master of All Trades'):
-        c.featurelist.append(Feature({'NAME': name, 'TEXT': ''}, c))
+        c.featurelist.append(Feature({'name': name, 'text': ''}, c))
         c.update()
         assert c.cstats['Athleticsbonus'] == 0, f'{name!r} must not trigger Jack of All Trades'
 
@@ -192,7 +192,7 @@ def test_jack_matching_accepts_hyphenated_and_case_variants(character):
     c = character
     c.cstats['PRO'] = 4
     for name in ('Jack-of-All-Trades', 'jack of all trades', 'JACK OF ALL TRADES'):
-        jack = Feature({'NAME': name, 'TEXT': ''}, c)
+        jack = Feature({'name': name, 'text': ''}, c)
         c.featurelist.append(jack)
         c.update()
         assert c.cstats['Athleticsbonus'] == 2, f'{name!r} should trigger Jack of All Trades'

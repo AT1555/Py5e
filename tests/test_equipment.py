@@ -10,7 +10,7 @@ from features import Feature
 def test_enable_disable_ac(character):
     c = character
     base = c.cstats['AC']
-    e = Equipment({'NAME': 'Test Armor', 'MODS': 'AC:+3'}, c)
+    e = Equipment({'name': 'Test Armor', 'mods': ['AC:+3']}, c)
     c.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
     # unequipped on creation: AC unchanged
     assert c.cstats['AC'] == base
@@ -24,7 +24,7 @@ def test_heavy_armor_maxdex_zero_ignores_dex(character):
     # maxdex==0 (heavy armor): AC must not scale with DEX
     c = character
     c.cstats['DEX'] = 18  # statmod +4
-    e = Equipment({'NAME': 'Chain Mail', 'MODS': 'AC:+6', 'MAXDEX': '0'}, c)
+    e = Equipment({'name': 'Chain Mail', 'mods': ['AC:+6'], 'maxdex': 0}, c)
     assert e.maxdex == 0
     c.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
     e.enable()
@@ -38,7 +38,7 @@ def test_maxdex_caps_dex_bonus(character):
     # maxdex==2 with DEX mod +4: effective DEX contribution capped at +2
     c = character
     c.cstats['DEX'] = 18  # statmod +4
-    e = Equipment({'NAME': 'Breastplate', 'MODS': 'AC:+4', 'MAXDEX': '2'}, c)
+    e = Equipment({'name': 'Breastplate', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
     e.enable()
     # base 10 + 4 (armor) + 2 (capped dex), not +4
@@ -49,7 +49,7 @@ def test_maxdex_caps_dex_bonus(character):
 def test_non_ac_mod_applies_to_stat(character):
     c = character
     base_str = c.cstats['STR']
-    e = Equipment({'NAME': 'Gauntlets of Ogre Power', 'MODS': 'STR:+2'}, c)
+    e = Equipment({'name': 'Gauntlets of Ogre Power', 'mods': ['STR:+2']}, c)
     e.enable()
     assert c.cstats['STR'] == base_str + 2
     e.disable()
@@ -63,7 +63,7 @@ def test_non_ac_mod_applies_to_stat(character):
 def test_maxdex_cap_holds_after_dex_increase(character):
     c = character
     c.cstats['DEX'] = 16  # mod +3
-    e = Equipment({'NAME': 'Breastplate', 'MODS': 'AC:+4', 'MAXDEX': '2'}, c)
+    e = Equipment({'name': 'Breastplate', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist.append(e)  #Equipment doesn't self-register; Character.update() iterates equiplist
     e.enable()
     assert c.cstats['AC'] == 16  # 10 + 4 + 2 (capped)
@@ -77,7 +77,7 @@ def test_maxdex_cap_holds_after_dex_increase(character):
 def test_maxdex_cap_releases_when_dex_drops(character):
     c = character
     c.cstats['DEX'] = 18  # mod +4, cap +2 binding
-    e = Equipment({'NAME': 'Breastplate', 'MODS': 'AC:+4', 'MAXDEX': '2'}, c)
+    e = Equipment({'name': 'Breastplate', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist.append(e)
     e.enable()
     assert c.cstats['AC'] == 16
@@ -88,7 +88,7 @@ def test_maxdex_cap_releases_when_dex_drops(character):
 def test_heavy_armor_cap_holds_after_dex_increase(character):
     c = character
     c.cstats['DEX'] = 8   # mod -1
-    e = Equipment({'NAME': 'Chain Mail', 'MODS': 'AC:+6', 'MAXDEX': '0'}, c)
+    e = Equipment({'name': 'Chain Mail', 'mods': ['AC:+6'], 'maxdex': 0}, c)
     c.equiplist.append(e)
     e.enable()
     assert c.cstats['AC'] == 16
@@ -99,7 +99,7 @@ def test_heavy_armor_cap_holds_after_dex_increase(character):
 def test_recompute_ac_is_idempotent(character):
     c = character
     c.cstats['DEX'] = 16
-    e = Equipment({'NAME': 'Breastplate', 'MODS': 'AC:+4', 'MAXDEX': '2'}, c)
+    e = Equipment({'name': 'Breastplate', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist.append(e)
     e.enable()
     for _ in range(3): c.update()  # repeated updates must not drift AC
@@ -134,7 +134,7 @@ def test_load_keeps_cap_with_equipped_capped_armor_and_dex_item(qapp, tmp_path):
 def test_multiple_ac_mods_on_one_capped_item_apply_and_remove_exactly(character):
     c = character
     c.cstats['DEX'] = 16  # statmod +3
-    e = Equipment({'NAME': 'Double AC Armor', 'MODS': 'AC:+1, AC:+2', 'MAXDEX': '2'}, c)
+    e = Equipment({'name': 'Double AC Armor', 'mods': ['AC:+1','AC:+2'], 'maxdex': 2}, c)
     c.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
     e.enable()
     assert c.cstats['AC'] == 15  # 10 + 3 (dex) + (1 + 2) - 1 (cap reclaims the excess over +2)
@@ -152,8 +152,8 @@ def test_multiple_capped_armors_equipped_stay_defined_and_stable(character):
     #the part of it its own cap doesn't allow.
     c = character
     c.cstats['DEX'] = 16  # statmod +3
-    plate = Equipment({'NAME': 'Plate', 'MODS': 'AC:+8', 'MAXDEX': '0'}, c)
-    scale = Equipment({'NAME': 'Scale', 'MODS': 'AC:+4', 'MAXDEX': '2'}, c)
+    plate = Equipment({'name': 'Plate', 'mods': ['AC:+8'], 'maxdex': 0}, c)
+    scale = Equipment({'name': 'Scale', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist += [plate, scale]
     plate.enable()
     scale.enable()
@@ -169,9 +169,9 @@ def test_multiple_capped_armors_equipped_stay_defined_and_stable(character):
 def test_feature_ac_mod_stacks_with_equipped_capped_armor(character):
     c = character
     c.cstats['DEX'] = 18  # statmod +4
-    feat = Feature({'NAME': 'Armor Bonus', 'MODS': 'AC:+5'}, c)
+    feat = Feature({'name': 'Armor Bonus', 'mods': ['AC:+5']}, c)
     c.featurelist.append(feat)
-    e = Equipment({'NAME': 'Breastplate', 'MODS': 'AC:+4', 'MAXDEX': '2'}, c)
+    e = Equipment({'name': 'Breastplate', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist.append(e)
     e.enable()
     assert c.cstats['AC'] == 21  # 10 + 4 (dex) + 5 (feature) + 4 (armor) - 2 (cap reclaims the excess)
@@ -190,7 +190,7 @@ def test_capped_item_without_ac_mods_reclaims_dex_excess(character):
     #equip dialog: check "Limits Max DEX Mod?" with an empty bonuses field.
     c = character
     c.cstats['DEX'] = 20  # statmod +5
-    cap = Equipment({'NAME': 'Capped Buckler', 'MAXDEX': '2'}, c)  # no MODS: no AC bonus of its own
+    cap = Equipment({'name': 'Capped Buckler', 'maxdex': 2}, c)  # no MODS: no AC bonus of its own
     c.equiplist.append(cap)
     cap.enable()
     assert c.cstats['AC'] == 12  # 10 + 5 (dex) - 3 (excess over the cap of 2)
@@ -198,7 +198,7 @@ def test_capped_item_without_ac_mods_reclaims_dex_excess(character):
     assert c.cstats['AC'] == 15  # 10 + 5: nothing reclaimed once the cap is gone
     #the same rule compounds for a stat-bonus item carrying a cap: the ring raises DEX,
     #which raises the excess it reclaims
-    ring = Equipment({'NAME': 'Ring of the Cap', 'MODS': 'DEX:+4', 'MAXDEX': '2'}, c)
+    ring = Equipment({'name': 'Ring of the Cap', 'mods': ['DEX:+4'], 'maxdex': 2}, c)
     c.equiplist.append(ring)
     ring.enable()
     assert c.cstats['AC'] == 12  # DEX 24: 10 + 7 (dex) - 5 (excess over the cap of 2)
@@ -211,9 +211,9 @@ def test_capped_item_without_ac_mods_reclaims_dex_excess(character):
 # --- Max DEX, clearing the bonuses field, etc. could never take effect.
 
 def test_load_without_maxdex_clears_the_cap(character):
-    e=Equipment({'NAME':'Breastplate','MODS':'AC:+4','MAXDEX':'2'},character)
+    e=Equipment({'name':'Breastplate','mods': ['AC:+4'],'maxdex': 2},character)
     character.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
-    e.load({'NAME':'Breastplate','MODS':'AC:+4'}) #dialog output with "Limits Max DEX Mod?" unchecked
+    e.load({'name':'Breastplate','mods': ['AC:+4']}) #dialog output with "Limits Max DEX Mod?" unchecked
     assert e.maxdex is None
     e.enable()
     assert character.cstats['AC']==14 #10 + 4, no cap math (DEX 10 -> no DEX contribution)
@@ -221,9 +221,9 @@ def test_load_without_maxdex_clears_the_cap(character):
     assert character.cstats['AC']==10
 
 def test_load_without_mods_clears_them(character):
-    e=Equipment({'NAME':'Cursed Blade','MODS':'STR:+2'},character)
+    e=Equipment({'name':'Cursed Blade','mods': ['STR:+2']},character)
     assert e.mods==[['STR',2]]
-    e.load({'NAME':'Cursed Blade'}) #bonuses field cleared in the dialog
+    e.load({'name':'Cursed Blade'}) #bonuses field cleared in the dialog
     assert e.mods==[]
     e.enable()
     assert character.cstats['STR']==10 #nothing left to apply
@@ -231,27 +231,27 @@ def test_load_without_mods_clears_them(character):
     assert character.cstats['STR']==10
 
 def test_load_resets_hitdamage_scaling_and_text_when_absent(character):
-    e=Equipment({'NAME':'Axe','HITDAMAGE':'1 1d6','SCALING':'STR','TEXT':'sharp'},character)
+    e=Equipment({'name':'Axe','hitdamage': [1, '1d6'],'scaling':'STR','text':'sharp'},character)
     assert e.hitdamage==[1,'1d6']
     assert e.scaling=='STR'
     assert e.text=='sharp'
-    e.load({'NAME':'Axe'}) #to-hit/scaling/description fields cleared
-    assert e.hitdamage==[0,0]
+    e.load({'name':'Axe'}) #to-hit/scaling/description fields cleared
+    assert e.hitdamage==[0,'0']
     assert e.scaling=='no'
     assert e.text==''
     assert e.description=='(No Description)'
 
 def test_load_with_prof_no_clears_proficiency(character):
     #regression: load() had no else-branch, so PROF=NO left a previously-set flag standing
-    e=Equipment({'NAME':'Longsword','PROF':'YES'},character)
+    e=Equipment({'name':'Longsword','prof': True},character)
     assert e.prof is True
-    e.load({'NAME':'Longsword','PROF':'NO'})
+    e.load({'name':'Longsword','prof': False})
     assert e.prof is False
 
 def test_load_without_equipped_key_keeps_equipped_state(character):
     #the edit flow disables before load() and re-enables after; EQUIPPED is flow state,
     #not dialog data, so an absent EQUIPPED key must not touch it
-    e=Equipment({'NAME':'Shield','MODS':'AC:+2','EQUIPPED':'YES'},character)
+    e=Equipment({'name':'Shield','mods': ['AC:+2'],'equipped': True},character)
     character.equiplist.append(e)  #AC is derived from the equiplist: register the item...
     character.update()             #...and refresh, since construction ran before registration
     assert e.equipped is True
@@ -259,7 +259,7 @@ def test_load_without_equipped_key_keeps_equipped_state(character):
     e.disable()
     assert e.equipped is False
     assert character.cstats['AC']==10
-    e.load({'NAME':'Shield','MODS':'AC:+2'}) #dialog output: no EQUIPPED key
+    e.load({'name':'Shield','mods': ['AC:+2']}) #dialog output: no EQUIPPED key
     assert e.equipped is False #state preserved through load...
     e.enable() #...and the flow re-enables
     assert e.equipped is True
@@ -267,32 +267,21 @@ def test_load_without_equipped_key_keeps_equipped_state(character):
     e.disable()
     assert character.cstats['AC']==10
 
-def _parse_equip_block(text):
-    #mimic the .5e attributes parser for an %EQUIP block: 'KEY=VALUE' lines, first '=' splits
-    d={}
-    for line in text.strip().split('\n')[1:]:
-        if '=' in line:
-            key,value=line.split('=',1)
-            d[key]=value
-    return d
-
-def test_full_field_item_roundtrips_unchanged(character):
-    #file-load behavior must be unchanged: every field present survives save -> parse -> load
-    d={'NAME':'Full Gear','MODS':'AC:+3, STR:+2','HITDAMAGE':'1 1d6+1','SCALING':'STR','PROF':'YES','MAXDEX':'2','EQUIPPED':'YES','TEXT':'desc'}
+def test_full_field_item_loads_every_field(character):
+    #the canonical document carries every field typed: all of them survive load
+    #(the save -> file -> load round trip is covered by the TOML round-trip tests)
+    d={'name':'Full Gear','mods':['AC:+3','STR:+2'],'hitdamage':[1,'1d6+1'],'scaling':'STR','prof':True,'maxdex':2,'equipped':True,'text':'desc'}
     e=Equipment(d,character)
-    saved=_parse_equip_block(e.save())
-    e.disable() #revert the mods before reloading so cstats isn't double-applied
-    r=Equipment(saved,character)
-    assert r.name=='Full Gear'
-    assert r.mods==[['AC',3],['STR',2]]
-    assert r.hitdamage==[1,'1d6+1']
-    assert r.scaling=='STR'
-    assert r.prof is True
-    assert r.maxdex==2
-    assert r.equipped is True
-    assert r.text=='desc'
-    assert r.description=='desc'
-    r.disable()
+    assert e.name=='Full Gear'
+    assert e.mods==[['AC',3],['STR',2]]
+    assert e.hitdamage==[1,'1d6+1']
+    assert e.scaling=='STR'
+    assert e.prof is True
+    assert e.maxdex==2
+    assert e.equipped is True
+    assert e.text=='desc'
+    assert e.description=='desc'
+    e.disable() #revert the mods so the character's cstats stay clean
 
 
 # --- derived display refresh: Character.update() refreshes every equipment item's
@@ -315,7 +304,7 @@ def _stub_equip_dialog(monkeypatch, result, data):
 
 def _make_weapon(c):
     """A STR-scaling, proficient longsword on a shown (gui-built) character."""
-    weapon = Equipment({'NAME': 'Longsword', 'HITDAMAGE': '1 1d8', 'SCALING': 'STR', 'PROF': 'YES'}, c)
+    weapon = Equipment({'name': 'Longsword', 'hitdamage': [1, '1d8'], 'scaling': 'STR', 'prof': True}, c)
     c.equiplist.append(weapon)
     weapon.show()
     c.update()
@@ -349,7 +338,7 @@ def test_feature_stat_bonus_refreshes_weapon_display(character):
     weapon = _make_weapon(c)
     assert weapon.gui.infoButton.text() == 'Longsword, To Hit:+1, 1d8+0'
     #MainWindow.new_feature's order: construct (enable() applies the mods + cascades) -> append -> show -> update
-    belt = Feature({'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+2'}, c)
+    belt = Feature({'name': 'Belt of Giant Strength', 'mods': ['STR:+2']}, c)
     c.featurelist.append(belt)
     belt.show()
     c.update()
@@ -364,7 +353,7 @@ def test_feature_edit_refreshes_weapon_display(character, monkeypatch):
     c = character
     c.show()
     weapon = _make_weapon(c)
-    belt = Feature({'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+2'}, c)
+    belt = Feature({'name': 'Belt of Giant Strength', 'mods': ['STR:+2']}, c)
     c.featurelist.append(belt)
     belt.show()
     c.update()
@@ -372,7 +361,7 @@ def test_feature_edit_refreshes_weapon_display(character, monkeypatch):
     class StubFeatureDialog:
         def __init__(self, c, oldFeature=None): pass
         def exec(self): return QDialog.Accepted
-        def get_data(self): return {'NAME': 'Belt of Giant Strength', 'MODS': 'STR:+4', 'TEXT': ''}
+        def get_data(self): return {'name': 'Belt of Giant Strength', 'mods': ['STR:+4'], 'text': ''}
     monkeypatch.setattr(features_module, 'FeatureDialog', StubFeatureDialog)
     belt.gui.edit()
     assert c.cstats['STR'] == 14
@@ -405,7 +394,7 @@ def test_edit_unequipped_item_refreshes_display_and_marks_dirty(loaded_character
     item = next(e for e in c.equiplist if not e.equipped)
     c.gui.quitAllowed = True
     _stub_equip_dialog(monkeypatch, QDialog.Accepted,
-                       {'NAME': item.name, 'MODS': '', 'HITDAMAGE': '', 'PROF': 'NO', 'TEXT': ''})
+                       {'name': item.name, 'mods': [], 'prof': False, 'text': ''})
     item.gui.edit()
     assert c.gui.quitAllowed is False  # the edit changes saved data
     assert item.gui.infoButton.text() == item.name  # repainted with the new (empty) stats
@@ -420,7 +409,7 @@ def test_info_button_text_and_toggle_glyph_format(character):
     c = character
     c.show()
     c.cstats['STR'] = 16  # statmod +3
-    e = Equipment({'NAME': 'Flame Tongue', 'MODS': 'STR:+2', 'HITDAMAGE': '1 1d8+1', 'SCALING': 'STR', 'PROF': 'YES'}, c)
+    e = Equipment({'name': 'Flame Tongue', 'mods': ['STR:+2'], 'hitdamage': [1, '1d8+1'], 'scaling': 'STR', 'prof': True}, c)
     c.equiplist.append(e)
     e.show()
     c.update()
@@ -432,7 +421,7 @@ def test_info_button_text_and_toggle_glyph_format(character):
     e.disable()
     assert e.gui.toggleButton.text() == '\u2610'
     assert e.gui.infoButton.text() == 'Flame Tongue, +2 STR, To Hit:+4, 1d8+1+3'
-    plain = Equipment({'NAME': 'Rope', 'MODS': 'STR:+0'}, c)  # a zero mod is skipped, not printed
+    plain = Equipment({'name': 'Rope', 'mods': ['STR:+0']}, c)  # a zero mod is skipped, not printed
     c.equiplist.append(plain)
     plain.show()
     c.update()

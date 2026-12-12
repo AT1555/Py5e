@@ -19,6 +19,7 @@ import pytest
 # Py5e resolves spell data and save files relative to the launch directory, so
 # tests must run from the project root regardless of where pytest was invoked.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+TESTS_DIR = Path(__file__).resolve().parent
 os.chdir(PROJECT_ROOT)
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -48,10 +49,26 @@ def character(qapp):
 
 @pytest.fixture
 def loaded_character(qapp):
-    """A fresh Character loaded from the bundled TestCharacter.5e test sheet.
+    """A fresh Character loaded from the bundled legacy-format sheet
+    (tests/TestCharacter_legacy.5e).
 
     Function-scoped so each test gets an independent sheet it can mutate
     (move/delete) without affecting other tests.
+    """
+    from character import Character
+    c = Character('TEST')
+    c.load(str(TESTS_DIR / 'TestCharacter_legacy.5e'))
+    qapp.processEvents()
+    yield c
+    _dispose(qapp, c)
+
+
+@pytest.fixture
+def bundled_toml_character(qapp):
+    """A fresh Character loaded from the bundled current-format sheet (the
+    project root's TestCharacter.5e, a TOML sheet): the new-format twin of
+    loaded_character, for tests that need a real current-format sheet through
+    the full model path.
     """
     from character import Character
     c = Character('TEST')

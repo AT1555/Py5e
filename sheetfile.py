@@ -1,0 +1,322 @@
+"""Character-sheet file I/O: TOML (current format) and legacy .5e (read-only).
+
+Py5e character sheets are TOML documents: hand-editable, properly escaped, and
+read by the stdlib (tomllib) and written by tomli_w. The old handrolled .5e
+format stays readable forever through legacy.py, and every sheet upgrades
+itself the first time it is saved.
+
+THE CANONICAL DOCUMENT - the shape load() returns and save() consumes:
+
+    format:        1 for TOML sheets, None for legacy files
+    app_version:   the version stamp written at save time (None if absent)
+    notes:         the free-text notes block ('' when absent)
+    character:     {name, class, hp, maxhp, temphp, speed, str, dex, con, int,
+                    wis, cha, pro, languages, profs, skills, experts,
+                    savethrows, caststat, color, fontcolor, fontsize}
+                   (stat keys are the sheet's own stats lowercased; gold is
+                    legacy-only: legacy.py surfaces it and Character.load turns
+                    it into a Gold backpack item, so the TOML writer never emits
+                    it and the TOML reader does not accept it - a gold key in a
+                    hand-edited TOML sheet is ignored like any other unknown key)
+    abilities:     [{name, max, remaining, rest, spellslot, text}]
+    equips:        [{name, mods, hitdamage, scaling, prof, maxdex, equipped, text}]
+    spells:        [{name, lookup, level, prep, text}]
+    features:      [{name, mods, text}]
+    items:         [{name, quantity, text}]
+
+Keys may be absent on load (hand-edited or minimal files): consumers apply
+their own defaults, exactly as the legacy loader always did - with one
+exception: a spell entry with no resolvable identity (neither name nor
+lookup, or a legacy LOOKUP='1' marker with no name) fails to load, exactly
+as the legacy parser always did. save() writes
+every key except maxdex, which is omitted while an armor is uncapped (TOML has
+no null); the booleans are real TOML bools and the colors validated [r,g,b]
+lists. Text carries real newlines - the legacy backslash encoding is unwrapped
+at the legacy boundary and never reaches the document.
+
+TOML LAYOUT - what save() writes:
+
+    format = 1
+    app-version = "..."
+    notes = "..."
+
+    [character]
+    ...
+
+    [[ability]]
+    [[equip]]
+    [[spell]]
+    [[feature]]
+    [[item]]
+
+Scalar keys always precede tables (TOML tables extend to the end of a
+document). Entity sections render as [[section]] tables when their inline form
+would exceed tomli_w's 100-character heuristic, and as inline arrays of tables
+otherwise - both are valid TOML and parse identically; the choice is
+deterministic, so re-saving a sheet is byte-stable. Strings containing
+newlines are written as triple-quote blocks (multiline_strings=True): notes
+and flavor text stay readable and hand-editable.
+
+FORMAT DETECTION: load() tries the TOML parser first; a file that is not valid
+TOML (or not UTF-8) falls back to the legacy parser when it contains a line
+starting with '%%' (the legacy parser's own activation rule). TOML-first
+matters because multiline strings let a TOML sheet's notes legitimately
+contain a line starting with '%%' - marker sniffing alone would misread such a
+sheet, and valid TOML always wins. Files that are neither format fail with
+SheetError.
+
+SHEETERROR is the one error type load() raises for files that are not readable
+sheets (missing blocks, malformed values, invalid TOML); file-level problems
+(missing or unreadable files) propagate untouched, as before.
+"""
+import os
+import tomllib
+
+import tomli_w
+
+import legacy
+from utilities import parse_color, normalize_color, DEFAULT_COLOR, DEFAULT_FONTCOLOR
+
+FORMAT = 1
+
+class SheetError(ValueError):
+    """A file that cannot be read as a Py5e character sheet."""
+
+def load(filepath):
+    """Read a sheet (TOML or legacy .5e) and return its canonical document."""
+    with open(filepath, 'rb') as f: #OSError (missing/unreadable) propagates untouched: that is not a format error
+        raw = f.read()
+    try:
+        return _load_toml(raw) #TOML first: valid TOML always wins, even when a
+        #multiline string happens to contain a line starting with '%%'
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        pass #not TOML: fall through to the legacy check
+    if _is_legacy(raw):
+        try:
+            return legacy.parse(filepath)
+        except (KeyError, ValueError, IndexError, TypeError, NameError) as exc: #NameError: a KEY=VALUE line before any %TYPE line in %%ATTRIBUTES leaves currenttype unbound - the old parser failed the same way; wrap it so SheetError stays the one error type
+            raise SheetError(f"'{filepath}' is not a readable legacy sheet: {exc}") from exc
+    raise SheetError(f"'{filepath}' is not a readable Py5e sheet: not valid TOML and no legacy markers")
+
+def save(filepath, document):
+    """Write a canonical document as TOML, atomically.
+
+    Atomic save: the whole sheet is built in a temp file next to the target (same
+    directory, so the rename stays atomic on one filesystem), fsynced, then moved
+    into place with os.replace(). A failure mid-write (disk full, crash, a bug in an
+    entity's save()) leaves the previously saved file intact instead of half-
+    overwriting it, and the temp file is cleaned up. LF on every platform: a sheet is
+    byte-identical no matter which machine saved it (loads use universal newlines, so
+    existing CRLF sheets still read fine)
+    """
+    text = tomli_w.dumps(_to_toml(document), multiline_strings=True)
+    tmp = filepath + '.tmp'
+    try:
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno()) #push the bytes out before the rename: the sheet survives a power loss too
+        os.replace(tmp, filepath)
+    except BaseException:
+        #nothing was moved into place: remove the temp file and re-raise so the caller's
+        #error handling still runs (and the sheet stays marked modified)
+        try: os.remove(tmp)
+        except OSError: pass
+        raise
+
+def sheet_colors(filepath):
+    #the select window's quick color scan: [color, fontcolor] for a sheet's button
+    #without building the whole character. Both formats are honored; anything
+    #malformed or unreadable degrades to the standard colors, exactly as the old
+    #line-scan did.
+    bg = list(DEFAULT_COLOR)
+    font = list(DEFAULT_FONTCOLOR)
+    try:
+        with open(filepath, 'rb') as f:
+            raw = f.read()
+    except OSError:
+        return [bg, font] #missing or unreadable: keep the defaults
+    try:
+        ch = tomllib.loads(raw.decode('utf-8')).get('character')
+        if isinstance(ch, dict):
+            bg = normalize_color(ch.get('color', bg), bg)
+            font = normalize_color(ch.get('fontcolor', font), font)
+            return [bg, font]
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError, TypeError):
+        pass #not TOML: fall through to the legacy scan
+    if _is_legacy(raw):
+        for encoding in ['utf-8', 'cp1252']:
+            try:
+                with open(filepath, 'r', encoding=encoding) as f:
+                    for line in f:
+                        if line.startswith('COLOR') and '=' in line: bg = parse_color(line.split('=', 1)[1], bg)
+                        elif line.startswith('FONTCOLOR') and '=' in line: font = parse_color(line.split('=', 1)[1], font)
+                break
+            except (UnicodeDecodeError, OSError): pass #non-utf-8 or unreadable sheet: keep what was collected
+    return [bg, font]
+
+def _is_legacy(raw):
+    #the legacy parser's own activation rule: any line starting with '%%'.
+    #Only consulted when the TOML parse failed, so a TOML sheet whose notes
+    #contain such a line is never misrouted
+    try:
+        text = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        try:
+            text = raw.decode('cp1252')
+        except UnicodeDecodeError:
+            return False #undecodable as either legacy encoding: let the TOML path report it
+    return any(line.startswith('%%') for line in text.splitlines())
+
+# --- reading TOML -----------------------------------------------------------------
+
+def _load_toml(raw):
+    doc = tomllib.loads(raw.decode('utf-8'))
+    if not isinstance(doc, dict):
+        raise SheetError('not a Py5e sheet: expected a TOML table')
+    ch_raw = doc.get('character')
+    if not isinstance(ch_raw, dict):
+        raise SheetError('not a Py5e sheet: missing or malformed [character] table')
+    fmt = doc.get('format', FORMAT) #absent: a TOML sheet with a [character] table is assumed current
+    if isinstance(fmt, bool) or not isinstance(fmt, int) or fmt != FORMAT:
+        raise SheetError(f'unsupported sheet format: {fmt!r} (this build reads format {FORMAT})')
+    return {'format': FORMAT,
+            'app_version': _opt(doc, 'app-version', str, 'sheet'),
+            'notes': _opt(doc, 'notes', str, 'sheet') or '',
+            'character': _load_character(ch_raw),
+            'abilities': _load_entities(doc, 'ability', _ABILITY_SPEC),
+            'equips': _load_entities(doc, 'equip', _EQUIP_SPEC),
+            'spells': _load_entities(doc, 'spell', _SPELL_SPEC),
+            'features': _load_entities(doc, 'feature', _FEATURE_SPEC),
+            'items': _load_entities(doc, 'item', _ITEM_SPEC)}
+
+def _opt(table, key, typ, where):
+    #one optional, type-checked key: absent -> None (consumers apply their defaults),
+    #present -> the validated value, or SheetError naming the offending key. Unknown
+    #keys are ignored, matching the legacy loader's hand-editing tolerance.
+    if key not in table:
+        return None
+    value = table[key]
+    if typ is int:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise SheetError(f'{where}.{key}: expected an integer, got {value!r}')
+    elif typ is str:
+        if not isinstance(value, str):
+            raise SheetError(f'{where}.{key}: expected a string, got {value!r}')
+    elif typ is bool:
+        if not isinstance(value, bool):
+            raise SheetError(f'{where}.{key}: expected true/false, got {value!r}')
+    elif typ is list:
+        if not isinstance(value, list) or not all(isinstance(i, str) for i in value):
+            raise SheetError(f'{where}.{key}: expected a list of strings, got {value!r}')
+    elif typ == 'int|str':
+        if isinstance(value, bool) or not isinstance(value, (int, str)):
+            raise SheetError(f'{where}.{key}: expected an integer or a string, got {value!r}')
+    elif typ == 'pair':
+        if (not isinstance(value, list) or len(value) != 2
+                or isinstance(value[0], bool) or not isinstance(value[0], int)
+                or not isinstance(value[1], str)):
+            raise SheetError(f'{where}.{key}: expected [an integer, a string], got {value!r}')
+    return value
+
+_CHAR_STR_KEYS = ('name', 'class', 'caststat')
+_CHAR_INT_KEYS = ('hp', 'maxhp', 'temphp', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'pro', 'fontsize')
+_CHAR_LIST_KEYS = ('languages', 'profs', 'skills', 'experts', 'savethrows')
+
+def _load_character(raw):
+    out = {}
+    for key in _CHAR_STR_KEYS:
+        v = _opt(raw, key, str, 'character')
+        if v is not None: out[key] = v
+    for key in _CHAR_INT_KEYS:
+        v = _opt(raw, key, int, 'character')
+        if v is not None: out[key] = v
+    for key in _CHAR_LIST_KEYS:
+        v = _opt(raw, key, list, 'character')
+        if v is not None: out[key] = v
+    for key, default in (('color', DEFAULT_COLOR), ('fontcolor', DEFAULT_FONTCOLOR)):
+        if key in raw: out[key] = normalize_color(raw[key], default) #validated: malformed keeps the default, the same fallback the select screen uses
+    return out
+
+_ABILITY_SPEC = {'name': str, 'max': 'int|str', 'remaining': int, 'rest': str, 'spellslot': bool, 'text': str}
+_EQUIP_SPEC = {'name': str, 'mods': list, 'hitdamage': 'pair', 'scaling': str, 'prof': bool, 'maxdex': int, 'equipped': bool, 'text': str}
+_SPELL_SPEC = {'name': str, 'lookup': str, 'level': int, 'prep': bool, 'text': str}
+_FEATURE_SPEC = {'name': str, 'mods': list, 'text': str}
+_ITEM_SPEC = {'name': str, 'quantity': int, 'text': str}
+
+def _load_entities(doc, section, spec):
+    rows = doc.get(section, [])
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise SheetError(f'[[{section}]]: expected an array of tables')
+    out = []
+    for i, row in enumerate(rows):
+        where = f'[[{section}]] #{i + 1}'
+        d = {}
+        for key, typ in spec.items():
+            v = _opt(row, key, typ, where)
+            if v is not None: d[key] = v
+        out.append(d)
+    return out
+
+# --- writing TOML ------------------------------------------------------------------
+
+_CHAR_TABLE_ORDER = ('name', 'class', 'hp', 'maxhp', 'temphp', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'pro',
+                     'languages', 'profs', 'skills', 'experts', 'savethrows', 'caststat', 'color', 'fontcolor', 'fontsize')
+_CHAR_TABLE_DEFAULTS = {'name': '', 'class': '', 'hp': 0, 'maxhp': 0, 'temphp': 0, 'speed': 30,
+                        'str': 10, 'dex': 10, 'con': 10, 'int': 10, 'wis': 10, 'cha': 10, 'pro': 0,
+                        'languages': [], 'profs': [], 'skills': [], 'experts': [], 'savethrows': [],
+                        'caststat': '', 'color': DEFAULT_COLOR, 'fontcolor': DEFAULT_FONTCOLOR, 'fontsize': 10}
+
+_ENTITY_TABLE_ORDER = {'ability': ('name', 'max', 'remaining', 'rest', 'spellslot', 'text'),
+                       'equip': ('name', 'mods', 'hitdamage', 'scaling', 'prof', 'maxdex', 'equipped', 'text'),
+                       'spell': ('name', 'lookup', 'level', 'prep', 'text'),
+                       'feature': ('name', 'mods', 'text'),
+                       'item': ('name', 'quantity', 'text')}
+_ENTITY_TABLE_DEFAULTS = {'ability': {'name': '', 'max': 0, 'remaining': 0, 'rest': '', 'spellslot': False, 'text': ''},
+                          'equip': {'name': '', 'mods': [], 'hitdamage': [0, '0'], 'scaling': 'no', 'prof': False, 'equipped': False, 'text': ''},
+                          'spell': {'name': '', 'lookup': '', 'level': 0, 'prep': False, 'text': ''},
+                          'feature': {'name': '', 'mods': [], 'text': ''},
+                          'item': {'name': '', 'quantity': 0, 'text': ''}}
+
+def _to_toml(document):
+    #fixed key order everywhere: tomli_w dumps in insertion order, so the same
+    #document always produces the same bytes
+    out = {}
+    out['format'] = FORMAT
+    app_version = document.get('app_version')
+    if app_version is not None: out['app-version'] = app_version
+    out['notes'] = document.get('notes') or ''
+    out['character'] = _character_table(document.get('character') or {})
+    for section in _ENTITY_TABLE_ORDER:
+        out[section] = [_entity_table(section, e) for e in (document.get(_ENTITY_PLURAL[section]) or [])]
+    return out
+
+_ENTITY_PLURAL = {'ability': 'abilities', 'equip': 'equips', 'spell': 'spells', 'feature': 'features', 'item': 'items'}
+
+def _character_table(ch):
+    #always-write policy: every key appears, missing ones fall back to the model's
+    #own defaults, so a partially-filled document still produces a complete sheet
+    out = {}
+    for key in _CHAR_TABLE_ORDER:
+        value = ch.get(key)
+        if value is None: value = _CHAR_TABLE_DEFAULTS[key]
+        if key in ('color', 'fontcolor'): value = normalize_color(value, _CHAR_TABLE_DEFAULTS[key])
+        out[key] = value
+    #safety net: any stat key outside the fixed order (the stat keys are the model's
+    #own, lowercased) still gets written, in insertion order - a renamed stat can
+    #never be silently dropped again (this exact class of bug zeroed TEMPHP once)
+    for key, value in ch.items():
+        if key not in out: out[key] = value
+    return out
+
+def _entity_table(section, entity):
+    defaults = _ENTITY_TABLE_DEFAULTS[section]
+    out = {}
+    for key in _ENTITY_TABLE_ORDER[section]:
+        value = entity.get(key)
+        if value is None:
+            value = defaults.get(key)
+            if value is None: continue #the one legitimate omission: maxdex while an armor is uncapped (TOML has no null)
+        if key == 'hitdamage': value = [int(value[0]), str(value[1])] #one consistent shape: [to-hit int, damage string]
+        out[key] = value
+    return out

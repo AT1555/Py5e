@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit
 from gui.common import ContextWidget, QDialog5e
-from utilities import parse_mods, escape_text, unescape_text
+from utilities import parse_mods
 
 class Feature():
     def __init__(self,featdict,c):
@@ -12,12 +12,13 @@ class Feature():
         self.load(featdict)
         self.enable()
     def load(self,featdict):
-        if 'NAME' in featdict: self.name=featdict['NAME']
-        if 'MODS' in featdict: 
-            self.mods=parse_mods(featdict['MODS'], self.c.modKeys, f"feature '{self.name}'")
-        if 'TEXT' in featdict: 
-            self.text=escape_text(featdict['TEXT'])
-            self.description=unescape_text(featdict['TEXT'])
+        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text
+        if 'name' in featdict: self.name=featdict['name']
+        if 'mods' in featdict: 
+            self.mods=parse_mods(featdict['mods'], self.c.modKeys, f"feature '{self.name}'")
+        if 'text' in featdict: 
+            self.text=featdict['text']
+            self.description=self.text
     def show(self):
         self.gui=FeatureWidget(self)
     def delete(self):
@@ -33,12 +34,8 @@ class Feature():
             if mod[0]!='AC': self.c.cstats[mod[0]]-=mod[1] #AC is derived: Character.recompute_ac() owns it (AC mods are enumerated there, not applied here)
         self.c.update()
     def save(self):
-        tempstring=f"%FEATURE\nNAME={self.name}"
-        if len(self.mods)>0: 
-            tempstring+="\nMODS="
-            for mod in self.mods: tempstring+=f"{mod[0]}:{mod[1]:+d}, "
-            tempstring=tempstring[:-2]
-        return tempstring+f'\nTEXT={self.text}\n\n'
+        #canonical document shape (see sheetfile.py): mods as 'KEY:VAL' entries, parse_mods reads them back
+        return {'name':self.name,'mods':[f'{mod[0]}:{mod[1]:+d}' for mod in self.mods],'text':self.text}
 
 class FeatureWidget(ContextWidget):
     def __init__(self,entity):
@@ -93,4 +90,6 @@ class FeatureDialog(QDialog5e):
             if not self.validate_bonus_keys(temp): return
         self.accept()
     def get_data(self):
-        return {'NAME':self.name.text().strip(),'MODS':self.bonuses.text().strip(),'TEXT':self.description.toPlainText().strip()}
+        #canonical document shape: mods as a list of 'KEY:VAL' entries (parse_mods validates)
+        mods=[mod.strip() for mod in self.bonuses.text().split(',')] if self.bonuses.text().strip() else []
+        return {'name':self.name.text().strip(),'mods':mods,'text':self.description.toPlainText().strip()}

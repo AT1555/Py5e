@@ -36,7 +36,7 @@ def test_validate_name_custom_message(qapp):
 
 
 def test_feature_dialog_populates_from_object(character, qapp):
-    feat = Feature({'NAME': 'Test Feature', 'MODS': 'AC:3', 'TEXT': 'Some description'}, character)
+    feat = Feature({'name': 'Test Feature', 'mods': ['AC:3'], 'text': 'Some description'}, character)
     dialog = FeatureDialog(character, feat)
     assert dialog.name.text() == 'Test Feature'
     # bonuses are reconstructed from the mods list in the AC:+N format the field expects
@@ -51,12 +51,12 @@ def test_feature_dialog_new_is_empty(character, qapp):
 
 
 def test_feature_dialog_roundtrip(character, qapp):
-    feat = Feature({'NAME': 'Roundtrip', 'MODS': 'STR:2,CON:1', 'TEXT': 'desc here'}, character)
+    feat = Feature({'name': 'Roundtrip', 'mods': ['STR:2','CON:1'], 'text': 'desc here'}, character)
     dialog = FeatureDialog(character, feat)
     data = dialog.get_data()
-    assert data['NAME'] == 'Roundtrip'
-    assert data['MODS'] == 'STR:+2, CON:+1'
-    assert data['TEXT'] == 'desc here'
+    assert data['name'] == 'Roundtrip'
+    assert data['mods'] == ['STR:+2', 'CON:+1']
+    assert data['text'] == 'desc here'
 
 
 def test_each_dialog_has_button_box(character, qapp):
@@ -76,25 +76,25 @@ def test_each_dialog_has_button_box(character, qapp):
 # --- description link on the next save)
 
 def test_spell_dialog_preserves_orphaned_lookup(character, qapp):
-    spell = Spell({'NAME': 'Custom', 'LOOKUP': 'A Spell That No Longer Exists', 'LEVEL': '3'}, character)
+    spell = Spell({'name': 'Custom', 'lookup': 'A Spell That No Longer Exists', 'level': 3}, character)
     dialog = SpellDialog({}, spell)  # empty database: the lookup is orphaned
     assert dialog.lookup.currentText() == 'A Spell That No Longer Exists'
-    assert dialog.get_data()['LOOKUP'] == 'A Spell That No Longer Exists'
+    assert dialog.get_data()['lookup'] == 'A Spell That No Longer Exists'
 
 def test_spell_dialog_empty_lookup_unaffected(character, qapp):
     #the truly-empty lookup case is the legacy LOOKUP=0 marker: a dict with no
     #LOOKUP key defaults the lookup to NAME (spells.py), which is not empty
-    spell = Spell({'NAME': 'Custom', 'LOOKUP': '0', 'LEVEL': '3'}, character)
+    spell = Spell({'name': 'Custom', 'lookup': '0', 'level': 3}, character)
     dialog = SpellDialog({}, spell)
     assert dialog.lookup.currentText() == ''
-    assert dialog.get_data()['LOOKUP'] == ''
+    assert dialog.get_data()['lookup'] == ''
 
 def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
     #guard against the fix breaking the normal path; skips on a checkout with no spell data
     spells = load_spells()
     if not spells: pytest.skip('no 5etools spell data available')
     name = sorted(spells)[0]
-    spell = Spell({'NAME': name, 'LOOKUP': name}, character)
+    spell = Spell({'name': name, 'lookup': name}, character)
     dialog = SpellDialog(spells, spell)
     assert dialog.lookup.currentText() == name
-    assert dialog.get_data()['LOOKUP'] == name
+    assert dialog.get_data()['lookup'] == name

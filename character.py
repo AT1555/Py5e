@@ -1,18 +1,16 @@
-import os
-
+import sheetfile
 from items import Item
 from features import Feature
 from abilities import Ability
 from equipment import Equipment
 from spells import load_spells, Spell
 from gui.main_window import MainWindow
-from utilities import statmod, basename, parse_color
+from utilities import statmod, basename, DEFAULT_COLOR, DEFAULT_FONTCOLOR
 
 class Character():
     def __init__(self,currentversion): #initalize blank character
         self.filepath=None
-        self.version=None #.5e file format version, read from the %%VERSION block in load(); stays None until a version-stamped sheet is loaded
-        self.attributes={} #raw %%ATTRIBUTES blocks keyed by type; repopulated from scratch by load()
+        self.version=None #sheet-format version, read from the file's version marker in load(); stays None until a version-stamped sheet is loaded
         self.name='NAME'
         self.classes='CLASS'
         self.stats={'HP':0,'MAXHP':0,'TEMPHP':0,'SPEED':30,'STR':10,'DEX':10,'CON':10,'INT':10,'WIS':10,'CHA':10,'PRO':0}
@@ -29,8 +27,8 @@ class Character():
         self.backpacklist=[]
         self.spellbookdict={str(i):[] for i in range(10)}
         self.masterspellsdict=load_spells()
-        self.color=[236,230,220]
-        self.fontcolor=[0,0,0]
+        self.color=list(DEFAULT_COLOR) #a fresh copy per sheet: the Colors dialog edits this list in place
+        self.fontcolor=list(DEFAULT_FONTCOLOR)
         self.fontsize=10
         self.allskills=sorted([['Investigation (P)','INT'],['Insight (P)','WIS'],['Perception (P)','WIS'],['Initiative', 'DEX'],['Athletics','STR'],['Acrobatics','DEX'],['Sleight of Hand','DEX'],['Stealth','DEX'],['Arcana','INT'],['History','INT'],['Investigation','INT'],['Nature','INT'],['Religion','INT'],['Animal Handling','WIS'],['Insight','WIS'],['Medicine','WIS'],['Perception','WIS'],['Survival','WIS'],['Deception','CHA'],['Intimidation','CHA'],['Performance','CHA'],['Persuasion','CHA']])
         self.cstats={i:self.stats[i] for i in self.stats} #make dictionary of current stats that can be modified by items etc
@@ -49,75 +47,37 @@ class Character():
         self.currentversion=currentversion
     def load(self,filepath):
         self.filepath=filepath
-        for encoding in ['utf-8','cp1252']:
-            try:
-                with open(filepath,'r',encoding=encoding) as file: lines=file.readlines()
-                break
-            except UnicodeDecodeError:
-                if encoding=='cp1252': raise #neither utf-8 nor cp1252 can decode this file
-        linesdict={}
-        currentblock=None
-        for line in lines:
-            stripped=line.strip()
-            if stripped=='': continue
-            elif stripped.startswith('%%'):
-                currentblock=stripped[2:]
-                linesdict[currentblock]=[]
-            elif currentblock is None: continue #ignore any text before the first %% block
-            else: linesdict[currentblock].append(line)
-        if 'VERSION' in linesdict: self.version=linesdict['VERSION'] #for version tracking in future updates in case of breaking changes to .5e file format
-        for line in linesdict['CHARACTER']:
-            line=line.strip()
-            if line=='': continue
-            line=line.split('=',1) #split on the first '=' only, so values containing '=' are preserved
-            if len(line)<2: continue #skip malformed lines with no value
-            if line[0]=='NAME': self.name=line[1].strip()
-            elif line[0]=='CLASS': self.classes=line[1].strip()
-            elif line[0] in ['HP','MAXHP','TEMPHP','STR','DEX','CON','INT','WIS','CHA','PRO']: self.stats[line[0]]=int(line[1])
-            elif line[0]=='SPEED': self.stats['SPEED']=int(float(line[1]))
-            elif line[0]=='GOLD': self.stats['GOLD']=float(line[1]) #to be removed in future versions as character.stats['GOLD'] will be removed
-            elif line[0]=='LANGUAGES': self.langs=[i.strip() for i in line[1].split(',') if i.strip()!=''] #empty entries (blank value, trailing or double commas) are skipped so they do not persist as phantom entries
-            elif line[0]=='PROFS': self.profs=[i.strip() for i in line[1].split(',') if i.strip()!='']
-            elif line[0]=='SKILLS': self.skills=[i.strip() for i in line[1].split(',') if i.strip()!='']
-            elif line[0]=='EXPERT': self.experts=[i.strip() for i in line[1].split(',') if i.strip()!='']
-            elif line[0]=='SAVETHROWS': self.savethrows=[i.strip() for i in line[1].split(',') if i.strip()!='']
-            elif line[0]=='COLOR': self.color=parse_color(line[1],self.color) #malformed or out-of-range: keep the current (default) color, the same fallback the select screen uses
-            elif line[0]=='FONTCOLOR': self.fontcolor=parse_color(line[1],self.fontcolor)
-            elif line[0]=='FONTSIZE': self.fontsize=int(float(line[1].strip()))
-            elif line[0]=='CASTINGSTAT': self.caststat=line[1].strip()
-            else: pass
+        doc=sheetfile.load(filepath) #canonical document: TOML or legacy .5e, lowercase keys, typed values, real-newline text
+        if doc['app_version'] is not None: self.version=doc['app_version'] #for version tracking in future updates in case of breaking changes to the sheet format
+        ch=doc['character']
+        if 'name' in ch: self.name=ch['name']
+        if 'class' in ch: self.classes=ch['class']
+        for i in self.stats: #the stat keys are the file keys uppercased: HP<->hp, MAXHP<->maxhp, ...
+            k=i.lower()
+            if k in ch: self.stats[i]=ch[k]
+        if 'savethrows' in ch: self.savethrows=ch['savethrows']
+        if 'skills' in ch: self.skills=ch['skills']
+        if 'experts' in ch: self.experts=ch['experts']
+        if 'languages' in ch: self.langs=ch['languages'] #empty entries are dropped by the parser, so they cannot persist as phantom entries
+        if 'profs' in ch: self.profs=ch['profs']
+        if 'color' in ch: self.color=ch['color'] #validated by the parser: malformed keeps the default, the same fallback the select screen uses
+        if 'fontcolor' in ch: self.fontcolor=ch['fontcolor']
+        if 'fontsize' in ch: self.fontsize=ch['fontsize']
+        if 'caststat' in ch: self.caststat=ch['caststat']
         for i in self.stats: self.cstats[i]=self.stats[i]
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
         for skill in self.allskills: self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
-        self.attributes={}
-        for line in linesdict['ATTRIBUTES']:
-            line=line.strip()
-            if line=='': continue
-            elif line[0]=='%':
-                currenttype=line[1:]
-                if currenttype not in self.attributes: self.attributes[currenttype]=[]
-                self.attributes[currenttype].append({})
-            elif '=' in line:
-                key,value=line.split('=',1) #split on the first '=' only, so values containing '=' are preserved
-                self.attributes[currenttype][-1][key.strip()]=value.strip()
-        if 'ABILITY' in self.attributes: self.abilitylist=[Ability(abilitydict,self) for abilitydict in self.attributes['ABILITY']]
-        else: self.abilitylist=[]
-        if 'SPELL' in self.attributes: 
-            for spelldict in self.attributes['SPELL']:
-                temp=Spell(spelldict,self)
-                self.spellbookdict[str(temp.level)].append(temp)
+        self.abilitylist=[Ability(abilitydict,self) for abilitydict in doc['abilities']]
+        for spelldict in doc['spells']:
+            temp=Spell(spelldict,self)
+            self.spellbookdict[str(temp.level)].append(temp)
         self.cstats['CAST'],self.cstats['DC'],self.cstats['SAB']=0,0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
-        if 'FEATURE' in self.attributes: self.featurelist=[Feature(featuredict,self) for featuredict in self.attributes['FEATURE']]
-        else: self.featurelist=[]
-        if 'EQUIP' in self.attributes: self.equiplist=[Equipment(equipdict,self) for equipdict in self.attributes['EQUIP']]
-        else: self.equiplist=[]
-        if 'BACKPACK' in linesdict: self.backpacklist=[Item(bpline,self) for bpline in linesdict['BACKPACK'] if len(bpline)>2]
-        else: self.backpacklist=[]
-        if 'GOLD' in self.stats: self.backpacklist.insert(0,Item(f"Gold:{int(self.stats['GOLD'])}",self)) #to be removed in future versions as character.stats['GOLD'] will be removed
-        if 'NOTES' in linesdict: 
-            if len(linesdict['NOTES'])>0:
-                for line in linesdict['NOTES']: self.notes+=line
-        else: self.notes=''
+        self.featurelist=[Feature(featuredict,self) for featuredict in doc['features']]
+        self.equiplist=[Equipment(equipdict,self) for equipdict in doc['equips']]
+        self.backpacklist=[Item(itemdict,self) for itemdict in doc['items']]
+        gold=ch.get('gold')
+        if gold is not None: self.backpacklist.insert(0,Item({'name':'Gold','quantity':int(gold),'text':''},self)) #legacy GOLD stat: the amount becomes the Gold item's quantity, exactly as before; to be removed in future versions
+        self.notes=doc['notes']
         self.show()
         self.update()
         if self.filepath is not None: self.gui.setWindowTitle(basename(self.filepath))
@@ -187,65 +147,33 @@ class Character():
         self.update()
     def save(self,filepath):
         self.update()
-        #atomic save: the whole sheet is built in a temp file next to the target (same
-        #directory, so the rename stays atomic on one filesystem), fsynced, then moved
-        #into place with os.replace(). A failure mid-write (disk full, crash, a bug in an
-        #entity's save()) leaves the previously saved file intact instead of half-
-        #overwriting it, and the temp file is cleaned up. LF on every platform: a sheet is
-        #byte-identical no matter which machine saved it (loads use universal newlines, so
-        #existing CRLF sheets still read fine)
-        tmp=filepath+'.tmp'
-        try:
-            with open(tmp,'w',encoding='utf-8',newline='\n') as file:
-                file.write(f"%%CHARACTER\nNAME={self.name}\nCLASS={self.classes}\n")
-                for i in self.stats: 
-                    if 'GOLD' not in i: #GOLD will become a backpack item now. To be removed in a future version
-                        file.write(f"{i}={self.stats[i]}\n")
-                if len(self.savethrows)>0:
-                    savethrowstring='SAVETHROWS='
-                    for savethrow in self.savethrows: savethrowstring+=f'{savethrow},'
-                    file.write(savethrowstring[:-1]+'\n')
-                if len(self.skills)>0:
-                    skillstring='SKILLS='
-                    for skill in self.skills: skillstring+=f'{skill},'
-                    file.write(skillstring[:-1]+'\n')
-                if len(self.experts)>0:
-                    expertstring='EXPERT='
-                    for expert in self.experts: expertstring+=f'{expert},'
-                    file.write(expertstring[:-1]+'\n')
-                if self.caststat!='': file.write('CASTINGSTAT='+self.caststat+'\n')
-                langsstring='LANGUAGES='
-                if len(self.langs)>0:
-                    for lang in self.langs: langsstring+=f'{lang},'
-                    file.write(langsstring[:-1]+'\n')
-                else: file.write(langsstring+'\n')
-                profsstring='PROFS='
-                if len(self.profs)>0:
-                    for prof in self.profs: profsstring+=f'{prof},'
-                    file.write(profsstring[:-1]+'\n')
-                else: file.write(profsstring+'\n')
-                file.write(f"COLOR={self.color[0]},{self.color[1]},{self.color[2]}\n")
-                file.write(f"FONTCOLOR={self.fontcolor[0]},{self.fontcolor[1]},{self.fontcolor[2]}\n")
-                file.write(f"FONTSIZE={self.fontsize}\n")
-                file.write('\n%%ATTRIBUTES\n')
-                for ability in self.abilitylist: file.write(ability.save())
-                for equip in self.equiplist: file.write(equip.save())
-                for level in self.spellbookdict: 
-                    for spell in self.spellbookdict[level]: file.write(spell.save())
-                for feature in self.featurelist: file.write(feature.save())
-                file.write('%%BACKPACK\n')
-                for item in self.backpacklist:file.write(item.save())
-                file.write(f"\n%%NOTES\n{self.notes}") #the model is the source of truth: it syncs on every textChanged
-                file.write(f"\n%%VERSION\n{self.currentversion}") #newline ensures the marker starts its own line even if the notes have no trailing newline
-                file.flush()
-                os.fsync(file.fileno()) #push the bytes out before the rename: the sheet survives a power loss too
-            os.replace(tmp,filepath)
-        except BaseException:
-            #nothing was moved into place: remove the temp file and re-raise so the caller's
-            #error handling still runs (and the sheet stays marked modified)
-            try: os.remove(tmp)
-            except OSError: pass
-            raise
+        #the sheet is written as TOML by sheetfile.save() (atomic: temp file, fsync,
+        #rename - see that function for why). The document is the canonical shape both
+        #readers understand; the writer fills in every key, so the file is always complete
+        document={
+            'app_version': self.currentversion,
+            'notes': self.notes, #the model is the source of truth: it syncs on every textChanged
+            'character': {
+                'name': self.name,
+                'class': self.classes,
+                'savethrows': self.savethrows,
+                'skills': self.skills,
+                'experts': self.experts,
+                'languages': self.langs,
+                'profs': self.profs,
+                'caststat': self.caststat,
+                'color': self.color,
+                'fontcolor': self.fontcolor,
+                'fontsize': self.fontsize,
+            },
+            'abilities': [ability.save() for ability in self.abilitylist],
+            'equips': [equip.save() for equip in self.equiplist],
+            'spells': [spell.save() for level in self.spellbookdict for spell in self.spellbookdict[level]],
+            'features': [feature.save() for feature in self.featurelist],
+            'items': [item.save() for item in self.backpacklist],
+        }
+        for i in self.stats: document['character'][i.lower()]=self.stats[i]
+        sheetfile.save(filepath, document)
         #the file now reflects the sheet: retitle and mark it clean, but only after a successful
         #write - a failed save must leave the sheet marked modified so closing still confirms
         self.filepath=filepath

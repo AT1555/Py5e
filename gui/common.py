@@ -3,7 +3,6 @@ from PySide6.QtWidgets import QMainWindow, QVBoxLayout, QLabel, QWidget, QDialog
 from PySide6.QtCore import Qt
 import sys
 from pathlib import Path
-from utilities import unescape_text
 
 def get_logo():
     #frozen EXE: PyInstaller --add-data="data;data" extracts data/ into the _MEIPASS bundle dir
@@ -53,7 +52,7 @@ class ContextWidget(QWidget):
         self.setParent(None)
         self.deleteLater()
     def show_info(self):
-        self.dialog=PopupDialog(self.entity.name,unescape_text(self.entity.description))
+        self.dialog=PopupDialog(self.entity.name,self.entity.description) #descriptions carry real newlines now: no decoding needed
         self.dialog.show()
     def move(self,item,itemlist,layout,up=True):
         #returns True when the item actually moved, False on a boundary no-op, so the

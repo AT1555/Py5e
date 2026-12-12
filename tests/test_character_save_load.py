@@ -46,14 +46,17 @@ def test_save_load_roundtrip(loaded_character, tmp_path, qapp):
 
 
 def test_saved_file_has_version_marker(loaded_character, tmp_path):
+    #TOML sheets carry the format marker and the version stamp as first-class keys;
+    #the old %%VERSION block's line-positioning hazard cannot occur (notes is one
+    #properly escaped string), so the assertions are about the parsed document
+    import tomllib
     c = loaded_character
     out = str(tmp_path / 'versioned.5e')
     c.save(out)
-    text = open(out, encoding='utf-8').read()
-    assert '%%VERSION' in text
-    # the marker must start on its own line even when notes lack a trailing newline
-    idx = text.index('%%VERSION')
-    assert idx == 0 or text[idx - 1] == '\n'
+    with open(out, 'rb') as f:
+        doc = tomllib.load(f)
+    assert doc['format'] == 1
+    assert doc['app-version'] == c.currentversion
 
 
 def test_bundled_sheet_saves_byte_stably(loaded_character, tmp_path, qapp):
@@ -84,7 +87,7 @@ def test_save_works_without_a_gui(tmp_path):
     c.save(str(out))  # used to crash reading the notes widget / retitling the window
     text = out.read_text(encoding='utf-8')
     assert 'model-level notes' in text
-    assert '%%VERSION' in text
+    assert 'format = 1' in text
 
 
 def test_saved_file_uses_lf_line_endings(loaded_character, tmp_path):
@@ -184,3 +187,82 @@ def test_out_of_range_color_components_fall_back(tmp_path, qapp):
     c.gui.quitAllowed = True
     c.gui.close()
     qapp.processEvents()
+
+
+def test_bundled_toml_character_loads_through_the_model(bundled_toml_character):
+    #the bundled current-format sheet (the project root's TestCharacter.5e) loads
+    #end to end through Character.load: the new-format twin of loaded_character's
+    #legacy fixture, so both sheet formats stay exercised by real files
+    c = bundled_toml_character
+    assert c.name == 'Test Character'
+    assert c.stats['HP'] == 24
+    assert c.stats['TEMPHP'] == 5
+    assert c.color == [210, 215, 220]
+    assert c.fontcolor == [50, 0, 100]
+    assert c.backpacklist[0].name == 'Gold'
+    assert c.backpacklist[0].quantity == 100
+    assert c.notes.startswith('Test Character')
+
+
+def test_bundled_toml_sheet_saves_byte_stably(bundled_toml_character, tmp_path):
+    #the root TestCharacter.5e is the writer's own output: re-saving it must be
+    #byte-identical, so a tomli_w upgrade or hand-edit drift cannot slip through
+    #unnoticed. The version stamp is pinned to the file's own app-version, so
+    #the test pins the sheet's bytes, not the machine's git state.
+    import tomllib
+    from pathlib import Path
+    sheet = Path(__file__).resolve().parents[1] / 'TestCharacter.5e'
+    bundled_toml_character.currentversion = tomllib.loads(sheet.read_text(encoding='utf-8'))['app-version']
+    out = str(tmp_path / 'resaved.5e')
+    bundled_toml_character.save(out)
+    assert sheet.read_bytes() == open(out, 'rb').read()
+
+
+def test_legacy_gold_converts_to_exactly_one_gold_item(tmp_path, qapp):
+    #the GOLD stat exists only in the old format: loading converts it to a Gold
+    #backpack item once, the TOML writer never emits it, and reloading yields
+    #exactly that one item - no duplicate, no lost amount
+    import tomllib
+    from character import Character
+    sheet = tmp_path / 'gold.5e'
+    sheet.write_text('%%CHARACTER\nNAME=Goldy\nGOLD=250\n%%ATTRIBUTES\n', encoding='utf-8')
+    c = Character('TEST')
+    c.load(str(sheet))
+    qapp.processEvents()
+    assert c.backpacklist[0].name == 'Gold'
+    assert c.backpacklist[0].quantity == 250
+    out = tmp_path / 'upgraded.5e'
+    c.save(str(out))
+    assert 'gold' not in tomllib.loads(open(out, encoding='utf-8').read())['character']  # the stat never comes back
+    c2 = Character('TEST')
+    c2.load(str(out))
+    qapp.processEvents()
+    assert len(c2.backpacklist) == 1  # no duplicate Gold on the upgraded sheet
+    assert c2.backpacklist[0].name == 'Gold'
+    assert c2.backpacklist[0].quantity == 250
+    for ch in (c, c2):
+        ch.gui.quitAllowed = True
+        ch.gui.close()
+    qapp.processEvents()
+
+
+def test_item_without_a_text_key_keeps_the_description_placeholder():
+    #a hand-edited or minimal item dict with no text key shows the same
+    #placeholder the old format always did - the info popup is never empty
+    from items import Item
+    item = Item({'name': 'Rope', 'quantity': 1}, None)  # pure load: no character needed
+    assert item.description == '(No Description)'
+
+
+def test_character_colors_are_independent_lists():
+    #the default colors live in utilities now: a sheet's color must be its own
+    #list, so editing one sheet's colors can never touch the defaults or another
+    #sheet's colors (Character.__init__ copies them deliberately)
+    import utilities
+    from character import Character
+    c = Character('TEST')  # no load(): no window is created, nothing to dispose
+    c.color[0] = 1
+    assert utilities.DEFAULT_COLOR == [236, 230, 220]  # the default is untouched
+    c2 = Character('TEST')
+    assert c2.color == [236, 230, 220]
+    assert c2.color is not c.color
