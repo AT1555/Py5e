@@ -1,15 +1,30 @@
 from crashlog import write_crash
 
+def parse_mod_entry(entry):
+    #one 'KEY:VAL' MODS entry -> [KEY, int(VAL)]: exactly one colon, and a value that
+    #parses as an integer (signs and surrounding whitespace accepted, exactly as int()
+    #always has). Raises ValueError naming the offending entry. The shape rule lives
+    #here - one definition - so the file layer (sheetfile rejects such entries at the
+    #load boundary, naming the section and row) and parse_mods can never disagree
+    #about what a well-formed entry is; for callers that do not go through the file
+    #layer, this error is the second line of defense.
+    parts=entry.strip().split(':')
+    if len(parts)!=2: raise ValueError(f"invalid MODS entry {entry!r}: expected 'KEY:VALUE', e.g. 'AC:+3'")
+    try: value=int(parts[1])
+    except ValueError: raise ValueError(f"invalid MODS entry {entry!r}: the value {parts[1]!r} is not an integer") from None
+    return [parts[0],value]
+
 def parse_mods(mods, validkeys, source):
     #parse a list of 'KEY:VAL' MODS entries into [[KEY, int(VAL)], ...], the format used by
     #Equipment and Feature. TOML sheets store mods as a list of strings; the legacy parser
-    #splits its comma-joined string into the same list shape. Entries whose key is not in
-    #validkeys are dropped: applying them would raise KeyError in enable()/disable() and
-    #crash sheet load. The drop is recorded in the crashlog so a typo stays diagnosable
-    #instead of failing silently.
+    #splits its comma-joined string into the same list shape. Malformed entries raise
+    #ValueError naming them (parse_mod_entry) - the old code raised a bare IndexError on
+    #an entry with no colon, and silently applied only the first segment of one with
+    #several. Entries whose key is not in validkeys are dropped: applying them would
+    #raise KeyError in enable()/disable() and crash sheet load. The drop is recorded in
+    #the crashlog so a typo stays diagnosable instead of failing silently.
     if len(mods)==0: return []
-    parsed=[entry.strip().split(':') for entry in mods]
-    for mod in parsed: mod[1]=int(mod[1])
+    parsed=[parse_mod_entry(entry) for entry in mods]
     bad=[mod[0] for mod in parsed if mod[0] not in validkeys]
     if len(bad)>0:
         write_crash(f'{source} - skipped unknown MODS key(s): {bad}', None, None)

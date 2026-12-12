@@ -1,10 +1,15 @@
-"""Tests for MODS validation: a MODS key that is not a real stat is rejected
-instead of crashing sheet load with KeyError in enable()/disable()."""
+"""Tests for MODS validation: a malformed entry shape raises a named error
+instead of crashing with a bare IndexError, and a MODS key that is not a real
+stat is rejected instead of crashing sheet load with KeyError in
+enable()/disable()."""
 from unittest import mock
+
+import pytest
 
 from character import Character
 from equipment import Equipment, EquipDialog
 from features import Feature, FeatureDialog
+from utilities import parse_mod_entry, parse_mods
 
 
 def test_feature_drops_unknown_mods_keys(character):
@@ -90,3 +95,37 @@ def test_equip_dialog_accepts_valid_mod_keys(character):
         dialog.verify_data()
     warn.assert_not_called()
     accept.assert_called_once()
+
+
+# --- entry shape: 'KEY:VAL' with an integer value ---
+
+def test_parse_mod_entry_accepts_the_forms_the_editors_produce():
+    assert parse_mod_entry('AC:+3') == ['AC', 3]
+    assert parse_mod_entry('STR:-2') == ['STR', -2]
+    assert parse_mod_entry('Perception:1') == ['Perception', 1]
+    assert parse_mod_entry('MAXHP:+10') == ['MAXHP', 10]
+
+
+@pytest.mark.parametrize('entry', ['AC', 'AC:', 'AC:two', 'AC:3:4', 'STR::2', ''])
+def test_parse_mod_entry_rejects_malformed_shapes(entry):
+    # the shapes that used to crash or mis-parse: no colon (bare IndexError), empty or
+    # non-integer value, extra colons (the old code silently applied only the first
+    # segment). The error names the offending entry.
+    with pytest.raises(ValueError) as excinfo:
+        parse_mod_entry(entry)
+    assert repr(entry) in str(excinfo.value)
+
+
+def test_parse_mods_reports_the_offending_entry_by_name():
+    with pytest.raises(ValueError) as excinfo:
+        parse_mods(['STR:+1', 'AC'], frozenset({'STR', 'AC'}), 'test source')
+    assert repr('AC') in str(excinfo.value)
+
+
+def test_equipment_load_with_a_malformed_mod_entry_raises_a_named_error(character):
+    # the full model path used to surface a bare IndexError from parse_mods; it now
+    # names the entry (sheetfile rejects it at the file boundary before this point
+    # when loading a sheet - see tests/test_sheetfile.py)
+    with pytest.raises(ValueError) as excinfo:
+        Equipment({'name': 'Broken Gear', 'mods': ['AC'], 'text': ''}, character)
+    assert repr('AC') in str(excinfo.value)
