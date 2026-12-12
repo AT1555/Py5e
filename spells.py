@@ -3,11 +3,9 @@ import json
 from pathlib import Path
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
 from utilities import numsuffix, escape_text, unescape_text
+from spelltext import render_entries, level_school_to_full, time_to_full, range_to_full, components_to_full, duration_to_full
 from crashlog import write_crash
 from PySide6.QtWidgets import QPushButton, QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox, QTextEdit
-
-def get_schools():
-    return {'V':'evocation','N':'necromancy','T':'transmutation','I':'illusion','E':'enchantment','D':'divination','C':'conjuration','A':'abjuration'}
 
 _spells_cache=None #process-lifetime cache: parse the 5e.tools JSON once per launch instead of once per select screen/character. The app never changes directory, and any new downloads finish before the first load, so the cache stays valid.
 
@@ -44,75 +42,23 @@ def load_spells():
     return masterspellsdict
 
 def process_spell_description(entries):
-    description=''
-    for entry in entries:
-        if isinstance(entry,str): description+='\n\n'+entry
-        elif entry['type']=='list': 
-            for item in entry['items']: #inconsistent use of entires vs list in 5e.tools necessitates this section
-                if isinstance(item,str): description+='\n'+item
-                elif isinstance(item,dict) and 'entries' in item: description+='\n-'+f"{item['name']+': ' if 'name' in item else ''}{process_spell_description(item['entries'])}"
-        elif entry['type']=='entries': description+='\n-'+f"{entry['name']+': ' if 'name' in entry else ''}{process_spell_description(entry['entries'])}"
-        elif entry['type']=='table': 
-            if 'caption' in entry: description+='\n\n'+entry['caption']
-            else: description+='\n\n'
-            for rowidx in range(len(entry['rows'])): #clean up rows in case of subdictionaries
-                for rowidxidx in range(len(entry['rows'][rowidx])):
-                    if isinstance(entry['rows'][rowidx][rowidxidx],dict) and 'roll' in entry['rows'][rowidx][rowidxidx]:
-                        if 'exact' in entry['rows'][rowidx][rowidxidx]['roll']: entry['rows'][rowidx][rowidxidx]=entry['rows'][rowidx][rowidxidx]['roll']['exact']
-                        elif 'min' in entry['rows'][rowidx][rowidxidx]['roll'] and 'max' in entry['rows'][rowidx][rowidxidx]['roll']: entry['rows'][rowidx][rowidxidx]=str(entry['rows'][rowidx][rowidxidx]['roll']['min'])+'-'+str(entry['rows'][rowidx][rowidxidx]['roll']['max'])
-            for row in entry['rows']: description+='\n'+', '.join([f"{entry['colLabels'][num]}: {row[num]}" for num in range(len(row))])
-        else: pass
-    description=description.replace('[Area of Effect]','') 
-    while '{' in description: #clean up bracketed text
-        start=description.index('{') #first '{'; a '{' at index 0 is a valid position, so no 0-sentinel is needed
-        end=description.find('}', start) #the matching '}' that follows it
-        if end==-1: #unclosed brace: drop the stray '{' and keep scanning rather than running off the end
-            description=description[:start]+description[start+1:]
-            continue
-        brackets=description[start:end+1]
-        if '@' in brackets: 
-            if '@chance' in brackets: description=description.replace(brackets,brackets.split(' ')[1].split('|')[0]+'%')
-            elif '@note' in brackets: description=description.replace(brackets,brackets.replace('@note','').strip()[1:-1])
-            elif '@creature' in brackets: 
-                if brackets.count('|')==2: #a second '|' is used is the creature is plural
-                    temp=brackets.split('|')[-1].replace('}','').replace('{','').strip()
-                    temp=' '.join([i for i in temp.split(' ') if '@' not in i])
-                    description=description.replace(brackets,temp)
-                else: 
-                    temp=brackets.split('|')[0].replace('}','').replace('{','').strip()
-                    temp=' '.join([i for i in temp.split(' ') if '@' not in i])
-                    description=description.replace(brackets,temp)
-            elif any([key in brackets for key in ['@action','@book','@classFeature','@condition','@filter','@hazard','@item','@quickref','@race','@sense','@skill','@spell','@status','@variantrule']]): #grab preceeding phrase
-                temp=brackets.split('|')[0].replace('}','').replace('{','').strip()
-                temp=' '.join([i for i in temp.split(' ') if '@' not in i])
-                description=description.replace(brackets,temp)
-            elif any([key in brackets for key in ['@dice','@scaledamage','@scaledice','@status']]): #grab last phrase
-                temp=brackets.split('|')[-1].replace('}','').replace('{','').strip()
-                temp=' '.join([i for i in temp.split(' ') if '@' not in i])
-                description=description.replace(brackets,temp)
-            elif '@adventure' in brackets:
-                temp=brackets.replace('|',', ').replace('}','').replace('{','').strip()
-                temp=' '.join([i for i in temp.split(' ') if '@' not in i])
-                description=description.replace(brackets,temp)
-            else: #return all non-@ words in the brackets # ['@b','@d20','@damage','@dc','@hit','@i',]
-                description=description.replace(brackets,' '.join([i for i in brackets.split(' ') if '@' not in i]).replace('}','').replace('{','').strip())
-        elif '|' in brackets: description=description.replace(brackets,brackets.split('|')[-1].replace('}','').replace('{','').strip())
-        else: description=description.replace(brackets,brackets.replace('}','').replace('{','').strip())
-    return description.strip()
+    #Flatten 5e.tools entry structures to plain text with the site's own tag-
+    #stripping rules; the mechanics live in spelltext.py (ported from 5etools-src).
+    return render_entries(entries)
 
 def build_spell_description(match):
     #derive the full description text from a 5etools spell entry. Raises on missing keys or
     #unexpected shapes (KeyError/IndexError/ValueError); Spell.load catches and reports that
     #through the crashlog, so one malformed database entry cannot block a whole sheet from loading.
-    description=f"{numsuffix(match['level'])}-level {get_schools()[match['school']]}\nCasting Time: {match['time'][0]['number']} {match['time'][0]['unit']}{'s' if match['time'][0]['number']!=1 else ''}"
-    if match['range']['type']!='special': 
-        if match['range']['distance']['type']=='feet': description+=f"\nRange: {match['range']['distance']['amount']} {'feet' if match['range']['distance']['amount']!=1 else 'foot'}"
-        elif match['range']['distance']['type']=='miles': description+=f"\nRange: {match['range']['distance']['amount']} {'miles' if match['range']['distance']['amount']!=1 else 'mile'}"
-        else: description+=f"\nRange: {match['range']['distance']['type']}"
-    description+=f"\nComponents: {'V ' if 'v' in match['components'] else ''}{'S ' if 's' in match['components'] else ''}{'M: '+match['components']['m']['text'] if 'm' in match['components'] and 'text' in match['components']['m'] and isinstance(match['components']['m'],dict) else 'M: '+match['components']['m'] if 'm' in match['components'] else ''}"
-    description+=f"\nDuration: {match['duration'][0]['type'] if match['duration'][0]['type']!='timed' else str(match['duration'][0]['duration']['amount'])+' '+match['duration'][0]['duration']['type']+(', Concentration' if 'concentration' in match['duration'][0] else '')}"
-    description+='\n\n'+process_spell_description(match['entries'])
-    if 'entriesHigherLevel' in match: description+='\n\n'+process_spell_description(match['entriesHigherLevel'])
+    #Required fields (level, school, time, range, components, duration, entries) are indexed
+    #directly so a malformed entry still raises into that fallback.
+    description=level_school_to_full(match['level'], match['school'], match.get('meta'), match.get('subschools'))
+    description+=f"\nCasting Time: {time_to_full(match['time'])}"
+    description+=f"\nRange: {range_to_full(match['range'])}"
+    description+=f"\nComponents: {components_to_full(match['components'], match['level'])}"
+    description+=f"\nDuration: {duration_to_full(match['duration'])}"
+    description+='\n\n'+render_entries(match['entries'])
+    if 'entriesHigherLevel' in match: description+='\n\n'+render_entries(match['entriesHigherLevel'])
     return description
 
 class Spell():
@@ -150,7 +96,10 @@ class Spell():
         if 'PREP' in spelldict: self.prep=bool(int(spelldict['PREP']))
         if 'TEXT' in spelldict: 
             self.text=escape_text(spelldict['TEXT'])
-            self.description+=unescape_text(spelldict['TEXT'])
+            extra=unescape_text(spelldict['TEXT'])
+            if extra.strip(): #a blank line separates the spell text from the user's flavor text; whitespace-only text adds nothing (and no stray blank line)
+                if self.description: self.description+='\n\n'
+                self.description+=extra
     def update(self):
         if not self.prep: self.gui.toggleButton.setText('\u2610')
         else: self.gui.toggleButton.setText('\u2611')
