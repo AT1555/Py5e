@@ -83,6 +83,7 @@ def test_ability_dialog_rejects_a_negative_maximum(character, qapp):
         dialog.verify_data()
     warn.assert_called_once()
     accept.assert_not_called()
+    assert 'cannot be negative' in warn.call_args[0][2]  # the warning explains the floor rule
 
 
 def test_ability_dialog_accepts_zero_a_plain_count_and_a_named_maximum(character, qapp):
@@ -94,6 +95,7 @@ def test_ability_dialog_accepts_zero_a_plain_count_and_a_named_maximum(character
             dialog.verify_data()
         warn.assert_not_called()
         accept.assert_called_once()
+        assert dialog.get_data()['max'] == value  # every form round-trips exactly as typed
 
 
 # --- spell lookup pre-fill (regression: a lookup renamed/removed upstream used to

@@ -77,6 +77,7 @@ def test_equip_dialog_rejects_unknown_mod_key(character):
         dialog.verify_data()
     warn.assert_called_once()
     accept.assert_not_called()
+    assert 'STM' in warn.call_args[0][2]  # the warning names the unknown key
 
 
 def test_feature_dialog_rejects_unknown_mod_key(character):
@@ -87,6 +88,7 @@ def test_feature_dialog_rejects_unknown_mod_key(character):
         dialog.verify_data()
     warn.assert_called_once()
     accept.assert_not_called()
+    assert 'STM' in warn.call_args[0][2]  # the warning names the unknown key
 
 
 def test_equip_dialog_accepts_valid_mod_keys(character):
@@ -97,6 +99,8 @@ def test_equip_dialog_accepts_valid_mod_keys(character):
         dialog.verify_data()
     warn.assert_not_called()
     accept.assert_called_once()
+    # and the accepted data is exactly what was typed, entry for entry
+    assert dialog.get_data()['mods'] == ['STR:+2', 'AC:+1', 'Perception:+1']
 
 
 # --- entry shape: 'KEY:VAL' with an integer value ---
@@ -157,6 +161,7 @@ def test_equip_dialog_rejects_every_shape_parse_mod_entry_rejects(character, ent
     warn, accept = _verify_data_with_mocks(dialog)
     warn.assert_called_once()
     accept.assert_not_called()
+    assert repr(entry) in warn.call_args[0][2]  # the warning names the offending entry
 
 @pytest.mark.parametrize('entry', MALFORMED_ENTRIES)
 def test_feature_dialog_rejects_every_shape_parse_mod_entry_rejects(character, entry):
@@ -166,6 +171,7 @@ def test_feature_dialog_rejects_every_shape_parse_mod_entry_rejects(character, e
     warn, accept = _verify_data_with_mocks(dialog)
     warn.assert_called_once()
     accept.assert_not_called()
+    assert repr(entry) in warn.call_args[0][2]  # the warning names the offending entry
 
 def test_dialog_warning_names_the_offending_entry(character):
     # the warning carries parse_mod_entry's message, so the user learns which entry is bad
@@ -185,6 +191,7 @@ def test_dialogs_reject_an_empty_entry_inside_a_list(character):
         warn, accept = _verify_data_with_mocks(dialog)
         warn.assert_called_once()
         accept.assert_not_called()
+        assert repr('') in warn.call_args[0][2]  # the empty entry is named (the old ad-hoc check surfaced a bare IndexError)
 
 def test_accepted_equip_dialog_mods_load_into_the_model(character):
     # the invariant the fix guarantees: a dialog-accepted dict constructs the model cleanly
@@ -232,6 +239,7 @@ def test_dialogs_reject_the_retired_mods_targets(character, key):
         warn, accept = _verify_data_with_mocks(dialog)
         warn.assert_called_once()
         accept.assert_not_called()
+        assert key in warn.call_args[0][2]  # the warning names the retired key
 
 
 @pytest.mark.parametrize('key', ['DC', 'SAB'])
@@ -243,6 +251,7 @@ def test_dialogs_accept_dc_and_sab_mods(character, key):
         warn, accept = _verify_data_with_mocks(dialog)
         warn.assert_not_called()
         accept.assert_called_once()
+        assert dialog.get_data()['mods'] == [f'{key}:+2']  # the accepted data is exactly what was typed
 
 
 def test_a_hand_written_hp_mods_entry_is_dropped_not_silently_applied(character):

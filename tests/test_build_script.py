@@ -64,3 +64,4 @@ def test_cleanup_keeps_build_when_a_file_cannot_be_removed(tmp_path, monkeypatch
 def test_cleanup_tolerates_missing_directories(tmp_path, monkeypatch):
     monkeypatch.setattr(build, 'ROOT', tmp_path)  # no build/, no dist/ at all
     build.cleanup({'tag': '2026_12_06'})  # must not raise
+    assert list(tmp_path.iterdir()) == []  # and it leaves nothing behind: no dirs created, no strays
