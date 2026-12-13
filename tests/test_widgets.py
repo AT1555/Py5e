@@ -1,4 +1,5 @@
-"""Widget-level tests: move, delete, and show_info across all five entity types.
+"""Widget-level tests: move, delete, and show_info across all five entity types,
+the main-window displays, and the HP/temp-HP buttons.
 
 These are the safety net for the scaffolding refactor (ContextWidget / entity
 widgets / dialogs). They assert behavior that must be preserved.
@@ -561,4 +562,139 @@ def test_passive_skills_display_their_score(character):
     c.update()
     assert c.gui.mainPage.displayStats['Perception'].text() == '**Perception: +4'
     assert c.gui.mainPage.displayStats['Perception (P)'].text() == '**Perception (P): 14'
+
+# ---------------- the HP buttons: damage() and add_temp_hp() ----------------
+# These two MainPage handlers are the only HP mutations outside editing and
+# resting, and until now the suite never exercised them: the absorb/spill
+# arithmetic, the heal clamp and HP floor via the cascade, the cancel guards,
+# and the temp-HP label reset were all unpinned. These tests characterize the
+# current behavior; the one deliberate exception is the temp-HP grant rule,
+# pinned by its own regression test alongside the max() fix.
+
+def _set_hp(c, hp, maxhp, temphp):
+    # set the HP trio and mirror into cstats the way load() does: update()
+    # clamps HP against cstats['MAXHP'], so both dicts must agree for the
+    # clamp/floor assertions to mean anything
+    c.stats['HP'] = hp
+    c.stats['MAXHP'] = maxhp
+    c.stats['TEMPHP'] = temphp
+    c.cstats['HP'] = hp
+    c.cstats['MAXHP'] = maxhp
+    c.cstats['TEMPHP'] = temphp
+
+def test_damage_smaller_than_temp_hp_is_absorbed(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 5)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (-3, True))
+    c.gui.mainPage.damage()
+    assert c.stats['TEMPHP'] == 2  # the pool soaks it all
+    assert c.stats['HP'] == 20  # untouched
+    assert c.gui.mainPage.displayTempHP.text() == '+2'  # the label tracks the remaining pool
+
+def test_damage_exactly_temp_hp_consumes_the_pool_without_touching_hp(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 5)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (-5, True))
+    c.gui.mainPage.damage()
+    assert c.stats['TEMPHP'] == 0  # fully consumed
+    assert c.stats['HP'] == 20  # fully absorbed: no net HP change
+    assert c.gui.mainPage.displayTempHP.text() == ''  # an empty pool clears the label
+
+def test_damage_over_temp_hp_spills_into_hp(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 5)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (-7, True))
+    c.gui.mainPage.damage()
+    assert c.stats['TEMPHP'] == 0  # the pool is consumed...
+    assert c.stats['HP'] == 18  # ...and the excess 2 spills through
+
+def test_damage_with_no_temp_hp_hits_hp_directly(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 0)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (-4, True))
+    c.gui.mainPage.damage()
+    assert c.stats['HP'] == 16
+    assert c.stats['TEMPHP'] == 0
+
+def test_damage_floors_hp_at_zero(character, monkeypatch):
+    # the cascade floors HP rather than letting it go negative
+    c = character
+    c.show()
+    _set_hp(c, 2, 25, 0)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (-10, True))
+    c.gui.mainPage.damage()
+    assert c.stats['HP'] == 0
+
+def test_heal_raises_hp(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 0)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (3, True))
+    c.gui.mainPage.damage()
+    assert c.stats['HP'] == 23
+
+def test_heal_clamps_to_the_current_max(character, monkeypatch):
+    # healing runs through the cascade, whose update() clamps HP to cstats['MAXHP']
+    c = character
+    c.show()
+    _set_hp(c, 24, 25, 0)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (5, True))
+    c.gui.mainPage.damage()
+    assert c.stats['HP'] == 25
+
+def test_damage_cancel_changes_nothing(character, monkeypatch):
+    # the guard must return before the comparisons: a canceled dialog's value
+    # (None per the handler's contract) would crash the arithmetic
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 5)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (None, False))
+    c.gui.mainPage.damage()
+    assert (c.stats['HP'], c.stats['TEMPHP']) == (20, 5)
+
+def test_damage_zero_entry_changes_nothing(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 5)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (0, True))
+    c.gui.mainPage.damage()
+    assert (c.stats['HP'], c.stats['TEMPHP']) == (20, 5)
+
+def test_add_temp_hp_sets_the_pool(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 0)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (5, True))
+    c.gui.mainPage.add_temp_hp()
+    assert c.stats['TEMPHP'] == 5
+    assert c.gui.mainPage.displayTempHP.text() == '+5'
+
+def test_add_temp_hp_higher_grant_raises_the_pool(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 2)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (5, True))
+    c.gui.mainPage.add_temp_hp()
+    assert c.stats['TEMPHP'] == 5
+
+def test_add_temp_hp_cancel_changes_nothing(character, monkeypatch):
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 5)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (None, False))
+    c.gui.mainPage.add_temp_hp()
+    assert c.stats['TEMPHP'] == 5
+
+def test_add_temp_hp_zero_is_ignored(character, monkeypatch):
+    # the dialog floors at 0 and the handler ignores non-positive entries
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 5)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (0, True))
+    c.gui.mainPage.add_temp_hp()
+    assert c.stats['TEMPHP'] == 5
 
