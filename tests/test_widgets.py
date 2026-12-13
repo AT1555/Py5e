@@ -6,7 +6,8 @@ widgets / dialogs). They assert behavior that must be preserved.
 """
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QDialog, QLabel
+from PySide6.QtCore import QPoint, QTimer
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu
 from abilities import AbilityWidget
 from spells import SpellWidget
 from equipment import EquipWidget
@@ -729,4 +730,61 @@ def test_closing_a_sheet_window_destroys_its_widgets(qapp):
     c.gui.close()
     qapp.processEvents()
     assert len(QApplication.topLevelWidgets()) == before  # destroyed, not hidden
+
+
+# ---------------- context menu: the right-click entry point ----------------
+# show_context_menu ends in a modal QMenu.exec, and PySide6 resolves instance
+# methods on the C++ side: patching QMenu.exec does not intercept it (verified),
+# and the real exec blocks a headless test forever. Instead, close the menu from
+# a timer that fires inside its own event loop, then capture it through the
+# widget's children. The wiring (action -> handler) is what was previously
+# untested - the handlers themselves are covered above and below.
+
+def _capture_menu(widget):
+    def close_menus():
+        for m in widget.findChildren(QMenu):
+            m.close()
+    QTimer.singleShot(0, close_menus)
+    widget.show_context_menu(QPoint(10, 10))
+    menus = widget.findChildren(QMenu)
+    assert len(menus) == 1, f'expected one context menu, got {len(menus)}'
+    return menus[0]
+
+
+def test_context_menu_of_a_plain_widget_shows_edit_and_delete(qapp):
+    # the non-movable branch: no move actions
+    from gui.common import ContextWidget
+    widget = ContextWidget(movable=False)
+    menu = _capture_menu(widget)
+    assert [a.text() for a in menu.actions()] == ['Edit', 'Delete']
+    assert menu.parent() is widget  # parented to the widget: dies with it, no leak
+
+
+def test_context_menu_of_an_entity_widget_shows_the_move_actions(loaded_character, qapp):
+    # the movable branch every entity widget takes; the move methods live on the
+    # entity widgets, so a bare ContextWidget cannot stand in for it
+    c = loaded_character
+    menu = _capture_menu(c.equiplist[0].gui)
+    assert [a.text() for a in menu.actions()] == ['Edit', 'Delete', 'Move Up', 'Move Down']
+
+
+def test_context_menu_move_action_moves_the_entity(loaded_character, qapp):
+    # the real entry point: right-click an equipment widget and take Move Down
+    # from the menu - the same reorder the widget's own move_down performs
+    c = loaded_character
+    first, second = c.equiplist[0], c.equiplist[1]
+    rest = c.equiplist[2:]
+    menu = _capture_menu(first.gui)
+    next(a for a in menu.actions() if a.text() == 'Move Down').trigger()
+    assert c.equiplist == [second, first] + rest
+    assert not c.gui.is_clean  # a real move reorders saved data: dirty-marked
+
+
+def test_context_menu_delete_action_deletes_the_entity(loaded_character, qapp):
+    c = loaded_character
+    victim = c.equiplist[0]
+    menu = _capture_menu(victim.gui)
+    next(a for a in menu.actions() if a.text() == 'Delete').trigger()
+    assert victim not in c.equiplist
+    assert not c.gui.is_clean  # the deletion is saved data
 
