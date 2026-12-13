@@ -1,5 +1,5 @@
 from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import QMainWindow, QVBoxLayout, QLabel, QWidget, QDialog, QSpinBox, QMenu, QHBoxLayout, QMessageBox, QDialogButtonBox
+from PySide6.QtWidgets import QMainWindow, QVBoxLayout, QLabel, QWidget, QDialog, QSpinBox, QMenu, QHBoxLayout, QMessageBox, QDialogButtonBox, QScrollArea, QApplication
 from PySide6.QtCore import Qt
 import sys
 from pathlib import Path
@@ -148,10 +148,23 @@ class QMainWindow5e(QMainWindow):
         self.setWindowIcon(icon)
 
 class PopupDialog(QDialog5e):
+    #the info popup's text can be very long - the longest 5e.tools spell
+    #description is ~3900 characters - and a bare label opens the dialog taller
+    #than most screens with the bottom unreachable. The scroll area keeps the
+    #popup bounded and fully readable; the cap is screen-relative so small
+    #displays are never forced to scroll, and short texts stay compact: the
+    #dialog opens at its size hint, never beyond the cap.
     def __init__(self,title,text):
         super().__init__()
         self.setWindowTitle(title)
         layout=QVBoxLayout(self)
         label=QLabel(text,alignment=Qt.AlignmentFlag.AlignCenter)
         label.setWordWrap(True)
-        layout.addWidget(label)
+        scroll=QScrollArea()
+        scroll.setWidget(label)
+        scroll.setWidgetResizable(True)
+        layout.addWidget(scroll)
+        available=QApplication.primaryScreen().availableGeometry()
+        width=min(700,max(320,available.width()-80))
+        height=min(800,max(320,available.height()-80))
+        self.setMaximumSize(width,height)

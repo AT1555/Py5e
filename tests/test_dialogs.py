@@ -6,11 +6,12 @@ dialog's expertise/proficiency pairing.
 from unittest import mock
 
 import pytest
-from PySide6.QtWidgets import QDialogButtonBox
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLabel, QScrollArea
 
 from abilities import Ability, AbilityDialog
 from equipment import EquipDialog, Equipment
 from features import Feature, FeatureDialog
+from gui.common import PopupDialog
 from gui.stats_dialog import StatsDialog
 from items import Item, ItemDialog
 from spells import Spell, SpellDialog, load_spells
@@ -278,3 +279,29 @@ def test_stats_dialog_unchecking_every_score_clears_the_sets(character, qapp):
     dialog.get_data()
     assert character.dc_stats == []
     assert character.sab_stats == []
+
+# --- the info popup: bounded and scrollable for very long descriptions ---
+
+def test_popup_dialog_bounds_a_very_long_description(qapp):
+    # the longest 5e.tools spell description is ~3900 characters: the popup must
+    # stay within the screen and reach the bottom through scrolling, instead of
+    # opening taller than the display with the rest unreachable
+    text = 'word ' * 900  # ~4500 characters
+    dialog = PopupDialog('Long Description', text)
+    screen = QApplication.primaryScreen().availableGeometry()
+    assert dialog.maximumSize().width() <= screen.width()
+    assert dialog.maximumSize().height() <= screen.height()
+    scrolls = dialog.findChildren(QScrollArea)
+    assert len(scrolls) == 1
+    assert isinstance(scrolls[0].widget(), QLabel)  # the text lives inside the scroll area
+    assert scrolls[0].widget().text() == text
+    assert scrolls[0].widgetResizable()
+
+
+def test_popup_dialog_stays_compact_for_short_text(qapp):
+    # the cap must not inflate short popups: the dialog opens at its size hint,
+    # well inside the cap, never at the cap itself
+    dialog = PopupDialog('Short Description', 'A short description.')
+    assert dialog.sizeHint().width() <= dialog.maximumSize().width()
+    assert dialog.sizeHint().height() <= dialog.maximumSize().height()
+    assert dialog.sizeHint().height() < dialog.maximumSize().height()
