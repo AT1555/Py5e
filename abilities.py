@@ -145,8 +145,22 @@ class AbilityWidget(ContextWidget):
         dialog=AbilityDialog(self.entity.c,self.entity)
         if dialog.exec()==QDialog.Accepted:
             newDict=dialog.get_data()
+            #a spell-slot ability's Spells-page column is picked by the first
+            #character of its name (AbilityWidget.__init__), so an edit that
+            #changes that character must move the column widget too - otherwise
+            #it stays under the old level's heading until the sheet is reloaded
+            #(the saved name itself was always correct). Capture the old level
+            #before load() replaces the name. The main-page widget never moves:
+            #every ability owns exactly one slot there.
+            oldLevel=self.entity.name[0] if self.entity.spellslot else None
             self.entity.load(newDict)
             self.entity.update()
+            if oldLevel is not None and self.entity.name[0]!=oldLevel:
+                column=self.entity.spellgui
+                newLocation=self.entity.c.gui.spellsPage.spellLVLLayouts[self.entity.name[0]]
+                column.guiLocation.removeWidget(column)
+                newLocation.insertWidget(0,column) #slots sit at the top of their column, as at construction
+                column.guiLocation=newLocation
     def move_list(self):
         return self.entity.c.abilitylist
 

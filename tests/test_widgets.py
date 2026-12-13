@@ -355,6 +355,58 @@ def test_spell_edit_marks_dirty_without_cascading(loaded_character, monkeypatch)
     assert c.gui.is_clean is False  # the edit changes saved data: dirty
 
 
+# ---------------- ability edit: the spell-slot level column follows the name ----------------
+
+def _stub_ability_dialog(monkeypatch, result, data):
+    """Replace abilities.AbilityDialog with a stub so AbilityWidget.edit() can be
+    exercised without a modal event loop."""
+    import abilities as abilities_module
+    class StubAbilityDialog:
+        def __init__(self, c, oldAbility=None): pass
+        def exec(self): return result
+        def get_data(self): return data
+    monkeypatch.setattr(abilities_module, 'AbilityDialog', StubAbilityDialog)
+
+
+def test_ability_edit_level_change_moves_the_spell_slot_widget(loaded_character, monkeypatch):
+    # a spell-slot ability's column is picked by the first character of its name
+    # (AbilityWidget.__init__), so an edit that changes that character must move
+    # the Spells-page widget too - otherwise it stays under the old level's
+    # heading until the sheet is reloaded (the saved name itself was always right)
+    c = loaded_character
+    slot = next(a for a in c.abilitylist if a.name == '1st Level Spells')
+    widget = slot.spellgui
+    old_layout = c.gui.spellsPage.spellLVLLayouts['1']
+    _stub_ability_dialog(monkeypatch, QDialog.Accepted,
+                         {'name': '2nd Level Renamed', 'max': '4', 'rest': 'LR', 'spellslot': True, 'text': ''})
+    slot.gui.edit()
+    assert slot.name == '2nd Level Renamed'
+    new_layout = c.gui.spellsPage.spellLVLLayouts['2']
+    assert widget not in widget_order(old_layout, AbilityWidget)
+    assert widget_order(new_layout, AbilityWidget)[0] is widget  # slots sit at the top of their column
+    assert widget.guiLocation is new_layout
+    # the main-page widget never moves: every ability owns exactly one slot there
+    assert slot.gui in widget_order(c.gui.mainPage.cAbilityLayout, AbilityWidget)
+    # delete after the move removes the widget from the column it actually sits in
+    widget.delete()
+    assert slot not in c.abilitylist
+    assert widget not in widget_order(new_layout, AbilityWidget)
+
+
+def test_ability_edit_same_level_leaves_the_widget_in_place(loaded_character, monkeypatch):
+    c = loaded_character
+    slot = next(a for a in c.abilitylist if a.name == '1st Level Spells')
+    widget = slot.spellgui
+    layout = c.gui.spellsPage.spellLVLLayouts['1']
+    before = widget_order(layout, AbilityWidget)
+    _stub_ability_dialog(monkeypatch, QDialog.Accepted,
+                         {'name': '1st Level Renamed', 'max': '4', 'rest': 'LR', 'spellslot': True, 'text': ''})
+    slot.gui.edit()
+    assert slot.name == '1st Level Renamed'
+    assert widget_order(layout, AbilityWidget) == before  # same digit: no move
+    assert widget.guiLocation is layout
+
+
 # ---------------- refresh: boundary moves and the spells header ----------------
 
 def test_boundary_moves_do_not_refresh_or_dirty(loaded_character):
