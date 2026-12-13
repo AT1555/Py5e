@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import statmod, parse_mods
+from utilities import statmod, parse_mods, parse_mod_entry
 
 class Equipment():
     def __init__(self,equipdict,c):
@@ -168,10 +168,13 @@ class EquipDialog(QDialog5e):
         if not self.validate_name(): return
         if len(self.bonuses.text().strip())>0:
             try:
-                temp=[mod.strip().split(':') for mod in self.bonuses.text().split(',')]
-                for mod in temp: mod[1]=int(mod[1])
-            except (ValueError, IndexError): #malformed bonus entries like "AC" or "AC:two"
-                QMessageBox.warning(self,'Invalid Bonus Syntax','Invalid Bonus Syntax')
+                #parse_mod_entry is the single shape definition (the file layer and parse_mods
+                #use it too), so the dialog can no longer accept an entry the model would
+                #reject: multi-colon entries like 'AC:3:+1' used to pass this ad-hoc check
+                #and then raise in Equipment.load
+                temp=[parse_mod_entry(mod) for mod in self.bonuses.text().split(',')]
+            except ValueError as exc: #the error names the offending entry: show it to the user
+                QMessageBox.warning(self,'Invalid Bonus Syntax',f'Invalid Bonus Syntax. {exc}')
                 return
             if not self.validate_bonus_keys(temp): return
         if len(self.tohit.text().strip())>0:

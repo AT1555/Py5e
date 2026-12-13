@@ -1,7 +1,9 @@
 """Tests for MODS validation: a malformed entry shape raises a named error
 instead of crashing with a bare IndexError, and a MODS key that is not a real
 stat is rejected instead of crashing sheet load with KeyError in
-enable()/disable()."""
+enable()/disable(). The edit dialogs validate through parse_mod_entry - the
+single shape definition - so a dialog-accepted entry can never crash the model
+layer."""
 from unittest import mock
 
 import pytest
@@ -129,3 +131,78 @@ def test_equipment_load_with_a_malformed_mod_entry_raises_a_named_error(characte
     with pytest.raises(ValueError) as excinfo:
         Equipment({'name': 'Broken Gear', 'mods': ['AC'], 'text': ''}, character)
     assert repr('AC') in str(excinfo.value)
+
+
+# --- dialog/model shape agreement: the edit dialogs validate through parse_mod_entry,
+# --- the single definition the file layer and parse_mods use, so a dialog-accepted
+# --- entry can never crash Equipment.load/Feature.load. Multi-colon entries like
+# --- 'AC:3:+1' used to pass the dialogs' ad-hoc check and then raise there - after
+# --- EquipWidget.edit/FeatureWidget.edit had already stripped the entity's mods.
+
+MALFORMED_ENTRIES=['AC', 'AC:', 'AC:two', 'AC:3:4', 'STR::2', 'AC:3:+1']
+# the list mirrors test_parse_mod_entry_rejects_malformed_shapes plus 'AC:3:+1' (the
+# reproduced case); the multi-colon shapes are the ones the old ad-hoc check accepted
+
+def _verify_data_with_mocks(dialog):
+    # run verify_data with accept and the warning intercepted; returns (warn, accept)
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    return warn, accept
+
+@pytest.mark.parametrize('entry', MALFORMED_ENTRIES)
+def test_equip_dialog_rejects_every_shape_parse_mod_entry_rejects(character, entry):
+    dialog = EquipDialog(character)
+    dialog.name.setText('Test Gear')
+    dialog.bonuses.setText(entry)
+    warn, accept = _verify_data_with_mocks(dialog)
+    warn.assert_called_once()
+    accept.assert_not_called()
+
+@pytest.mark.parametrize('entry', MALFORMED_ENTRIES)
+def test_feature_dialog_rejects_every_shape_parse_mod_entry_rejects(character, entry):
+    dialog = FeatureDialog(character)
+    dialog.name.setText('Test Feature')
+    dialog.bonuses.setText(entry)
+    warn, accept = _verify_data_with_mocks(dialog)
+    warn.assert_called_once()
+    accept.assert_not_called()
+
+def test_dialog_warning_names_the_offending_entry(character):
+    # the warning carries parse_mod_entry's message, so the user learns which entry is bad
+    dialog = EquipDialog(character)
+    dialog.name.setText('Test Gear')
+    dialog.bonuses.setText('AC:3:+1')
+    warn, _ = _verify_data_with_mocks(dialog)
+    assert repr('AC:3:+1') in warn.call_args[0][2]
+
+def test_dialogs_reject_an_empty_entry_inside_a_list(character):
+    # a doubled or trailing comma leaves an empty entry in the list: parse_mod_entry
+    # names it (the old ad-hoc check surfaced a bare IndexError from the same path)
+    for dialog_type, name in ((EquipDialog, 'Test Gear'), (FeatureDialog, 'Test Feature')):
+        dialog = dialog_type(character)
+        dialog.name.setText(name)
+        dialog.bonuses.setText('STR:+1,,AC:+1')
+        warn, accept = _verify_data_with_mocks(dialog)
+        warn.assert_called_once()
+        accept.assert_not_called()
+
+def test_accepted_equip_dialog_mods_load_into_the_model(character):
+    # the invariant the fix guarantees: a dialog-accepted dict constructs the model cleanly
+    dialog = EquipDialog(character)
+    dialog.name.setText('Test Gear')
+    dialog.bonuses.setText('STR:+2, AC:+1, Perception:+1')
+    warn, accept = _verify_data_with_mocks(dialog)
+    warn.assert_not_called()
+    accept.assert_called_once()
+    equip = Equipment(dialog.get_data(), character)
+    assert equip.mods == [['STR', 2], ['AC', 1], ['Perception', 1]]
+
+def test_accepted_feature_dialog_mods_load_into_the_model(character):
+    dialog = FeatureDialog(character)
+    dialog.name.setText('Test Feature')
+    dialog.bonuses.setText('STR:+2, CON:+1')
+    warn, accept = _verify_data_with_mocks(dialog)
+    warn.assert_not_called()
+    accept.assert_called_once()
+    feat = Feature(dialog.get_data(), character)
+    assert feat.mods == [['STR', 2], ['CON', 1]]
