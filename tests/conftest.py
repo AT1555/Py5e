@@ -39,6 +39,30 @@ def qapp():
     yield app
 
 
+@pytest.fixture(scope='session', autouse=True)
+def _no_network():
+    """The suite is hermetic by design: no test may make a real HTTP request.
+
+    Py5e's network code (update.py) takes an injectable session for exactly this
+    reason: every test passes a fake. This guard makes that a hard invariant
+    instead of a convention - requests' single chokepoint (Session.send) is
+    patched so an accidental network call fails loudly with instructions rather
+    than silently consuming GitHub's rate limit or going flaky offline. The CI
+    spell-data fetch runs as a separate process outside pytest, so it is
+    unaffected.
+    """
+    import requests.sessions
+    orig_send = requests.sessions.Session.send
+    def blocked_send(self, request, **kwargs):
+        raise AssertionError(
+            f'{request.method} {request.url} - Py5e\'s test suite is hermetic by design: '
+            'no test may make a real HTTP request (GitHub rate limits, offline CI, flakiness). '
+            'Inject a fake session (the session parameter of UpdateWorker/download_spells) instead.')
+    requests.sessions.Session.send = blocked_send
+    yield
+    requests.sessions.Session.send = orig_send
+
+
 @pytest.fixture(autouse=True)
 def _destroy_windows_on_close():
     """Every window shown during a test is destroyed when it closes.

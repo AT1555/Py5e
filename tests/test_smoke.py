@@ -1,4 +1,5 @@
 """Smoke test: verify the offscreen harness can load a real sheet."""
+import pytest
 
 
 def test_loads_test_character(loaded_character):
@@ -19,3 +20,12 @@ def test_blank_character_blank(character):
     assert c.name == 'NAME'
     assert c.abilitylist == []
     assert c.equiplist == []
+
+
+def test_the_suite_cannot_reach_the_network():
+    # the conftest _no_network guard is load-bearing: a real request must fail loudly
+    # with instructions, not silently consume GitHub's rate limit or go flaky offline
+    import requests
+    with pytest.raises(AssertionError) as excinfo:
+        requests.get('https://api.github.com/repos/AT1555/Py5e/releases/latest', timeout=1)
+    assert 'hermetic' in str(excinfo.value)
