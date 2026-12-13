@@ -213,4 +213,4 @@ def download_spells(force=False, session=None, budget=None, cancel=None, progres
         except Exception as exc: write_crash(f'update worker - spell download ({name})', None, exc) #one bad file does not abort the remaining downloads
         finally: part.unlink(missing_ok=True) #cleans the partial on failure; a no-op after a successful rename
     if download_count>0: return f'{download_count} 5e.tools spells repositories downloaded. '
-    else: return f'All 5e.tools spells repositories are present.'
+    else: return 'All 5e.tools spells repositories are present.'

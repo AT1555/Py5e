@@ -7,6 +7,16 @@ on:
   workflow_dispatch: # manual runs from the Actions tab
 
 jobs:
+  lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install ruff==0.17.7 # pinned: a ruff upgrade must be a deliberate change
+      - run: python -m ruff check . # configuration lives in pyproject.toml
+
   pytest:
     runs-on: windows-latest
     steps:

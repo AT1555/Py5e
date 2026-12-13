@@ -50,7 +50,7 @@ sys.path.insert(0, str(ROOT))  # so `from update import validate_tag` works from
 try:
     from update import validate_tag  # the tag contract lives in the app itself; reuse it
 except ImportError as exc:
-    raise SystemExit(f'scripts/build.py must run in the Py5e dev environment (pip install -r requirements.txt): {exc}')
+    raise SystemExit(f'scripts/build.py must run in the Py5e dev environment (pip install -r requirements.txt): {exc}') from exc
 
 EXE_NAME = 'Py5e_{tag}.exe'          # the updater looks for exactly this asset name
 SIDECAR_NAME = 'Py5e_{tag}.exe.json'  # build proof: commit, timestamp, hash (see BUILDING.md)

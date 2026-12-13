@@ -6,7 +6,6 @@ against the notation 5e.tools actually ships.
 """
 import pytest
 
-import spelltext
 from spelltext import (
     split_by_tags, split_tag_by_pipe, split_first_space, join_conjunct,
     strip_tags, render_entries, attack_tag_to_full,

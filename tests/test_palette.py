@@ -85,7 +85,7 @@ def test_shades_order_by_luminance_on_mid_tones():
     order = ['border', 'button_pressed', 'button', 'window', 'surface', 'button_hover', 'base']
     lums = [_relative_luminance(palette[role]) for role in order]
     assert lums == sorted(lums)
-    assert all(a < b for a, b in zip(lums, lums[1:]))  # strict on mid tones
+    assert all(a < b for a, b in zip(lums, lums[1:], strict=False))  # strict on mid tones (lums is one longer: the last has no successor)
 
 
 def test_font_is_kept_unless_it_equals_the_background():

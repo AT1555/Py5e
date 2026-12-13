@@ -105,7 +105,7 @@ def test_quit_dialog_offers_save_discard_cancel(loaded_character, tmp_path, monk
 
 def test_quit_dialog_cancelled_save_as_keeps_sheet_open(loaded_character, monkeypatch):
     import gui.main_window as main_window_module
-    from PySide6.QtWidgets import QMessageBox, QFileDialog
+    from PySide6.QtWidgets import QMessageBox
     c = loaded_character
     c.spellbookdict['0'][0].toggle()
     c.filepath = None  # a never-saved sheet: Save routes through the Save As dialog

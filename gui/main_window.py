@@ -191,8 +191,7 @@ class MainWindow(QMainWindow5e):
             #save() marks the sheet clean on success; a canceled Save As (or any other
             #save that does not complete) leaves it dirty and keeps the window open
             return self.quitAllowed
-        elif reply==QMessageBox.Discard: return True
-        else: return False
+        return reply==QMessageBox.Discard
     def closeEvent(self,event): #intercept close events to prompt to exit unless save_and_quit has been called
         if self.quitAllowed: event.accept()
         else:

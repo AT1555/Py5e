@@ -1,0 +1,19 @@
+# Development tool configuration only: Py5e is an application, not a package,
+# so there is no packaging metadata here and requirements.txt remains the
+# dependency source of truth.
+
+[tool.ruff]
+target-version = "py314" # matches the CI Python version
+
+[tool.ruff.lint]
+# Correctness-focused selection, lint-only (no formatter: the dense house style
+# is left as it is). Five rules are ignored because they collide with
+# intentional house-style forms:
+#   SIM102/SIM108 - nested ifs and if/else blocks over ternaries/collapsed
+#                   conditions: the explicit form is the house style
+#   SIM105         - try/except/pass blocks whose comment explains WHY the
+#                   swallow is safe (contextlib.suppress would lose the comment)
+#   RET505/507     - explicit if/else blocks instead of collapsed
+#                   else-after-return / elif-after-continue
+select = ["F", "B", "C4", "SIM", "RET"]
+ignore = ["SIM102", "SIM105", "SIM108", "RET505", "RET507"]

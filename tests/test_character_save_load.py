@@ -215,7 +215,8 @@ def test_bundled_toml_sheet_saves_byte_stably(bundled_toml_character, tmp_path):
     bundled_toml_character.currentversion = tomllib.loads(sheet.read_text(encoding='utf-8'))['app-version']
     out = str(tmp_path / 'resaved.5e')
     bundled_toml_character.save(out)
-    assert sheet.read_bytes() == open(out, 'rb').read()
+    with open(out, 'rb') as f: resaved = f.read()
+    assert sheet.read_bytes() == resaved
 
 
 def test_legacy_gold_converts_to_exactly_one_gold_item(tmp_path, qapp):
@@ -233,7 +234,8 @@ def test_legacy_gold_converts_to_exactly_one_gold_item(tmp_path, qapp):
     assert c.backpacklist[0].quantity == 250
     out = tmp_path / 'upgraded.5e'
     c.save(str(out))
-    assert 'gold' not in tomllib.loads(open(out, encoding='utf-8').read())['character']  # the stat never comes back
+    with open(out, encoding='utf-8') as f: upgraded = f.read()
+    assert 'gold' not in tomllib.loads(upgraded)['character']  # the stat never comes back
     c2 = Character('TEST')
     c2.load(str(out))
     qapp.processEvents()

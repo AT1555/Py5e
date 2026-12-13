@@ -95,7 +95,7 @@ class Character():
         #the hyphenated "Jack-of-All-Trades" and other variants match too, while names
         #that merely start with "Jack" ("Jackal Ambusher") or are missing one of the
         #words ("Jack of All") do not. Computed once per update, not once per skill.
-        hasjack=any([all(word in feat.name.upper() for word in ('JACK','OF','ALL','TRADES')) for feat in self.featurelist])
+        hasjack=any(all(word in feat.name.upper() for word in ('JACK','OF','ALL','TRADES')) for feat in self.featurelist)
         for skill in self.allskills: #computed here, the single computation site; MainWindow.update only displays the results
             training=''
             bonus=self.cstats[skill[0]]

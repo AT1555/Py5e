@@ -26,7 +26,7 @@ def _doc(**overrides):
 def test_absent_app_version_is_omitted(tmp_path):
     out=str(tmp_path/'nover.5e')
     sheetfile.save(out,_doc())
-    text=open(out,encoding='utf-8').read()
+    with open(out,encoding='utf-8') as f: text=f.read()
     assert 'app-version' not in text
     assert sheetfile.load(out)['app_version'] is None
 
@@ -35,7 +35,7 @@ def test_multiline_text_uses_triple_quoted_blocks(tmp_path):
     document=_doc(notes='line one\nline two\n')
     out=str(tmp_path/'notes.5e')
     sheetfile.save(out,document)
-    text=open(out,encoding='utf-8').read()
+    with open(out,encoding='utf-8') as f: text=f.read()
     assert '"""' in text
     assert sheetfile.load(out)['notes']=='line one\nline two\n'
 
@@ -47,13 +47,16 @@ def test_saved_sheets_are_byte_stable(tmp_path):
     second=str(tmp_path/'second.5e')
     sheetfile.save(first,document)
     sheetfile.save(second,document)
-    assert open(first,'rb').read()==open(second,'rb').read()
+    with open(first,'rb') as f: first_bytes=f.read()
+    with open(second,'rb') as f: second_bytes=f.read()
+    assert first_bytes==second_bytes
 
 def test_saved_file_uses_lf_line_endings(tmp_path):
     #a sheet is byte-identical no matter which machine saved it
     out=str(tmp_path/'lf.5e')
     sheetfile.save(out,_doc(notes='x\r\ny'))
-    assert b'\r' not in open(out,'rb').read()
+    with open(out,'rb') as f: data=f.read()
+    assert b'\r' not in data
 
 def test_atomic_save_leaves_the_previous_sheet_intact(tmp_path,monkeypatch):
     #a failed write must never half-overwrite the saved sheet, and must clean up
@@ -262,7 +265,8 @@ def test_toml_sheet_whose_notes_mention_the_legacy_marker_stays_toml(tmp_path):
     document=_doc(notes='%%CHARACTER\nNAME=trap\n')
     out=str(tmp_path/'trap.5e')
     sheetfile.save(out,document)
-    assert any(line.startswith('%%') for line in open(out,encoding='utf-8')) #the file really does contain the marker line
+    with open(out,encoding='utf-8') as f:
+        assert any(line.startswith('%%') for line in f) #the file really does contain the marker line
     loaded=sheetfile.load(out)
     assert loaded['format']==1
     assert loaded['notes']=='%%CHARACTER\nNAME=trap\n'

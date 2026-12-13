@@ -160,7 +160,7 @@ class SpellDialog(QDialog5e):
         formLayout=QFormLayout()
         self.name=QLineEdit()
         self.lookup=QComboBox()
-        self.lookup.addItems(['']+sorted([i for i in masterspellsdict]))
+        self.lookup.addItems(['']+sorted(masterspellsdict))
         self.level=NoWheelSpinBox(minimum=0,maximum=9,value=0)
         self.description=QTextEdit()
         formLayout.addRow('Display Name:',self.name)

@@ -315,7 +315,6 @@ def test_stat_edit_refreshes_weapon_display(character):
     #regression (H2): editing STR/PRO through the Edit Character dialog used to leave
     #every weapon's to-hit/damage text stale - MainWindow.update() never touched the
     #equipment widgets - and the wrong numbers persisted until the next equip toggle.
-    from PySide6.QtWidgets import QDialog
     c = character
     c.show()
     weapon = _make_weapon(c)
