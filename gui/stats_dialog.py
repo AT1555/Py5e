@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QCheckBox, QComboBox, QTextEdit, QLabel
+from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QCheckBox, QWidget, QTextEdit, QLabel
 
 from gui.common import QDialog5e, NoWheelSpinBox
 from utilities import ABILITY_SCORES
@@ -37,16 +37,31 @@ class StatsDialog(QDialog5e):
         for i in [j[0] for j in c.allskills]:
             self.experts[i].toggled.connect(lambda checked,skill=i: self.on_expert_toggled(checked,skill))
             self.skills[i].toggled.connect(lambda checked,skill=i: self.on_proficient_toggled(checked,skill))
-        self.caststat=QComboBox()
-        self.caststat.addItems(['',*ABILITY_SCORES])
-        self.caststat.setCurrentText(self.c.caststat)
+        #Save DC and Spell Attack each pick their own set of ability scores (zero or more), so a
+        #character can use different abilities - or several - for each. One checkbox per score, in
+        #ABILITY_SCORES order; get_data reads the checked ones back in that same order.
+        self.dc_checks={i:QCheckBox(i) for i in ABILITY_SCORES}
+        for i in ABILITY_SCORES:
+            if i in self.c.dc_stats: self.dc_checks[i].setChecked(True)
+        self.sab_checks={i:QCheckBox(i) for i in ABILITY_SCORES}
+        for i in ABILITY_SCORES:
+            if i in self.c.sab_stats: self.sab_checks[i].setChecked(True)
         self.profs=QTextEdit(plainText='\n'.join(self.c.profs))
         self.langs=QTextEdit(plainText='\n'.join(self.c.langs))
         formLayoutL.addRow('Name:',self.name)
         formLayoutL.addRow('Classes',self.class_name)
         formLayoutL.addRow('Max HP',self.maxhp)
         formLayoutL.addRow('Speed',self.speed)
-        formLayoutL.addRow('Casting Stat',self.caststat)
+        dcBox=QWidget()
+        dcRow=QHBoxLayout(dcBox)
+        dcRow.setContentsMargins(0,0,0,0)
+        for i in ABILITY_SCORES: dcRow.addWidget(self.dc_checks[i])
+        sabBox=QWidget()
+        sabRow=QHBoxLayout(sabBox)
+        sabRow.setContentsMargins(0,0,0,0)
+        for i in ABILITY_SCORES: sabRow.addWidget(self.sab_checks[i])
+        formLayoutL.addRow('Save DC uses:',dcBox)
+        formLayoutL.addRow('Spell Attack uses:',sabBox)
         formLayoutR.addRow(QLabel('Proficient / Expert'))
         for i in self.abscores:
             temp=QHBoxLayout()
@@ -73,7 +88,8 @@ class StatsDialog(QDialog5e):
     def get_data(self):
         self.c.name=self.name.text().strip()
         self.c.class_name=self.class_name.text().strip()
-        self.c.caststat=self.caststat.currentText()
+        self.c.dc_stats=[i for i in ABILITY_SCORES if self.dc_checks[i].isChecked()]
+        self.c.sab_stats=[i for i in ABILITY_SCORES if self.sab_checks[i].isChecked()]
         self.c.savethrows=[i for i in ABILITY_SCORES if self.savethrows[i].isChecked()]
         self.c.cstats['MAXHP']+=self.maxhp.value()-self.c.stats['MAXHP']
         self.c.stats['MAXHP']=self.maxhp.value()

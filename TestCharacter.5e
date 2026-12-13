@@ -6,6 +6,7 @@ Test Character - a reference sheet that doubles as a live example of Py5e's trac
 - Stacked maximums: base 25 HP, plus Tough (+10) and the Amulet of Vitality (+5) while worn. A Long Rest restores to the boosted maximum.
 - Rests: Long Rest returns LR and SR abilities and clears Temp HP. Short Rest returns SR abilities. Next Day returns Day abilities.
 - Equipment: equip and unequip with the checkbox button; capped armor (Plate, Scale) limits the Dexterity bonus to AC.
+- Casting stats: Save DC is driven by both INT and WIS and Spell Attack by CHA - each ability score in use gets its own labeled entry in the Spells header, and flat DC/SAB bonuses from equipment or features stack into every value.
 - Right-click any ability, equipment, feature, item, or spell to Edit, Delete, or Move Up/Down.
 """
 
@@ -53,7 +54,13 @@ savethrows = [
     "CON",
     "DEX",
 ]
-caststat = "INT"
+dc_stats = [
+    "INT",
+    "WIS",
+]
+sab_stats = [
+    "CHA",
+]
 color = [
     210,
     215,

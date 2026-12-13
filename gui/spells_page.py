@@ -7,7 +7,7 @@ class SpellsPage(QWidget):
 
         self.spellsLayout=QVBoxLayout()
         self.setLayout(self.spellsLayout)
-        self.spellsHeader=QLabel('Casting ability: ?, Save DC: ?, Spell Attack Bonus: ?',alignment=Qt.AlignmentFlag.AlignCenter)
+        self.spellsHeader=QLabel('Spell Attack: ? · Save DC: ?',alignment=Qt.AlignmentFlag.AlignCenter)
         self.spellsLayout.addWidget(self.spellsHeader)
 
         self.spellsBody=QWidget()

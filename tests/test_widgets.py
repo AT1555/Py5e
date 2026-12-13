@@ -471,17 +471,75 @@ def test_new_entity_flows_cascade_only_for_features(loaded_character, monkeypatc
     assert c.gui.is_clean is False
 
 
-def test_cleared_casting_stat_resets_spells_header(character):
-    # the spells header had no else-branch: clearing the casting stat left the old
-    # modifier standing instead of resetting to the placeholder
+def test_cleared_casting_stats_reset_spells_header(character):
+    # the spells header had no else-branch: clearing a casting-stat set left the old
+    # values standing instead of resetting to the placeholder. Both halves reset.
     c = character
     c.show()
-    c.caststat = 'STR'
+    c.dc_stats = ['STR']
+    c.sab_stats = ['STR']
     c.update()
-    assert c.gui.spellsPage.spellsHeader.text() == 'Casting ability: +0, Save DC: +8, Spell Attack Bonus: +0'
-    c.caststat = ''
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: +0 (STR) · Save DC: 8 (STR)'  # 8 + statmod(10) + PRO 0 + DC 0
+    c.dc_stats = []
+    c.sab_stats = []
     c.update()
-    assert c.gui.spellsPage.spellsHeader.text() == 'Casting ability: ?, Save DC: ?, Spell Attack Bonus: ?'
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: ? · Save DC: ?'
+
+# --- the spells header: separate, multi-valued DC and SAB sets on one line ---------
+
+def test_spells_header_renders_each_casting_stat(character):
+    # every ability score in use gets its own labeled entry; DC is an unsigned target
+    # number, Spell Attack a signed modifier (blank character: all scores 10, PRO 0)
+    c = character
+    c.show()
+    c.dc_stats = ['INT', 'WIS']
+    c.sab_stats = ['CHA']
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: +0 (CHA) · Save DC: 8 (INT), 8 (WIS)'
+
+def test_spells_header_folds_in_flat_dc_sab_bonuses(character):
+    # the flat DC/SAB bonuses equipment and features grant stack into every entry
+    c = character
+    c.show()
+    c.dc_stats = ['INT']
+    c.sab_stats = ['CHA']
+    c.cstats['DC'] = 2
+    c.cstats['SAB'] = -1
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: -1 (CHA) · Save DC: 10 (INT)'  # 0+0-1 / 8+0+0+2
+
+def test_spells_header_tracks_stat_changes(character):
+    # editing the underlying ability score updates the matching entry on the next cascade
+    c = character
+    c.show()
+    c.dc_stats = ['INT']
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: ? · Save DC: 8 (INT)'
+    c.stats['INT'] = 12
+    c.cstats['INT'] = 12  # statmod(12) = +1
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: ? · Save DC: 9 (INT)'
+
+def test_spells_header_halves_are_independent(character):
+    # each half renders or shows its placeholder on its own, sharing the one line
+    c = character
+    c.show()
+    c.dc_stats = ['STR']
+    c.sab_stats = []
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: ? · Save DC: 8 (STR)'
+    c.dc_stats = []
+    c.sab_stats = ['DEX']
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: +0 (DEX) · Save DC: ?'
+
+def test_bundled_legacy_sheet_drives_the_spells_header(loaded_character):
+    # end to end: the legacy sheet's CASTINGSTAT=INT seeds both casting-stat sets on
+    # read-in, so the header renders an INT entry for Spell Attack and Save DC (not '?')
+    c = loaded_character
+    assert c.dc_stats == ['INT'] and c.sab_stats == ['INT']
+    text = c.gui.spellsPage.spellsHeader.text()
+    assert text.startswith('Spell Attack:') and text.count('(INT)') == 2
 
 # ---------------- passive skills render their score, not the modifier ----------------
 

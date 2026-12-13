@@ -35,7 +35,7 @@ def test_bundled_sheet_parses_to_the_canonical_document():
     assert ch['color']==[210,215,220] and ch['fontcolor']==[50,0,100] #validated [r,g,b] lists
     assert ch['fontsize']==10
     assert isinstance(ch['languages'],list) and 'Common' in ch['languages'] #comma strings became real lists
-    assert ch['caststat']=='INT'
+    assert ch['dc_stats']==['INT'] and ch['sab_stats']==['INT'] #the legacy CASTINGSTAT seeds both new sets
     assert doc['app_version'] #the %%VERSION block is read
     assert doc['notes'].startswith('Test Character') #the notes block is raw text, newlines preserved
     assert all(isinstance(a['spellslot'],bool) for a in doc['abilities']) #YES/NO became bools
@@ -59,6 +59,30 @@ def test_rest_none_becomes_the_empty_string(tmp_path):
     #'none' was the legacy value for "no rest track"
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n%ABILITY\nNAME=Luck\nREST=none\n')
     assert legacy.parse(p)['abilities'][0]['rest']==''
+
+# --- the retired CASTINGSTAT stat seeds both new casting-stat sets ----------------
+
+def test_legacy_casting_stat_seeds_both_sets(tmp_path):
+    #the single legacy casting stat drives DC and Spell Attack alike on read-in;
+    #the first save then writes the two sets out separately
+    p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=Old\nCASTINGSTAT=INT\n\n%%ATTRIBUTES\n')
+    doc=legacy.parse(p)
+    assert doc['character']['dc_stats']==['INT']
+    assert doc['character']['sab_stats']==['INT']
+
+def test_legacy_absent_or_empty_casting_stat_leaves_the_sets_unset(tmp_path):
+    for body in ('%%CHARACTER\nNAME=Old\n\n%%ATTRIBUTES\n',
+                 '%%CHARACTER\nNAME=Old\nCASTINGSTAT=\n\n%%ATTRIBUTES\n'):
+        doc=legacy.parse(_legacy_file(tmp_path,body))
+        assert 'dc_stats' not in doc['character'] and 'sab_stats' not in doc['character']
+
+def test_legacy_invalid_casting_stat_raises_a_named_sheet_error(tmp_path):
+    #a value that is not an ability score fails at the boundary with a named error -
+    #before, it crashed the open with a bare KeyError in the spells header instead
+    p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=Old\nCASTINGSTAT=WIZARD\n\n%%ATTRIBUTES\n')
+    with pytest.raises(SheetError) as excinfo:
+        sheetfile.load(p)
+    assert 'WIZARD' in str(excinfo.value)
 
 def test_yes_no_and_numeric_strings_become_real_bools(tmp_path):
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n'

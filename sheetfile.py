@@ -12,7 +12,7 @@ THE CANONICAL DOCUMENT - the shape load() returns and save() consumes:
     notes:         the free-text notes block ('' when absent)
     character:     {name, class, hp, maxhp, temphp, speed, str, dex, con, int,
                     wis, cha, pro, languages, profs, skills, experts,
-                    savethrows, caststat, color, fontcolor, fontsize}
+                    savethrows, dc_stats, sab_stats, color, fontcolor, fontsize}
                    (stat keys are the sheet's own stats lowercased; gold is
                     legacy-only: legacy.py surfaces it and Character.load turns
                     it into a Gold backpack item, so the TOML writer never emits
@@ -85,7 +85,7 @@ import tomllib
 import tomli_w
 
 import legacy
-from utilities import parse_color, normalize_color, parse_mod_entry, valid_spell_level, DEFAULT_COLOR, DEFAULT_FONTCOLOR
+from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, valid_spell_level, DEFAULT_COLOR, DEFAULT_FONTCOLOR
 
 FORMAT = 1
 
@@ -236,9 +236,11 @@ def _opt(table, key, typ, where):
             raise SheetError(f'{where}.{key}: expected [an integer, a string], got {value!r}')
     return value
 
-_CHAR_STR_KEYS = ('name', 'class', 'caststat')
+_CHAR_STR_KEYS = ('name', 'class')
 _CHAR_INT_KEYS = ('hp', 'maxhp', 'temphp', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'pro', 'fontsize')
 _CHAR_LIST_KEYS = ('languages', 'profs', 'skills', 'experts', 'savethrows')
+#casting-stat sets: lists of ability scores, validated beyond 'list of strings' by parse_ability_scores
+_CHAR_ABILITY_LIST_KEYS = ('dc_stats', 'sab_stats')
 
 def _load_character(raw):
     out = {}
@@ -251,6 +253,11 @@ def _load_character(raw):
     for key in _CHAR_LIST_KEYS:
         v = _opt(raw, key, list, 'character')
         if v is not None: out[key] = v
+    for key in _CHAR_ABILITY_LIST_KEYS:
+        v = _opt(raw, key, list, 'character') #shape first: a list of strings, else the generic type error
+        if v is not None:
+            try: out[key] = parse_ability_scores(v, f'character.{key}') #then the closed-set rule: names the offending value
+            except ValueError as exc: raise SheetError(str(exc)) from exc
     for key, default in (('color', DEFAULT_COLOR), ('fontcolor', DEFAULT_FONTCOLOR)):
         if key in raw: out[key] = normalize_color(raw[key], default) #validated: malformed keeps the default, the same fallback the select screen uses
     return out
@@ -306,11 +313,11 @@ def _validate_document(doc):
 # --- writing TOML ------------------------------------------------------------------
 
 _CHAR_TABLE_ORDER = ('name', 'class', 'hp', 'maxhp', 'temphp', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'pro',
-                     'languages', 'profs', 'skills', 'experts', 'savethrows', 'caststat', 'color', 'fontcolor', 'fontsize')
+                     'languages', 'profs', 'skills', 'experts', 'savethrows', 'dc_stats', 'sab_stats', 'color', 'fontcolor', 'fontsize')
 _CHAR_TABLE_DEFAULTS = {'name': '', 'class': '', 'hp': 0, 'maxhp': 0, 'temphp': 0, 'speed': 30,
                         'str': 10, 'dex': 10, 'con': 10, 'int': 10, 'wis': 10, 'cha': 10, 'pro': 0,
                         'languages': [], 'profs': [], 'skills': [], 'experts': [], 'savethrows': [],
-                        'caststat': '', 'color': DEFAULT_COLOR, 'fontcolor': DEFAULT_FONTCOLOR, 'fontsize': 10}
+                        'dc_stats': [], 'sab_stats': [], 'color': DEFAULT_COLOR, 'fontcolor': DEFAULT_FONTCOLOR, 'fontsize': 10}
 
 _ENTITY_TABLE_ORDER = {'ability': ('name', 'max', 'remaining', 'rest', 'spellslot', 'text'),
                        'equip': ('name', 'mods', 'hitdamage', 'scaling', 'prof', 'maxdex', 'equipped', 'text'),

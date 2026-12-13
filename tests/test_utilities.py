@@ -1,7 +1,9 @@
 """Pure-logic tests for utilities.py (no Qt required)."""
 import sys
 
-from utilities import numsuffix, statmod, rgb2hex, basename, parse_color, normalize_color, app_dir
+import pytest
+
+from utilities import numsuffix, statmod, rgb2hex, basename, parse_color, normalize_color, parse_ability_scores, app_dir
 
 
 def test_numsuffix_ordinals():
@@ -116,3 +118,22 @@ def test_app_dir_frozen_build_is_next_to_the_executable(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
     monkeypatch.setattr(sys, 'executable', str(tmp_path / 'Py5e.exe'))
     assert app_dir() == tmp_path
+
+# --- parse_ability_scores: the one definition of a valid casting-stat list -------
+
+def test_parse_ability_scores_normalizes_case_dedupes_and_orders():
+    #case-insensitive, de-duplicated, returned in ABILITY_SCORES order regardless of input order
+    assert parse_ability_scores(['wis', 'INT', 'str', 'INT'], 'test') == ['STR', 'INT', 'WIS']
+    assert parse_ability_scores(['CHA', 'STR'], 'test') == ['STR', 'CHA']
+    assert parse_ability_scores([], 'test') == []
+    assert parse_ability_scores(['CHA'], 'test') == ['CHA']
+
+def test_parse_ability_scores_tolerates_surrounding_whitespace():
+    assert parse_ability_scores([' INT '], 'test') == ['INT']
+
+@pytest.mark.parametrize('bad', ['WIZARD', '', 'X', 'STR+', 5, None, True])
+def test_parse_ability_scores_rejects_non_scores(bad):
+    #the sets are closed: anything that is not one of the six scores raises, naming source and value
+    with pytest.raises(ValueError) as excinfo:
+        parse_ability_scores([bad], 'character.dc_stats')
+    assert 'character.dc_stats' in str(excinfo.value)

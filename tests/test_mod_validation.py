@@ -206,3 +206,47 @@ def test_accepted_feature_dialog_mods_load_into_the_model(character):
     accept.assert_called_once()
     feat = Feature(dialog.get_data(), character)
     assert feat.mods == [['STR', 2], ['CON', 1]]
+
+
+# --- the retired and wired MODS targets -------------------------------------------
+# HP and TEMPHP were never read from cstats (a MODS targeting them was a silent no-op),
+# and CAST was retired with the casting-stat split; DC and SAB are now wired into the
+# spells header, so they stay valid. The dialogs and parse_mods enforce all of this
+# through Character.modKeys.
+
+def test_retired_keys_are_not_mods_targets(character):
+    for key in ('HP', 'TEMPHP', 'CAST'):
+        assert key not in character.modKeys
+
+
+def test_dc_and_sab_remain_mods_targets(character):
+    assert 'DC' in character.modKeys and 'SAB' in character.modKeys
+
+
+@pytest.mark.parametrize('key', ['HP', 'TEMPHP', 'CAST'])
+def test_dialogs_reject_the_retired_mods_targets(character, key):
+    for dialog_type, name in ((EquipDialog, 'Test Gear'), (FeatureDialog, 'Test Feature')):
+        dialog = dialog_type(character)
+        dialog.name.setText(name)
+        dialog.bonuses.setText(f'{key}:+5')
+        warn, accept = _verify_data_with_mocks(dialog)
+        warn.assert_called_once()
+        accept.assert_not_called()
+
+
+@pytest.mark.parametrize('key', ['DC', 'SAB'])
+def test_dialogs_accept_dc_and_sab_mods(character, key):
+    for dialog_type, name in ((EquipDialog, 'Test Gear'), (FeatureDialog, 'Test Feature')):
+        dialog = dialog_type(character)
+        dialog.name.setText(name)
+        dialog.bonuses.setText(f'{key}:+2')
+        warn, accept = _verify_data_with_mocks(dialog)
+        warn.assert_not_called()
+        accept.assert_called_once()
+
+
+def test_a_hand_written_hp_mods_entry_is_dropped_not_silently_applied(character):
+    # HP is no longer a valid target, so parse_mods drops it (crashlogged) instead of
+    # writing it into an unread cstats slot where it would do nothing
+    feat = Feature({'name': 'Old Buff', 'mods': ['HP:+5', 'STR:+1'], 'text': ''}, character)
+    assert feat.mods == [['STR', 1]]

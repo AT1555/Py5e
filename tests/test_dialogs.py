@@ -147,3 +147,36 @@ def test_stats_dialog_unchecking_proficiency_clears_expertise(character, qapp):
     dialog.get_data()
     assert 'Athletics' not in character.skills
     assert 'Athletics' not in character.experts
+
+# --- the Edit Character dialog: Save DC and Spell Attack each pick their own set of
+# --- ability scores (zero or more), replacing the single 'Casting Stat' combo.
+
+def test_stats_dialog_dc_sab_checkboxes_prefill_from_the_sheet(character, qapp):
+    character.dc_stats = ['INT', 'WIS']
+    character.sab_stats = ['CHA']
+    dialog = StatsDialog(character)
+    for stat in ('STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'):
+        assert dialog.dc_checks[stat].isChecked() == (stat in ('INT', 'WIS'))
+        assert dialog.sab_checks[stat].isChecked() == (stat == 'CHA')
+
+def test_stats_dialog_get_data_returns_checked_scores_in_ability_order(character, qapp):
+    # get_data reads the checked boxes in ABILITY_SCORES order regardless of check order
+    character.dc_stats = []
+    character.sab_stats = []
+    dialog = StatsDialog(character)
+    dialog.dc_checks['WIS'].setChecked(True)
+    dialog.dc_checks['INT'].setChecked(True)
+    dialog.sab_checks['CHA'].setChecked(True)
+    dialog.get_data()
+    assert character.dc_stats == ['INT', 'WIS']
+    assert character.sab_stats == ['CHA']
+
+def test_stats_dialog_unchecking_every_score_clears_the_sets(character, qapp):
+    character.dc_stats = ['INT']
+    character.sab_stats = ['CHA']
+    dialog = StatsDialog(character)
+    dialog.dc_checks['INT'].setChecked(False)
+    dialog.sab_checks['CHA'].setChecked(False)
+    dialog.get_data()
+    assert character.dc_stats == []
+    assert character.sab_stats == []

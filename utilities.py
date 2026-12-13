@@ -54,6 +54,21 @@ def valid_spell_level(value):
     #like every other numeric path in the format layer.
     return isinstance(value,int) and not isinstance(value,bool) and 0<=value<=9
 
+def parse_ability_scores(values, source):
+    #any iterable of ability-score names -> a validated list: uppercased, de-duplicated, and returned
+    #in ABILITY_SCORES order. This is the single definition of a well-formed casting-stat list, shared
+    #by both file readers (the TOML boundary in sheetfile and the legacy CASTINGSTAT mapping), so a
+    #sheet can never carry a name the display would KeyError on. Raises ValueError naming the source
+    #and the offending value for anything that is not one of the six scores - the sets are closed, and
+    #silently dropping a bad name would just recreate the 'accepted but ignored' trap.
+    result=[]
+    for value in values:
+        if not isinstance(value,str) or value.strip().upper() not in ABILITY_SCORES:
+            raise ValueError(f'{source}: {value!r} is not an ability score (valid: {", ".join(ABILITY_SCORES)})')
+        name=value.strip().upper()
+        if name not in result: result.append(name)
+    return [stat for stat in ABILITY_SCORES if stat in result]
+
 def numsuffix(num):
     if 11<=int(num)%100<=13: return f'{num}th' #the teens take 'th': 11th, 12th, 13th (as do 111th, 112th, 113th, ...)
     elif int(num)%10==1: return f'{num}st'

@@ -23,6 +23,10 @@ shimmed here, at the boundary, and never leak inward:
   - the legacy LOOKUP='1'/'0' transition markers are left as-is: Spell.load
     interprets them, because the edit dialogs exercise the same path
   - ability REST='none' becomes '' (the legacy value for "no rest track")
+  - the single CASTINGSTAT stat is retired: it seeds both new casting-stat sets
+    (dc_stats and sab_stats) with its value, validated through the same
+    parse_ability_scores the TOML reader uses, so the canonical document carries
+    the new keys and a save upgrades the sheet in place
 
 The original parser's tolerant semantics are preserved exactly: text before
 the first %% block is ignored, blank lines and malformed KEY lines are skipped,
@@ -31,7 +35,7 @@ block raises KeyError, and malformed numeric values raise (the caller turns
 that into the open-failed UX). A KEY=VALUE line inside %%ATTRIBUTES before any
 %TYPE line fails the same way it always did.
 """
-from utilities import parse_color, DEFAULT_COLOR, DEFAULT_FONTCOLOR
+from utilities import parse_color, parse_ability_scores, DEFAULT_COLOR, DEFAULT_FONTCOLOR
 
 def unescape_text(text):
     #reverse of the legacy TEXT encoding: turn the stored backslash-newlines back into real line breaks
@@ -63,7 +67,17 @@ def parse(filepath):
         elif key=='COLOR': ch['color']=parse_color(value,DEFAULT_COLOR)
         elif key=='FONTCOLOR': ch['fontcolor']=parse_color(value,DEFAULT_FONTCOLOR)
         elif key=='FONTSIZE': ch['fontsize']=int(float(value.strip()))
-        elif key=='CASTINGSTAT': ch['caststat']=value.strip()
+        elif key=='CASTINGSTAT':
+            #the legacy single casting stat is retired: seed BOTH new sets with it, so a legacy
+            #sheet's DC and Spell Attack both start from the one stat it recorded. A valid ability
+            #score becomes a one-element list in each; an empty value leaves both unset (they default
+            #to empty). An invalid value raises ValueError, which sheetfile.load wraps into SheetError
+            #naming it - today that value crashes the open with a bare KeyError in the header instead.
+            v=value.strip()
+            if v:
+                scores=parse_ability_scores([v],'CASTINGSTAT')
+                ch['dc_stats']=list(scores)
+                ch['sab_stats']=list(scores)
         else: pass #unknown keys are ignored, exactly as before
     for raw in attributes.get('ABILITY',[]):
         d={}

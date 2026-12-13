@@ -26,7 +26,8 @@ def test_save_load_roundtrip(loaded_character, tmp_path, qapp):
     assert c2.stats['SPEED'] == c.stats['SPEED']
     assert c2.stats['STR'] == c.stats['STR']
     assert c2.stats['DEX'] == c.stats['DEX']
-    assert c2.caststat == c.caststat
+    assert c2.dc_stats == c.dc_stats
+    assert c2.sab_stats == c.sab_stats
     assert len(c2.abilitylist) == len(c.abilitylist)
     assert len(c2.equiplist) == len(c.equiplist)
     assert len(c2.featurelist) == len(c.featurelist)

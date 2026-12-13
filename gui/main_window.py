@@ -147,8 +147,16 @@ class MainWindow(QMainWindow5e):
             if '(P)' in skill[0]: text=f'{10+bonus:d}' #a passive renders its true score (10 + modifiers) - the number used at the table - not the modifier component an ordinary skill shows
             else: text=f'{bonus:+d}'
             self.mainPage.displayStats[skill[0]].setText(f"{self.c.cstats[skill[0]+'mark']}{skill[0]}: {text}")
-        if self.c.caststat!='': self.spellsPage.spellsHeader.setText(f"Casting ability: {statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}, Save DC: {8+statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}, Spell Attack Bonus: {statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}")
-        else: self.spellsPage.spellsHeader.setText('Casting ability: ?, Save DC: ?, Spell Attack Bonus: ?') #cleared casting stat: reset to the placeholder instead of leaving the old modifier standing
+        #the spells header: one line carrying both casting-stat sets, each ability score in use shown as
+        #its own labeled entry (Save DC and Spell Attack are independent and may each list several
+        #scores). Every entry folds in proficiency and the flat DC/SAB bonuses equipment/features grant;
+        #DC is an unsigned target number, Spell Attack a signed modifier. An empty set shows the
+        #placeholder (a cleared stat must reset to '?' instead of leaving the old number standing).
+        dc=self.c.dc_stats
+        dcText=', '.join(f"{8+statmod(self.c.cstats[stat])+self.c.cstats['PRO']+self.c.cstats['DC']:d} ({stat})" for stat in dc) if dc else '?'
+        sab=self.c.sab_stats
+        sabText=', '.join(f"{statmod(self.c.cstats[stat])+self.c.cstats['PRO']+self.c.cstats['SAB']:+d} ({stat})" for stat in sab) if sab else '?'
+        self.spellsPage.spellsHeader.setText(f'Spell Attack: {sabText} · Save DC: {dcText}')
         #remove and reconstruct land and profs in case of new ones added during editing
         while self.mainPage.langLayout.count(): 
             item=self.mainPage.langLayout.takeAt(0)

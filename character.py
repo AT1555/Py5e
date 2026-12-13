@@ -19,7 +19,10 @@ class Character():
         self.skills=[]
         self.experts=[]
         self.savethrows=[]
-        self.caststat=''
+        #the ability scores driving Save DC and Spell Attack, kept as two independent sets so a
+        #character can use different abilities (or several) for each; empty means 'not configured'
+        self.dc_stats=[]
+        self.sab_stats=[]
         self.notes=''
         self.featurelist=[]
         self.abilitylist=[]
@@ -33,16 +36,20 @@ class Character():
         self.allskills=sorted([['Investigation (P)','INT'],['Insight (P)','WIS'],['Perception (P)','WIS'],['Initiative', 'DEX'],['Athletics','STR'],['Acrobatics','DEX'],['Sleight of Hand','DEX'],['Stealth','DEX'],['Arcana','INT'],['History','INT'],['Investigation','INT'],['Nature','INT'],['Religion','INT'],['Animal Handling','WIS'],['Insight','WIS'],['Medicine','WIS'],['Perception','WIS'],['Survival','WIS'],['Deception','CHA'],['Intimidation','CHA'],['Performance','CHA'],['Persuasion','CHA']])
         self.cstats={i:self.stats[i] for i in self.stats} #make dictionary of current stats that can be modified by items etc
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
-        self.cstats['CAST'],self.cstats['DC'],self.cstats['SAB']=0,0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
+        self.cstats['DC'],self.cstats['SAB']=0,0 #flat bonuses to Save DC and Spell Attack, folded into every header entry by MainWindow.update
         for skill in self.allskills: 
             self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
             self.cstats[skill[0]+'bonus']=0 #store the actual bonus with ability scores, skills, and expertises (and Jack of All Trades) for easy lookup
             self.cstats[skill[0]+'mark']='' #store the training marker ('','*','**') for the GUI
         #the stats that equipment/feature MODS may target: every cstats entry except the derived
-        #per-skill display values (Xbonus/Xmark) that update() overwrites. A MODS key outside this
-        #set would raise KeyError in enable()/disable() and crash sheet load, so parse_mods() rejects it.
+        #per-skill display values (Xbonus/Xmark) that update() overwrites, and except HP/TEMPHP -
+        #those two are never read from cstats (the displays and the damage/rest paths use stats), so a
+        #MODS targeting them would be a silent no-op; excluding them makes the dialogs reject them and
+        #parse_mods drop a hand-written one loudly instead. A MODS key outside this set would raise
+        #KeyError in enable()/disable() and crash sheet load, so parse_mods() rejects it. (CAST was
+        #retired with the casting-stat split and is no longer a cstats entry at all.)
         derived={skill[0]+'bonus' for skill in self.allskills}|{skill[0]+'mark' for skill in self.allskills}
-        self.modKeys=frozenset(self.cstats)-derived
+        self.modKeys=frozenset(self.cstats)-derived-{'HP','TEMPHP'}
         self.gui=None
         self.app_version=app_version
     def load(self,filepath):
@@ -63,7 +70,8 @@ class Character():
         if 'color' in ch: self.color=ch['color'] #validated by the parser: malformed keeps the default, the same fallback the select screen uses
         if 'fontcolor' in ch: self.fontcolor=ch['fontcolor']
         if 'fontsize' in ch: self.fontsize=ch['fontsize']
-        if 'caststat' in ch: self.caststat=ch['caststat']
+        if 'dc_stats' in ch: self.dc_stats=ch['dc_stats'] #validated and normalized by the readers (parse_ability_scores)
+        if 'sab_stats' in ch: self.sab_stats=ch['sab_stats']
         for i in self.stats: self.cstats[i]=self.stats[i]
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
         for skill in self.allskills: self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
@@ -71,7 +79,7 @@ class Character():
         for spelldict in doc['spells']:
             temp=Spell(spelldict,self)
             self.spellbookdict[str(temp.level)].append(temp)
-        self.cstats['CAST'],self.cstats['DC'],self.cstats['SAB']=0,0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
+        self.cstats['DC'],self.cstats['SAB']=0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
         self.featurelist=[Feature(featuredict,self) for featuredict in doc['features']]
         self.equiplist=[Equipment(equipdict,self) for equipdict in doc['equips']]
         self.inventorylist=[Item(itemdict,self) for itemdict in doc['items']]
@@ -92,7 +100,7 @@ class Character():
     #   clamps HP against transient state and its work is discarded by the final one)
     #2. cascade only for derived-state changes: a cascade is warranted iff the
     #   operation changed something derived from cstats (stats, mods, the feature
-    #   list, equip state, skills/experts/PRO/caststat). Every other saved-data
+    #   list, equip state, skills/experts/PRO/casting stats). Every other saved-data
     #   change ends in mark_dirty() instead: moves, stat-free deletions and spell
     #   edits, ability use/edit, the font size, new non-stat entities
     #3. construction applies silently: constructors/load apply their mods without
@@ -189,7 +197,8 @@ class Character():
                 'experts': self.experts,
                 'languages': self.langs,
                 'profs': self.profs,
-                'caststat': self.caststat,
+                'dc_stats': self.dc_stats,
+                'sab_stats': self.sab_stats,
                 'color': self.color,
                 'fontcolor': self.fontcolor,
                 'fontsize': self.fontsize,
