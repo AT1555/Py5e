@@ -34,8 +34,18 @@ def load_spells():
             with open(spellfile, encoding='utf-8') as temp:
                 data=json.load(temp)
                 for rawspell in data['spell']: 
-                    if rawspell['name'] in masterspellsdict: masterspellsdict[rawspell['name']+' (Legacy)']=masterspellsdict[rawspell['name']] #later sources win; REPRINT_PRIORITY keeps newer printings last
-                    masterspellsdict[rawspell['name']]=rawspell
+                    name=rawspell['name']
+                    if name in masterspellsdict: #later sources win; REPRINT_PRIORITY keeps newer printings last
+                        #every displaced printing keeps a '(Legacy)' slot so none is lost: the newest displaced entry takes '(Legacy)', older ones shift up to '(Legacy 2)', '(Legacy 3)', ... (a saved 'X (Legacy)' lookup resolves as before)
+                        displaced=masterspellsdict[name]
+                        chain=[]
+                        slot=name+' (Legacy)'
+                        while slot in masterspellsdict:
+                            chain.append(masterspellsdict.pop(slot))
+                            slot=f'{name} (Legacy {len(chain)+1})'
+                        masterspellsdict[name+' (Legacy)']=displaced
+                        for i,entry in enumerate(chain): masterspellsdict[f'{name} (Legacy {i+2})']=entry
+                    masterspellsdict[name]=rawspell
         except Exception as exc: write_crash(f'load_spells - {spellfile}', None, exc) #diagnosable in the EXE (print is invisible in a -w build)
     _spells_cache=masterspellsdict
     return masterspellsdict

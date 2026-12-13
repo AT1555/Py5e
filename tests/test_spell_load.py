@@ -154,3 +154,72 @@ def test_load_spells_reads_the_app_dir_not_the_cwd(monkeypatch, tmp_path):
     # only the fake app-dir database: the CWD (the project root) carries a real,
     # much larger 5etools_spells folder, so a CWD-based read would show up here
     assert list(result) == ['Fireball']
+
+# --- name collisions in load_spells: when several sources publish the same spell name,
+# --- the later source wins the plain key (REPRINT_PRIORITY keeps newer printings last)
+# --- and every displaced printing keeps a '(Legacy)' slot: the newest displaced entry
+# --- takes '(Legacy)', older ones shift up to '(Legacy 2)', '(Legacy 3)', ... A third
+# --- source used to overwrite the '(Legacy)' slot and lose the first printing entirely.
+# --- A saved sheet's lookup='X (Legacy)' must keep resolving to the same entry it did.
+
+def _write_sources(directory, **sources):
+    #one fake 5etools source file per source code
+    for code, entries in sources.items():
+        (directory / f'spells-{code}.json').write_text(json.dumps({'spell': entries}), encoding='utf-8')
+
+@pytest.fixture
+def spell_db(monkeypatch, tmp_path):
+    #point load_spells at a fake app dir and force a re-read; the real cache is restored afterwards
+    db = tmp_path / '5etools_spells'
+    db.mkdir()
+    monkeypatch.setattr(spells, 'app_dir', lambda: tmp_path)
+    monkeypatch.setattr(spells, '_spells_cache', None)
+    return db
+
+def test_two_source_collision_keeps_the_older_printing_as_legacy(spell_db):
+    #the designed phb/xphb case: the newer printing wins the plain key, the older
+    #one stays reachable at 'X (Legacy)' exactly as it always did
+    _write_sources(spell_db,
+                   saa=[{'name': 'Fire Bolt', 'tag': 'A'}],
+                   sab=[{'name': 'Fire Bolt', 'tag': 'B'}])
+    db = spells.load_spells()
+    assert db['Fire Bolt']['tag'] == 'B'
+    assert db['Fire Bolt (Legacy)']['tag'] == 'A'
+
+def test_three_source_collision_keeps_every_printing(spell_db):
+    #every displaced printing must keep a slot: the plain key holds the newest,
+    #'(Legacy)' holds the one displaced most recently (the value it held even before
+    #the cascade existed), and '(Legacy 2)' recovers the first
+    _write_sources(spell_db,
+                   saa=[{'name': 'Fire Bolt', 'tag': 'A'}],
+                   sab=[{'name': 'Fire Bolt', 'tag': 'B'}],
+                   sac=[{'name': 'Fire Bolt', 'tag': 'C'}])
+    db = spells.load_spells()
+    assert db['Fire Bolt']['tag'] == 'C'
+    assert db['Fire Bolt (Legacy)']['tag'] == 'B'
+    assert db['Fire Bolt (Legacy 2)']['tag'] == 'A'
+
+def test_a_real_legacy_named_spell_survives_a_later_collision(spell_db):
+    #a source publishing a spell literally named 'Fire Bolt (Legacy)': when the plain
+    #name collides later, the real entry shifts up instead of being clobbered
+    _write_sources(spell_db,
+                   saa=[{'name': 'Fire Bolt', 'tag': 'A'}, {'name': 'Fire Bolt (Legacy)', 'tag': 'REAL'}],
+                   sab=[{'name': 'Fire Bolt', 'tag': 'B'}])
+    db = spells.load_spells()
+    assert db['Fire Bolt']['tag'] == 'B'
+    assert db['Fire Bolt (Legacy)']['tag'] == 'A'  #the displaced printing takes the slot
+    assert db['Fire Bolt (Legacy 2)']['tag'] == 'REAL'
+
+def test_a_saved_legacy_lookup_resolves_to_the_same_entry(spell_db):
+    #a sheet saved against a three-source database stored lookup='Fire Bolt (Legacy)':
+    #Spell.load must resolve it to the same printing it would have resolved to before
+    #the cascade existed
+    _write_sources(spell_db,
+                   saa=[dict(WELL_FORMED, name='Fire Bolt', tag='A', level=1)],
+                   sab=[dict(WELL_FORMED, name='Fire Bolt', tag='B', level=3)],
+                   sac=[dict(WELL_FORMED, name='Fire Bolt', tag='C', level=5)])
+    db = spells.load_spells()
+    class _Owner:  #Spell.load only needs masterspellsdict
+        masterspellsdict = db
+    spell = Spell({'name': 'Fire Bolt', 'lookup': 'Fire Bolt (Legacy)', 'level': 1}, _Owner())
+    assert spell.level == 3  #B's level: the slot still resolves to the most recently displaced printing
