@@ -187,6 +187,30 @@ def test_showinfo_spell(loaded_character):
     assert spell.gui.dialog.windowTitle() == spell.name
     spell.gui.dialog.close()
 
+def test_showinfo_replaces_the_previous_popup(loaded_character):
+    # one popup per widget: clicking the info button again replaces the open
+    # popup instead of stacking a copy (the old window used to stay open,
+    # parentless, until the user closed every copy by hand)
+    ability = loaded_character.abilitylist[0]
+    ability.gui.show_info()
+    first = ability.gui.dialog
+    ability.gui.show_info()
+    assert ability.gui.dialog is not first
+    assert not first.isVisible()  # the replaced popup is closed
+    assert ability.gui.dialog.isVisible()
+    ability.gui.dialog.close()
+
+def test_edit_remove_reuses_one_popup(loaded_character):
+    # the Remove... explainer has static text: one popup is created on the first
+    # click and re-shown thereafter, instead of a new copy per click
+    c = loaded_character
+    c.gui.edit_remove()
+    first = c.gui.removedialog
+    assert first.isVisible()
+    c.gui.edit_remove()
+    assert c.gui.removedialog is first
+    first.close()
+
 
 # ---------------- move() with non-itemlist widgets in the layout ----------------
 
@@ -328,4 +352,25 @@ def test_cleared_casting_stat_resets_spells_header(character):
     c.caststat = ''
     c.update()
     assert c.gui.spellsPage.spellsHeader.text() == 'Casting ability: ?, Save DC: ?, Spell Attack Bonus: ?'
+
+# ---------------- passive skills render their score, not the modifier ----------------
+
+def test_passive_skills_display_their_score(character):
+    # a '(P)' entry renders the passive SCORE used at the table (10 + modifiers),
+    # while ordinary skills keep the '+d' modifier format; the training marker is
+    # retained on both, and an untrained passive still shows its base-10 score
+    c = character
+    c.show()
+    c.cstats['PRO'] = 2
+    c.update()
+    assert c.gui.mainPage.displayStats['Perception'].text() == 'Perception: +0'
+    assert c.gui.mainPage.displayStats['Perception (P)'].text() == 'Perception (P): 10'  # untrained
+    c.skills = ['Perception']
+    c.update()
+    assert c.gui.mainPage.displayStats['Perception'].text() == '*Perception: +2'
+    assert c.gui.mainPage.displayStats['Perception (P)'].text() == '*Perception (P): 12'
+    c.experts = ['Perception']
+    c.update()
+    assert c.gui.mainPage.displayStats['Perception'].text() == '**Perception: +4'
+    assert c.gui.mainPage.displayStats['Perception (P)'].text() == '**Perception (P): 14'
 

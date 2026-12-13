@@ -1,5 +1,6 @@
 """Tests for the character sheet's game-rule computations: rest semantics,
-dynamic (skill/score-based) ability maximums, and Jack of All Trades."""
+dynamic (skill/score-based) ability maximums, Jack of All Trades, and
+expertise-requires-proficiency."""
 from abilities import Ability
 from features import Feature
 from utilities import statmod
@@ -199,3 +200,31 @@ def test_jack_matching_accepts_hyphenated_and_case_variants(character):
         c.featurelist.remove(jack)
         c.update()
         assert c.cstats['Athleticsbonus'] == 0
+
+# ---------------- expertise requires proficiency ----------------
+
+def test_expertise_requires_proficiency(character):
+    #5e: expertise doubles a proficiency the character actually holds. An expert
+    #mark without proficiency earns nothing - it falls through to the Jack of All
+    #Trades branch like any other untrained skill, and no ** marker is shown. The
+    #passive entries follow the same rule through their base skill's name.
+    c = character
+    c.cstats['PRO'] = 4
+    c.experts = ['Athletics', 'Perception']  #expert marks with no proficiency
+    c.update()
+    assert c.cstats['Athleticsbonus'] == 0
+    assert c.cstats['Athleticsmark'] == ''
+    assert c.cstats['Perception (P)bonus'] == 0  #the passive follows the base skill
+    #proficiency earned: expertise applies, base skill and passive alike
+    c.skills = ['Athletics', 'Perception']
+    c.update()
+    assert c.cstats['Athleticsbonus'] == 8
+    assert c.cstats['Athleticsmark'] == '**'
+    assert c.cstats['Perception (P)bonus'] == 8
+    #proficiency lost again: the expert mark alone earns nothing; Jack of All
+    #Trades then grants its half, exactly as for an untrained skill
+    c.skills = []
+    c.featurelist.append(Feature({'name': 'Jack of All Trades', 'text': ''}, c))
+    c.update()
+    assert c.cstats['Athleticsbonus'] == 2
+    assert c.cstats['Athleticsmark'] == ''

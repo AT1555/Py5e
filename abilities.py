@@ -72,6 +72,10 @@ class Ability():
         if self.numleft>0: self.numleft-=1
         self.update()
     def unuse(self):
+        #deliberately unbounded: the use count is a flexible tracker, not capped at
+        #maxnum - uses granted mid-session (or counted differently than the sheet's
+        #maximum) can still be tracked, and a rest settles the count back to maxnum.
+        #Do not "fix" this by clamping to maxnum.
         self.numleft+=1
         self.update()
     def rest(self,resttype):

@@ -20,6 +20,7 @@ class ContextWidget(QWidget):
         self.movable=movable
         self.entity=None #the model object (Ability/Equipment/Feature/Item/Spell); set by the subclass
         self.guiLocation=None #the layout this widget is inserted into; set by the subclass
+        self.dialog=None #the info popup, created on first use; replaced on every re-click (see show_info)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
     def show_context_menu(self,pos):
@@ -52,6 +53,10 @@ class ContextWidget(QWidget):
         self.setParent(None)
         self.deleteLater()
     def show_info(self):
+        #one popup per widget: clicking the info button again replaces the open
+        #popup instead of stacking a copy (the old window used to stay open,
+        #parentless, until every copy was closed by hand)
+        if self.dialog is not None: self.dialog.close()
         self.dialog=PopupDialog(self.entity.name,self.entity.description) #descriptions carry real newlines now: no decoding needed
         self.dialog.show()
     def move(self,item,itemlist,layout,up=True):

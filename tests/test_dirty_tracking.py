@@ -291,3 +291,25 @@ def test_delete_feature_and_spell_marks_dirty(loaded_character):
     assert feature not in c.featurelist
     assert spell not in c.spellbookdict['0']
     assert c.gui.is_clean is False
+
+def test_delete_feature_cascades_once(loaded_character, monkeypatch):
+    # Feature.delete used to run TWO full cascades: disable() ends with c.update(),
+    # and delete() called c.update() again. The second was provably redundant - the
+    # feature was already out of featurelist and its mods already stripped before the
+    # first cascade ran, so AC, Jack of All Trades, skills, ability maximums, and
+    # every display were already recomputed - and it doubled the deletion's refresh
+    # work for nothing. One cascade is the complete post-delete refresh (the shape
+    # Equipment.delete already has); this pins the count so the duplicate cannot
+    # creep back.
+    c = loaded_character
+    feature = next(f for f in c.featurelist if len(f.mods) > 0)
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+    feature.gui.delete()
+    assert feature not in c.featurelist
+    assert c.gui.is_clean is False  # the single cascade still marks the sheet modified
+    assert len(calls) == 1

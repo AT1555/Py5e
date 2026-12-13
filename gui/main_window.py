@@ -41,6 +41,7 @@ class MainWindow(QMainWindow5e):
         self.resize(int(700*(c.fontsize/9)),int(800*(c.fontsize/9))) #700 is a guess for width, 800 perfectly fits all skills
         self.setWindowTitle('Py5e')
         self.is_clean=False #new (never-saved) sheets must confirm on close; character.load() marks the sheet clean, so an unmodified loaded sheet closes without a prompt
+        self.removedialog=None #the Edit > Remove... popup: created on first use, re-shown thereafter (static text)
 
         saveShortcut=QShortcut(QKeySequence("Ctrl+S"), self)
         saveShortcut.activated.connect(self.save)
@@ -142,7 +143,10 @@ class MainWindow(QMainWindow5e):
             if stat in self.c.savethrows: savebonus+=self.c.cstats['PRO']
             self.mainPage.displayStats[stat].setText(f"{stat}: {self.c.cstats[stat]} ({statmod(self.c.cstats[stat]):+d}) ({savebonus:+d})")
         for skill in self.c.allskills: #bonuses and training markers are computed by character.update(); display only
-            self.mainPage.displayStats[skill[0]].setText(f"{self.c.cstats[skill[0]+'mark']}{skill[0]}: {self.c.cstats[skill[0]+'bonus']:+d}")
+            bonus=self.c.cstats[skill[0]+'bonus']
+            if '(P)' in skill[0]: text=f'{10+bonus:d}' #a passive renders its true score (10 + modifiers) - the number used at the table - not the modifier component an ordinary skill shows
+            else: text=f'{bonus:+d}'
+            self.mainPage.displayStats[skill[0]].setText(f"{self.c.cstats[skill[0]+'mark']}{skill[0]}: {text}")
         if self.c.caststat!='': self.spellsPage.spellsHeader.setText(f"Casting ability: {statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}, Save DC: {8+statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}, Spell Attack Bonus: {statmod(self.c.cstats[self.c.caststat])+self.c.cstats['PRO']:+d}")
         else: self.spellsPage.spellsHeader.setText('Casting ability: ?, Save DC: ?, Spell Attack Bonus: ?') #cleared casting stat: reset to the placeholder instead of leaving the old modifier standing
         #remove and reconstruct land and profs in case of new ones added during editing
@@ -263,7 +267,9 @@ class MainWindow(QMainWindow5e):
         dialog=ColorDialog(self.c)
         if dialog.exec()==QDialog.Accepted: dialog.get_data()
     def edit_remove(self):
-        self.removedialog=PopupDialog('Remove...','To remove an Ability, Equipment, Feature, Item, or Spell, simply Right-Click that object and select "Delete" from the drop-down menu.')
+        #the text is static: one popup is created on the first click and re-shown
+        #thereafter, instead of a new copy stacking up per click
+        if self.removedialog is None: self.removedialog=PopupDialog('Remove...','To remove an Ability, Equipment, Feature, Item, or Spell, simply Right-Click that object and select "Delete" from the drop-down menu.')
         self.removedialog.show()
 
 class ColorDialog(QDialog5e):

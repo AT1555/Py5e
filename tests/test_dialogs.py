@@ -1,6 +1,7 @@
 """Tests for the shared dialog helpers (validate_name / validate_bonus_keys /
-add_button_box) and the entity-dialog constructors (EquipDialog/FeatureDialog
-now take the character first, matching AbilityDialog).
+add_button_box), the entity-dialog constructors (EquipDialog/FeatureDialog
+now take the character first, matching AbilityDialog), and the Edit Character
+dialog's expertise/proficiency pairing.
 """
 from unittest import mock
 
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import QDialogButtonBox
 from abilities import AbilityDialog
 from equipment import EquipDialog
 from features import Feature, FeatureDialog
+from gui.stats_dialog import StatsDialog
 from items import ItemDialog
 from spells import Spell, SpellDialog, load_spells
 
@@ -121,3 +123,27 @@ def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
     dialog = SpellDialog(spells, spell)
     assert dialog.lookup.currentText() == name
     assert dialog.get_data()['lookup'] == name
+
+# --- the Edit Character dialog: expertise requires proficiency (5e). Checking
+# --- Expert also checks Proficient, and unchecking Proficient clears Expert, so
+# --- the dialog cannot produce the pairing the model rule refuses to reward.
+
+def test_stats_dialog_expert_check_also_checks_proficiency(character, qapp):
+    dialog = StatsDialog(character)
+    dialog.experts['Athletics'].setChecked(True)
+    assert dialog.skills['Athletics'].isChecked()  # expertise implies proficiency
+    dialog.get_data()
+    assert 'Athletics' in character.skills
+    assert 'Athletics' in character.experts
+
+def test_stats_dialog_unchecking_proficiency_clears_expertise(character, qapp):
+    character.skills = ['Athletics']
+    character.experts = ['Athletics']
+    dialog = StatsDialog(character)  # both pre-filled from the sheet
+    assert dialog.skills['Athletics'].isChecked()
+    assert dialog.experts['Athletics'].isChecked()
+    dialog.skills['Athletics'].setChecked(False)
+    assert not dialog.experts['Athletics'].isChecked()  # losing proficiency loses the expert mark
+    dialog.get_data()
+    assert 'Athletics' not in character.skills
+    assert 'Athletics' not in character.experts

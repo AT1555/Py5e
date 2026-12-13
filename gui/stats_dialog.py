@@ -28,6 +28,14 @@ class StatsDialog(QDialog5e):
         for i in [j[0] for j in c.allskills]:
             if i in self.c.skills: self.skills[i].setChecked(True)
             if i in self.c.experts: self.experts[i].setChecked(True)            
+        #expertise requires proficiency (5e): checking Expert also checks
+        #Proficient, and unchecking Proficient clears Expert - the dialog cannot
+        #produce the pairing the model rule (character.update) refuses to reward.
+        #Wired after the pre-fill above, so the initial setChecked calls never fire
+        #the handlers.
+        for i in [j[0] for j in c.allskills]:
+            self.experts[i].toggled.connect(lambda checked,skill=i: self.on_expert_toggled(checked,skill))
+            self.skills[i].toggled.connect(lambda checked,skill=i: self.on_proficient_toggled(checked,skill))
         self.caststat=QComboBox()
         self.caststat.addItems(['','STR','DEX','CON','INT','WIS','CHA'])
         self.caststat.setCurrentText(self.c.caststat)
@@ -55,6 +63,12 @@ class StatsDialog(QDialog5e):
     def verify_data(self):
         if not self.validate_name('No character name provided.'): return
         self.accept()
+    def on_expert_toggled(self,checked,skill):
+        #expertise implies proficiency: the Expert mark cannot exist on its own
+        if checked: self.skills[skill].setChecked(True)
+    def on_proficient_toggled(self,checked,skill):
+        #...and losing the proficiency loses the Expert mark with it
+        if not checked: self.experts[skill].setChecked(False)
     def get_data(self):
         self.c.name=self.name.text().strip()
         self.c.class_name=self.class_name.text().strip()

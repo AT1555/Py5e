@@ -23,8 +23,11 @@ class Feature():
         self.gui=FeatureWidget(self)
     def delete(self):
         self.c.featurelist.remove(self)
+        #disable() strips the mods and cascades once: the feature is already out of
+        #featurelist, so that single cascade is the complete post-delete refresh (AC,
+        #Jack of All Trades, skills, ability maximums, displays) - a second c.update()
+        #here used to recompute the identical state for nothing
         self.disable()
-        self.c.update()
     def enable(self):
         for mod in self.mods:
             if mod[0]!='AC': self.c.cstats[mod[0]]+=mod[1] #AC is derived: Character.recompute_ac() owns it (AC mods are enumerated there, not applied here)

@@ -101,10 +101,16 @@ class Character():
             bonus=self.cstats[skill[0]]
             if '(P)' in skill[0]: bonus+=self.cstats[skill[0].replace(' (P)','')]
             bonus+=statmod(self.cstats[skill[1]])
-            if skill[0] in self.experts or skill[0].replace(' (P)','') in self.experts: 
+            #expertise doubles a proficiency the character actually holds (5e): an
+            #expert mark without proficiency earns nothing and falls through to the
+            #Jack branch like any other untrained skill. The passive entries follow
+            #the same rule through their base skill's name.
+            proficient=skill[0] in self.skills or skill[0].replace(' (P)','') in self.skills
+            expert=skill[0] in self.experts or skill[0].replace(' (P)','') in self.experts
+            if expert and proficient:
                 bonus+=2*self.cstats['PRO']
                 training+='**'
-            elif skill[0] in self.skills or skill[0].replace(' (P)','') in self.skills: 
+            elif proficient:
                 bonus+=self.cstats['PRO']
                 training+='*'
             elif hasjack: bonus+=self.cstats['PRO']//2
