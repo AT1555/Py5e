@@ -80,11 +80,16 @@ def test_short_rest_does_not_heal_or_clear_temp_hp(character):
     assert c.stats['TEMPHP'] == 5
 
 
-def test_rest_cascades_only_for_abilities_that_refill(character, monkeypatch):
-    # Ability.rest used to run a full Character.update cascade for EVERY ability on
-    # every rest pass, even ones already full or of a different rest type (a Long
-    # Rest on a 15-ability sheet ran ~31 cascades). Only a refill needs to cascade;
-    # Character.rest() ends with one update() that refreshes everything.
+def test_long_rest_cascades_once_however_many_abilities_refill(character, monkeypatch):
+    # Ability.rest used to run a full Character.update cascade for every refilled
+    # ability (the old-old code ran one for EVERY ability on every pass; the
+    # December cleanup halved that, but a Long Rest still ran one per refill: a
+    # 15-ability sheet paid ~12). Character.rest() ends with one update() that
+    # refreshes everything, so the per-ability cascades were redundant: the only
+    # thing they uniquely provided was repainting the refilled ability's own
+    # buttons (the cascade's ability loop repaints only when the MAX changed).
+    # Ability.update() now repaints itself and marks dirty WITHOUT cascading, so a
+    # rest - however many abilities it refills - runs exactly one cascade.
     c = character
     c.show()
     sr = _make_ability(c, 'Second Wind', 2, 'SR')
@@ -103,7 +108,70 @@ def test_rest_cascades_only_for_abilities_that_refill(character, monkeypatch):
     assert sr.numleft == 2  # refilled on the SR pass of the Long Rest
     assert lr.numleft == 3
     assert full.numleft == 2
-    assert len(calls) == 3  # two refills + the final update; the old code ran 7 (3 abilities x 2 passes + 1)
+    assert len(calls) == 1  # the final update only: the refills repaint themselves
+    assert sr.gui.infoButton.text() == '2/2: Second Wind'  # the refill is painted, not just stored
+
+
+# ---------------- abilities maintain themselves without cascading ----------------
+
+def test_ability_use_unuse_repaint_and_dirty_without_cascading(character, monkeypatch):
+    #use/unuse change only the ability's own saved count - nothing derived from
+    #cstats - so they repaint their buttons and mark the sheet dirty. The full
+    #cascade they used to run rebuilt every label on the sheet for a number only
+    #this ability displays.
+    character.show()
+    calls = []
+    real_update = character.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(character, 'update', counting_update)
+    ability = _make_ability(character, 'Lucky', 3, 'SR')
+    ability.numleft = 3
+    ability.refresh_display()
+    calls.clear()
+    character.gui.is_clean = True
+    ability.use()
+    assert ability.numleft == 2
+    assert len(calls) == 0  # no cascade: nothing derived changed
+    assert character.gui.is_clean is False  # the count is saved data: the sheet is dirty
+    assert ability.gui.infoButton.text() == '2/3: Lucky'  # repainted
+    ability.unuse()
+    assert ability.numleft == 3
+    assert len(calls) == 0
+    assert character.gui.is_clean is False
+    assert ability.gui.infoButton.text() == '3/3: Lucky'
+
+
+def test_ability_edit_repaint_and_dirty_without_cascading(character, monkeypatch):
+    #editing an ability changes only its own saved data (name/max/rest type):
+    #recompute its maximum, repaint, mark dirty - no full cascade. (Nothing
+    #elsewhere on the sheet derives from an ability's existence.)
+    import abilities as abilities_module
+    from PySide6.QtWidgets import QDialog
+    character.show()
+    calls = []
+    real_update = character.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(character, 'update', counting_update)
+    ability = _make_ability(character, 'Lucky', 3, 'SR')
+    ability.numleft = 1
+    ability.refresh_display()
+    calls.clear()
+    character.gui.is_clean = True
+    class StubAbilityDialog:
+        def __init__(self, c, oldAbility=None): pass
+        def exec(self): return QDialog.Accepted
+        def get_data(self): return {'name': 'Fortune', 'max': '5', 'rest': 'LR', 'spellslot': False, 'text': ''}
+    monkeypatch.setattr(abilities_module, 'AbilityDialog', StubAbilityDialog)
+    ability.gui.edit()
+    assert ability.name == 'Fortune'
+    assert ability.maxnum == 5
+    assert len(calls) == 0  # no cascade: nothing derived changed
+    assert character.gui.is_clean is False  # the edit changes saved data
+    assert ability.gui.infoButton.text() == '1/5: Fortune'  # repainted with the new max/name
 
 
 # ---------------- dynamic maximums ----------------
@@ -228,3 +296,23 @@ def test_expertise_requires_proficiency(character):
     c.update()
     assert c.cstats['Athleticsbonus'] == 2
     assert c.cstats['Athleticsmark'] == ''
+
+
+# ---------------- construction applies silently ----------------
+
+def test_feature_construction_applies_mods_without_cascading(character, monkeypatch):
+    #rule: constructors apply their mods silently; the caller settles. Feature's
+    #constructor cascaded through enable(), so every feature construction - every
+    #feature on a sheet load, every new feature - ran a full cascade the caller's
+    #own update() was about to repeat anyway.
+    calls = []
+    real_update = character.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(character, 'update', counting_update)
+    base = character.cstats['MAXHP']
+    feat = Feature({'name': 'Tough', 'mods': ['MAXHP:+5'], 'text': ''}, character)
+    character.featurelist.append(feat)
+    assert character.cstats['MAXHP'] == base + 5  # the mods applied at construction...
+    assert len(calls) == 0  # ...silently: the caller settles with its own cascade

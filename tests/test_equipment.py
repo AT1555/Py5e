@@ -284,6 +284,25 @@ def test_full_field_item_loads_every_field(character):
     e.disable() #revert the mods so the character's cstats stay clean
 
 
+def test_equipment_construction_applies_mods_without_cascading(character, monkeypatch):
+    #the same rule on the equipment side: an item constructed already equipped (the
+    #file-load path) applies its mods silently. Equipment.load cascaded through
+    #enable(), running one full cascade per equipped item during load - the caller's
+    #final update() settled everything anyway.
+    calls = []
+    real_update = character.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(character, 'update', counting_update)
+    base = character.cstats['STR']
+    e = Equipment({'name': 'Gauntlets', 'mods': ['STR:+2'], 'equipped': True}, character)
+    character.equiplist.append(e)
+    assert e.equipped is True
+    assert character.cstats['STR'] == base + 2  # the mods applied at construction...
+    assert len(calls) == 0  # ...silently: the caller settles
+
+
 # --- derived display refresh: Character.update() refreshes every equipment item's
 # --- info button (to-hit/damage derive from cstats: the scaling stat and PRO), so a
 # --- stat change from anywhere - character edit, feature add/edit, equip toggle -

@@ -32,7 +32,11 @@ class Equipment():
             self.text=equipdict['text']
             self.description=self.text
         else: self.text=''; self.description='(No Description)'
-        if self.equipped: self.enable()
+        #constructors apply their mods silently: the caller settles (Character.load
+        #ends with one update(); the edit flow runs its own single cascade). The
+        #cascade here used to fire once per equipped item on load - always redundant,
+        #because the caller's own cascade recomputes everything
+        if self.equipped: self.enable(refresh=False)
     def refresh_display(self):
         #the display half of the refresh: rebuild this item's info button (name, mods,
         #to-hit/damage derived from the CURRENT cstats - the scaling stat and PRO) and
@@ -131,9 +135,9 @@ class EquipWidget(ContextWidget):
                 self.entity.refresh_display()
                 self.entity.c.mark_dirty()
     def move_up(self):
-        if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=True): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=True): self.entity.c.mark_dirty()
     def move_down(self):
-        if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=False): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=False): self.entity.c.mark_dirty()
 
 class EquipDialog(QDialog5e):
     def __init__(self,c,oldEquip=None):

@@ -117,7 +117,10 @@ class Spell():
         self.update()
     def delete(self):
         self.c.spellbookdict[str(self.level)].remove(self)
-        self.c.update()
+        #a spell contributes nothing derived from cstats and the widget was already
+        #torn down by ContextWidget.delete before this runs: the deletion is saved
+        #data, so mark dirty instead of cascading (the Ability/Item delete shape)
+        self.c.mark_dirty()
     def save(self):
         #canonical document shape (see sheetfile.py); prep is a real bool now
         return {'name':self.name,'lookup':self.lookup,'level':self.level,'prep':bool(self.prep),'text':self.text}
@@ -149,11 +152,11 @@ class SpellWidget(ContextWidget):
                 self.guiLocation.removeWidget(self)
                 self.guiLocation=newLocation
                 newLocation.insertWidget(newLocation.count(),self)
-            self.entity.c.update()
+            self.entity.c.mark_dirty() #a spell edit changes only saved data and the widget repainted itself above (name text, column move): dirty-mark instead of cascading
     def move_up(self):
-        if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=True): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=True): self.entity.c.mark_dirty()
     def move_down(self):
-        if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=False): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=False): self.entity.c.mark_dirty()
 
 class SpellDialog(QDialog5e):
     def __init__(self,masterspellsdict,oldSpell=None):

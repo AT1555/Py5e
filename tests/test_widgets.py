@@ -307,6 +307,28 @@ def test_spell_edit_cancel_does_not_mark_dirty(loaded_character, monkeypatch):
     assert not c.gui.windowTitle().startswith('*')
 
 
+def test_spell_edit_marks_dirty_without_cascading(loaded_character, monkeypatch):
+    # a spell edit changes only saved data (name/level/lookup/text) - nothing
+    # derived from cstats - and the widget paints itself (name text, column move
+    # on a level change), so the edit ends with a dirty mark instead of the full
+    # cascade it used to run just to set the flag
+    c = loaded_character
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+    c.gui.is_clean = True
+    spell = c.spellbookdict['0'][0]
+    _stub_spell_dialog(monkeypatch, QDialog.Accepted,
+                       {'name': 'Renamed Cantrip', 'level': 0, 'lookup': '', 'text': ''})
+    spell.gui.edit()
+    assert spell.name == 'Renamed Cantrip'
+    assert len(calls) == 0  # no cascade: nothing derived changed
+    assert c.gui.is_clean is False  # the edit changes saved data: dirty
+
+
 # ---------------- refresh: boundary moves and the spells header ----------------
 
 def test_boundary_moves_do_not_refresh_or_dirty(loaded_character):
@@ -338,6 +360,114 @@ def test_boundary_moves_do_not_refresh_or_dirty(loaded_character):
     # a real move still marks the sheet modified
     c.gui.is_clean = True
     c.abilitylist[0].gui.move_down()
+    assert c.gui.is_clean is False
+
+
+def test_successful_moves_dirty_without_cascading(loaded_character, monkeypatch):
+    # a successful move reorders saved data (the order is what gets saved) and its
+    # widget is re-laid-out by ContextWidget.move itself - nothing derived from
+    # cstats changes - yet every move used to end with a full cascade just to set
+    # the dirty flag. Moves now end with the dirty mark: zero cascades, sheet
+    # modified, for all five entity types.
+    c = loaded_character
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+    moves = [
+        c.abilitylist[1].gui.move_up,
+        c.equiplist[1].gui.move_up,
+        c.featurelist[1].gui.move_up,
+        c.inventorylist[1].gui.move_up,
+        c.spellbookdict['0'][1].gui.move_up,
+    ]
+    for move in moves:
+        c.gui.is_clean = True
+        calls.clear()
+        move()
+        assert len(calls) == 0  # no cascade: nothing derived changed
+        assert c.gui.is_clean is False  # the new order is saved data: dirty
+
+
+# ---------------- new-entity flows ----------------
+
+def test_new_entity_flows_cascade_only_for_features(loaded_character, monkeypatch):
+    # rule: a new entity cascades only when it changes something derived from
+    # cstats. A new FEATURE applies stat mods, so its flow ends with the one
+    # cascade that settles them; a new ability, item, unequipped equipment, or
+    # spell changes nothing derived - their widgets paint themselves in show() -
+    # so those flows end with a dirty mark instead. The four used to run a full
+    # cascade just to set the flag.
+    c = loaded_character
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+
+    def stub_dialog(target, data):
+        class Stub:
+            def __init__(self, *args): pass
+            def exec(self): return QDialog.Accepted
+            def get_data(self): return data
+        monkeypatch.setattr(target, Stub)
+
+    stub_dialog('gui.main_window.AbilityDialog', {'name': 'NewAbil', 'max': '3', 'rest': 'LR', 'spellslot': False, 'text': ''})
+    stub_dialog('gui.main_window.ItemDialog', {'name': 'NewItem', 'quantity': 1, 'text': ''})
+    stub_dialog('gui.main_window.EquipDialog', {'name': 'NewEquip', 'mods': [], 'prof': False, 'text': ''})
+    stub_dialog('gui.main_window.SpellDialog', {'name': 'NewSpell', 'level': 0, 'lookup': '', 'text': ''})
+    stub_dialog('gui.main_window.FeatureDialog', {'name': 'NewFeat', 'mods': ['STR:+1'], 'text': ''})
+
+    # ability: nothing derived -> dirty only, widget inserted
+    n_abilities = len(c.abilitylist)
+    c.gui.is_clean = True
+    calls.clear()
+    c.gui.new_ability()
+    assert len(c.abilitylist) == n_abilities + 1
+    assert c.abilitylist[-1].gui in widget_order(c.gui.mainPage.cAbilityLayout, AbilityWidget)
+    assert len(calls) == 0
+    assert c.gui.is_clean is False
+
+    # item: nothing derived -> dirty only, widget inserted
+    n_items = len(c.inventorylist)
+    c.gui.is_clean = True
+    calls.clear()
+    c.gui.new_item()
+    assert len(c.inventorylist) == n_items + 1
+    assert len(calls) == 0
+    assert c.gui.is_clean is False
+
+    # equipment (unequipped): nothing derived -> dirty only, widget inserted
+    n_equips = len(c.equiplist)
+    c.gui.is_clean = True
+    calls.clear()
+    c.gui.new_equip()
+    assert len(c.equiplist) == n_equips + 1
+    assert c.equiplist[-1].gui in widget_order(c.gui.mainPage.cEquipLayout, EquipWidget)
+    assert len(calls) == 0
+    assert c.gui.is_clean is False
+
+    # spell: nothing derived -> dirty only, widget inserted
+    n_spells = len(c.spellbookdict['0'])
+    c.gui.is_clean = True
+    calls.clear()
+    c.gui.new_spell()
+    assert len(c.spellbookdict['0']) == n_spells + 1
+    assert len(calls) == 0
+    assert c.gui.is_clean is False
+
+    # feature: applies stat mods -> exactly one cascade settles them
+    n_features = len(c.featurelist)
+    str_before = c.cstats['STR']
+    c.gui.is_clean = True
+    calls.clear()
+    c.gui.new_feature()
+    assert len(c.featurelist) == n_features + 1
+    assert c.cstats['STR'] == str_before + 1  # the mod applied
+    assert len(calls) == 1  # the flow's single settling cascade
     assert c.gui.is_clean is False
 
 

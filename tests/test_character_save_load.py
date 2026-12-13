@@ -314,3 +314,38 @@ def test_legacy_stringified_negative_max_floors_at_zero(tmp_path, qapp):
     c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()
+
+
+def test_load_cascades_once(qapp, monkeypatch):
+    #rule: construction applies silently; load ends with exactly one cascade.
+    #Feature.__init__ and Equipment.load (for equipped items) each cascaded once, so
+    #loading the bundled sheet ran a full cascade for every feature and every equipped
+    #item on top of the final update() - all of them redundant, since that final
+    #cascade recomputes everything anyway. The load must end with exactly one
+    #cascade, and that cascade must have settled the whole derived state.
+    from character import Character
+    from pathlib import Path
+    calls = []
+    c = Character('TEST')
+    real = c.update
+    def counting_update():
+        calls.append(1)
+        real()
+    monkeypatch.setattr(c, 'update', counting_update)
+    c.load(str(Path(__file__).parent / 'TestCharacter_legacy.5e'))
+    qapp.processEvents()
+    assert len(calls) == 1  # the final cascade only: construction was silent
+    #the one cascade settled everything: an extra update() changes nothing
+    before = dict(c.cstats)
+    labels = {k: w.text() for k, w in c.gui.mainPage.displayStats.items()}
+    hp_label = c.gui.mainPage.displayHP.text()
+    ac_label = c.gui.mainPage.displayACSpeed.text()
+    real()
+    qapp.processEvents()
+    assert c.cstats == before
+    assert {k: w.text() for k, w in c.gui.mainPage.displayStats.items()} == labels
+    assert c.gui.mainPage.displayHP.text() == hp_label
+    assert c.gui.mainPage.displayACSpeed.text() == ac_label
+    c.gui.is_clean = True
+    c.gui.close()
+    qapp.processEvents()

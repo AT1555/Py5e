@@ -10,7 +10,11 @@ class Feature():
         self.description='(No Description)'
         self.text=''
         self.load(featdict)
-        self.enable()
+        #constructors apply their mods silently: the caller settles (Character.load
+        #ends with one update(); MainWindow.new_feature appends, shows, then updates).
+        #The cascade here used to fire once per feature on load and per new feature -
+        #always redundant, because the caller's own cascade recomputes everything
+        self.enable(refresh=False)
     def load(self,featdict):
         #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text
         if 'name' in featdict: self.name=featdict['name']
@@ -65,9 +69,9 @@ class FeatureWidget(ContextWidget):
             self.entity.enable(refresh=False)
             self.entity.c.update()
     def move_up(self):
-        if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=True): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=True): self.entity.c.mark_dirty()
     def move_down(self):
-        if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=False): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=False): self.entity.c.mark_dirty()
 
 class FeatureDialog(QDialog5e):
     def __init__(self,c,oldFeature=None):

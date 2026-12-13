@@ -65,9 +65,17 @@ class Ability():
             if self.spellslot: self.spellgui.useButton.setEnabled(True)
             self.gui.useButton.setEnabled(True)
     def update(self):
+        #rule: this method runs whenever the ability's OWN saved data changed (use,
+        #unuse, edit, a rest refill) - none of which alters anything derived from
+        #cstats - so it repaints itself and marks the sheet dirty WITHOUT cascading.
+        #The cascade it used to run rebuilt every label on the sheet for a number
+        #only this ability displays, and made a Long Rest pay one full cascade per
+        #refilled ability. The repaint below is the load-bearing part: the ability
+        #loop in Character.update() repaints only when the MAX changed, so use-count
+        #changes (numleft) are painted nowhere else.
         self.recompute_max()
         self.refresh_display()
-        self.c.update()
+        self.c.mark_dirty()
     def use(self):
         if self.numleft>0: self.numleft-=1
         self.update()
@@ -133,9 +141,9 @@ class AbilityWidget(ContextWidget):
             self.entity.load(newDict)
             self.entity.update()
     def move_up(self):
-        if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=True): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=True): self.entity.c.mark_dirty()
     def move_down(self):
-        if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=False): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=False): self.entity.c.mark_dirty()
 
 class AbilityDialog(QDialog5e):
     def __init__(self,c,oldAbility=None):

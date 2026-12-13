@@ -86,6 +86,19 @@ class Character():
         self.gui=MainWindow(self)
         self.gui.show()
         self.gui.show_content()
+    #the cascade contract - the rules every operation follows (count-pinned by tests):
+    #1. settle once: an operation runs at most one cascade, at its end, after every
+    #   state change is in - nothing cascades mid-operation (a mid-operation cascade
+    #   clamps HP against transient state and its work is discarded by the final one)
+    #2. cascade only for derived-state changes: a cascade is warranted iff the
+    #   operation changed something derived from cstats (stats, mods, the feature
+    #   list, equip state, skills/experts/PRO/caststat). Every other saved-data
+    #   change ends in mark_dirty() instead: moves, stat-free deletions and spell
+    #   edits, ability use/edit, the font size, new non-stat entities
+    #3. construction applies silently: constructors/load apply their mods without
+    #   cascading; the caller settles (load ends with the one update() below)
+    #a cascade always ends dirty-marking the sheet (gui.update): derived-state
+    #changes always come with saved-data changes, so the two never diverge
     def update(self):
         if self.stats['HP']>self.cstats['MAXHP']: self.stats['HP']=self.cstats['MAXHP']
         if self.stats['HP']<0: self.stats['HP']=0 #HP floors at 0 rather than going negative
@@ -140,7 +153,11 @@ class Character():
             ac+=equip.ac_contribution(dexmod)
         self.cstats['AC']=ac
     def mark_dirty(self):
-        #the sheet's saved data changed in a way that does not need a full refresh (quick toggles, quantity edits, notes text); mark it modified so closing asks to save
+        #the sheet's saved data changed in a way that does not need a full refresh
+        #(quick toggles, quantity edits, notes text, reorders, stat-free deletions,
+        #ability self-changes): mark it modified so closing asks to save. This is the
+        #ending for every operation that changed saved data without changing anything
+        #derived from cstats - see the cascade contract on update() above
         if self.gui is not None: self.gui.mark_dirty()
     def rest(self,resttype):
         if resttype=='LR': resttype=['LR','SR']
@@ -152,6 +169,11 @@ class Character():
                 self.stats['HP']=self.cstats['MAXHP'] #restore to the current (modified) max, matching the cap in update()
         self.update()
     def save(self,filepath):
+        #settle before writing: the one deliberate exception to rule 2. Every mutation
+        #path already settles or dirty-marks, so this cascade is redundant today - but
+        #save is where the model is observed (written), and the defensive settle is
+        #cheap insurance against a future unsettled mutation. (It dirty-marks via
+        #gui.update(); the successful write below cleans the sheet again.)
         self.update()
         #the sheet is written as TOML by sheetfile.save() (atomic: temp file, fsync,
         #rename - see that function for why). The document is the canonical shape both

@@ -281,8 +281,9 @@ def test_delete_backpack_item_marks_dirty(loaded_character):
 
 
 def test_delete_feature_and_spell_marks_dirty(loaded_character):
-    # these get dirty-marked via their update cascades; these tests pin the contract
-    # regardless of mechanism, so a future refactor cannot drop it silently
+    # both dirty-mark on delete; these tests pin the contract regardless of
+    # mechanism (the feature's via its update cascade, the spell's via an explicit
+    # mark_dirty), so a future refactor cannot drop it silently
     c = loaded_character
     feature = c.featurelist[0]
     feature.gui.delete()
@@ -313,3 +314,23 @@ def test_delete_feature_cascades_once(loaded_character, monkeypatch):
     assert feature not in c.featurelist
     assert c.gui.is_clean is False  # the single cascade still marks the sheet modified
     assert len(calls) == 1
+
+def test_delete_spell_marks_dirty_without_cascading(loaded_character, monkeypatch):
+    # a spell contributes nothing derived from cstats, and its widget is already
+    # torn down before the model delete runs (ContextWidget.delete), so the delete
+    # ends with a dirty mark instead of a cascade - matching the Ability/Item/
+    # unequipped-equipment delete shape. (Features and equipped equipment keep
+    # their one cascade: their mods really are in cstats.)
+    c = loaded_character
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+    spell = c.spellbookdict['0'][0]
+    c.gui.is_clean = True
+    spell.gui.delete()
+    assert spell not in c.spellbookdict['0']
+    assert len(calls) == 0  # no cascade: nothing derived changed
+    assert c.gui.is_clean is False  # the deletion is saved data: dirty

@@ -267,3 +267,26 @@ def test_font_change_rescales_the_session_theme(loaded_character, qapp, monkeypa
     assert 'width: 39px;' in sheet  # checkbox indicator: 13 x 27/9
     assert 'width: 42px;' in sheet  # vertical scrollbar: 14 x 27/9
     assert c.gui.is_clean is False  # fontsize is saved data: the sheet is dirty now
+
+
+def test_font_edit_marks_dirty_without_cascading(loaded_character, monkeypatch):
+    # changing the font size changes nothing derived from cstats - every label
+    # repaints through QApplication.setFont and the theme rescale - so the flow
+    # ends with a dirty mark instead of the full cascade it used to run just to
+    # set the flag (fontsize is saved data)
+    c = loaded_character
+    old_font = QApplication.font()  # set_font changes the app-wide font: restore it afterwards
+    monkeypatch.setattr('gui.main_window.QInputDialog.getInt', lambda *args, **kwargs: (12, True))
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+    c.gui.is_clean = True
+    try:
+        c.gui.edit_font()
+    finally:
+        QApplication.setFont(old_font)
+    assert len(calls) == 0  # no cascade: nothing derived changed
+    assert c.gui.is_clean is False  # fontsize is saved data: dirty

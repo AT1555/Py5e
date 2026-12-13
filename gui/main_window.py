@@ -229,26 +229,30 @@ class MainWindow(QMainWindow5e):
         if dialog.exec()==QDialog.Accepted:
             self.c.abilitylist.append(Ability(dialog.get_data(),self.c))
             self.c.abilitylist[-1].show()
-            self.c.update()
+            self.c.mark_dirty() #nothing derived from cstats changed (the widget painted itself in show()): the addition is saved data, so dirty-mark instead of cascading
     def new_item(self):
         dialog=ItemDialog()
         if dialog.exec()==QDialog.Accepted:
             self.c.inventorylist.append(Item(dialog.get_data(),self.c))
             self.c.inventorylist[-1].show()
-            self.c.update()
+            self.c.mark_dirty() #nothing derived from cstats changed: dirty-mark instead of cascading (see new_ability)
     def new_equip(self):
         dialog=EquipDialog(self.c)
         if dialog.exec()==QDialog.Accepted:
             self.c.equiplist.append(Equipment(dialog.get_data(),self.c))
             self.c.equiplist[-1].show()
-            self.c.update()
+            #a new item is always unequipped (the dialog never emits the key), so its
+            #mods are not in cstats: nothing derived changed - dirty-mark instead of
+            #cascading (see new_ability). Toggling it on later does cascade, correctly,
+            #because its mods then enter cstats
+            self.c.mark_dirty()
     def new_spell(self):
         dialog=SpellDialog(self.c.masterspellsdict)
         if dialog.exec()==QDialog.Accepted:
             temp=Spell(dialog.get_data(),self.c)
             self.c.spellbookdict[str(temp.level)].append(temp)
             self.c.spellbookdict[str(temp.level)][-1].show()
-            self.c.update()
+            self.c.mark_dirty() #a spell contributes nothing derived: dirty-mark instead of cascading (see new_ability)
     def edit_character(self):
         dialog=StatsDialog(self.c)
         if dialog.exec()==QDialog.Accepted: dialog.get_data()
@@ -258,7 +262,7 @@ class MainWindow(QMainWindow5e):
             self.set_font(fontSize)
             self.c.fontsize=fontSize
             apply_theme(self.c) #rescale the session theme with the new font size: the theme's fixed pixel dimensions (spin buttons, scrollbars, indicators) track fontsize/9 (see apply_theme), and without this they keep the old scale until relaunch - the same re-application the Colors dialog does
-            self.c.update()
+            self.c.mark_dirty() #fontsize is saved data: mark modified. The font change itself repaints every label through QApplication.setFont and the theme rescale - nothing derived from cstats changed, so no cascade
     def set_font(self,fontsize):
         font=QApplication.font()
         font.setPointSize(fontsize)

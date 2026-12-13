@@ -61,8 +61,9 @@ class ContextWidget(QWidget):
         self.dialog.show()
     def move(self,item,itemlist,layout,up=True):
         #returns True when the item actually moved, False on a boundary no-op, so the
-        #callers can skip the refresh cascade a no-op doesn't need (and shouldn't trigger:
-        #a cascade also dirty-marks the sheet)
+        #callers can skip the refresh and dirty mark a no-op doesn't need. A real move
+        #reorders saved data and rebuilds the layout (rebuild_layout below); nothing
+        #derived from cstats changes, so the callers mark dirty instead of cascading
         idx=itemlist.index(item)
         if up:
             if idx==0: return False
