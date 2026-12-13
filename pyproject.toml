@@ -3,7 +3,7 @@
 # dependency source of truth.
 
 [tool.ruff]
-target-version = "py314" # matches the CI Python version
+target-version = "py315" # matches the CI Python version
 
 [tool.ruff.lint]
 # Correctness-focused selection, lint-only (no formatter: the dense house style
