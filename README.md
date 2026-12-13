@@ -21,7 +21,7 @@ It is written in Python with the Qt (PySide6) toolkit and ships as a fully self-
 
 Py5e is a standalone executable. Place it in a folder you can write to and run it - that's all there is to it.
 
-> **Keep Py5e in a writable folder.** At startup Py5e downloads current spell data and, when a newer version is available, the update itself into the folder it was launched from. Running it from a protected location such as *Program Files* will break automatic updates.
+> **Keep Py5e in a writable folder.** At startup Py5e downloads current spell data and, when a newer version is available, the update itself into the folder Py5e is installed in. Running it from a protected location such as *Program Files* will break automatic updates.
 
 ## Using Py5e
 
@@ -47,7 +47,7 @@ Right-click any ability, piece of equipment, feature, item, or spell to **Edit**
 
 ## Character files
 
-Each character lives in a single `.5e` file - a plain-text, human-readable TOML document: character details, then abilities, equipment, features, spells, and inventory as tables, plus a notes block. Because they're just text, you can back them up, keep them in version control, or hand-edit them in any text editor. Older `.5e` files in the previous format keep loading, and upgrade themselves the first time you save them. Sheets are saved to the folder Py5e was launched from.
+Each character lives in a single `.5e` file - a plain-text, human-readable TOML document: character details, then abilities, equipment, features, spells, and inventory as tables, plus a notes block. Because they're just text, you can back them up, keep them in version control, or hand-edit them in any text editor. Older `.5e` files in the previous format keep loading, and upgrade themselves the first time you save them. Sheets are saved to the folder Py5e lives in; Save As... proposes that folder (or the current sheet's folder) by default.
 
 ## Technical notes
 

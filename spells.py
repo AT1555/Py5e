@@ -1,8 +1,7 @@
-from glob import glob
 import json
 from pathlib import Path
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import numsuffix, valid_spell_level
+from utilities import numsuffix, valid_spell_level, app_dir
 from spelltext import render_entries, level_school_to_full, time_to_full, range_to_full, components_to_full, duration_to_full
 from crashlog import write_crash
 from PySide6.QtWidgets import QPushButton, QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox, QTextEdit
@@ -27,7 +26,7 @@ def load_spells():
     global _spells_cache
     if _spells_cache is not None: return _spells_cache
     masterspellsdict={}
-    files=sorted(glob('5etools_spells/spells*.json'))
+    files=sorted((app_dir() / '5etools_spells').glob('spells*.json'))  #the cache lives next to the app, not wherever the process was launched from
     ordered=[f for f in files if _source_code(f) not in REPRINT_PRIORITY]
     for code in REPRINT_PRIORITY: ordered+=[f for f in files if _source_code(f)==code] #priority sources load last, in list order
     for spellfile in ordered:

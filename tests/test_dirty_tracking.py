@@ -203,6 +203,38 @@ def test_save_and_quit_closes_on_a_successful_save(loaded_character, tmp_path, m
     assert prompts==[]  # a clean sheet closes without a prompt
     assert c.gui.is_clean is True
 
+# ---------------- the Save As dialog's proposed folder ----------------
+#
+# Save As... proposes the folder the sheet already lives in, so re-saving in place
+# (or saving a copy beside it) never requires hunting through the dialog. A
+# never-saved sheet (no filepath yet) defaults to Py5e's own folder.
+
+def test_save_as_proposes_the_sheets_own_folder(loaded_character, monkeypatch):
+    from pathlib import Path
+    import gui.main_window as main_window_module
+    c = loaded_character
+    proposed=[]
+    def fake_get_save(*args, **kwargs):
+        proposed.append(args[2])  # the directory argument of getSaveFileName
+        return ('', '')  # cancel: nothing is written
+    monkeypatch.setattr(main_window_module.QFileDialog, 'getSaveFileName', fake_get_save)
+    c.gui.save_as()
+    assert proposed == [str(Path(c.filepath).parent)]  # the tests/ folder the sheet lives in
+    assert c.filepath.endswith('TestCharacter_legacy.5e')  # canceling changes nothing
+
+def test_save_as_proposes_the_app_dir_for_a_never_saved_sheet(loaded_character, monkeypatch, tmp_path):
+    import gui.main_window as main_window_module
+    c = loaded_character
+    c.filepath = None  # a never-saved sheet
+    monkeypatch.setattr(main_window_module, 'app_dir', lambda: tmp_path)
+    proposed=[]
+    def fake_get_save(*args, **kwargs):
+        proposed.append(args[2])
+        return ('', '')  # cancel: nothing is written
+    monkeypatch.setattr(main_window_module.QFileDialog, 'getSaveFileName', fake_get_save)
+    c.gui.save_as()
+    assert proposed == [str(tmp_path)]  # Py5e's own folder
+
 
 # ---------------- deletion marks the sheet modified ----------------
 #

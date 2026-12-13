@@ -1,3 +1,5 @@
+import os
+
 from PySide6.QtGui import QAction, QKeySequence, QShortcut, QColor
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QTabWidget, QLabel, QFileDialog, QMessageBox, QDialog, QInputDialog, QColorDialog, QPushButton, QFormLayout
 from PySide6.QtCore import Qt
@@ -15,7 +17,7 @@ from gui.main_page import MainPage
 from gui.stats_dialog import StatsDialog
 from gui.glyphs import glyph_paths
 from gui.palette import build_palette, build_stylesheet, readable_text
-from utilities import statmod, basename, rgb2hex
+from utilities import statmod, basename, rgb2hex, app_dir
 from crashlog import write_crash
 
 def apply_theme(c):
@@ -168,7 +170,14 @@ class MainWindow(QMainWindow5e):
     def rest(self,restType):
         self.c.rest(restType)
     def save_as(self):
-        filepath,selectedfilter=QFileDialog.getSaveFileName(self,"Save File","","Py5e Files (*.5e);;All Files (*)")
+        #the dialog proposes the folder the sheet already lives in, so re-saving in
+        #place (or saving a copy beside it) never requires hunting through the dialog;
+        #a never-saved sheet defaults to Py5e's own folder (utilities.app_dir)
+        directory=str(app_dir())
+        if self.c.filepath is not None:
+            parent=os.path.dirname(self.c.filepath)
+            if parent!='': directory=parent #a bare relative filename has no folder of its own: keep the app-dir default
+        filepath,selectedfilter=QFileDialog.getSaveFileName(self,"Save File",directory,"Py5e Files (*.5e);;All Files (*)")
         if filepath=='': return #canceling the dialog returns an empty path, which would crash save() on open('')
         self._save(filepath) #Character.save marks the sheet clean itself
     def save(self):

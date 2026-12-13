@@ -1,5 +1,7 @@
 """Pure-logic tests for utilities.py (no Qt required)."""
-from utilities import numsuffix, statmod, rgb2hex, basename, parse_color, normalize_color
+import sys
+
+from utilities import numsuffix, statmod, rgb2hex, basename, parse_color, normalize_color, app_dir
 
 
 def test_numsuffix_ordinals():
@@ -99,3 +101,18 @@ def test_basename_handles_both_separators():
     assert basename('Autumn.5e') == 'Autumn.5e'
     assert basename('C:/data\\sheet.5e') == 'sheet.5e'  #mixed separators
     assert basename('\\\\server\\share\\sheet.5e') == 'sheet.5e'  #UNC
+
+def test_app_dir_source_run_is_the_project_root(monkeypatch):
+    #a source run anchors at the module's own directory (the repo root), never the
+    #CWD: Py5e.py, the spell-data folder, and the bundled sheet all live there
+    monkeypatch.delattr(sys, 'frozen', raising=False)
+    root = app_dir()
+    assert (root / 'Py5e.py').exists()
+    assert (root / 'tests').is_dir()
+
+def test_app_dir_frozen_build_is_next_to_the_executable(monkeypatch, tmp_path):
+    #a frozen build anchors at the folder containing the executable, wherever it
+    #was launched from (a shortcut's 'Start in', a terminal, Run as administrator)
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    monkeypatch.setattr(sys, 'executable', str(tmp_path / 'Py5e.exe'))
+    assert app_dir() == tmp_path

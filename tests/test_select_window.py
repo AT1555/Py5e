@@ -1,9 +1,10 @@
 """Tests for the select window's content build (CharacterSelectWindow._build_content).
 
 _build_content had no coverage before the panel-swap refactor. These tests build the
-finished content against fake sheets in a temp directory (CWD monkeypatched, spell
-loading stubbed) and check the listing, the alphabetical order, the color-parsing
-fallbacks, and the empty-directory case.
+finished content against fake sheets in a temp directory (the app-dir anchor
+monkeypatched, spell loading stubbed) and check the listing, the alphabetical order,
+the color-parsing fallbacks, the empty-directory case, and that the scan follows the
+app dir rather than the process CWD.
 """
 import pytest
 
@@ -14,8 +15,9 @@ from PySide6.QtWidgets import QPushButton
 
 @pytest.fixture
 def built_window(qapp, tmp_path, monkeypatch):
-    #isolate the sheet glob and the spell load from the real project directory
-    monkeypatch.chdir(tmp_path)
+    #isolate the sheet scan and the spell load from the real project directory:
+    #the scan is anchored at the app dir, not the CWD (utilities.app_dir)
+    monkeypatch.setattr(Py5e, 'app_dir', lambda: tmp_path)
     monkeypatch.setattr(Py5e, 'load_spells', lambda: {'Fireball': {}, 'Magic Missile': {}})
     return CharacterSelectWindow('TEST')
 
@@ -68,3 +70,17 @@ def test_build_content_with_no_sheets(built_window):
     built_window._build_content({'status': 'current', 'detail': 'Up to date.'})
     assert [b.text() for b in sheet_buttons(built_window)] == ['New Character']
     assert 'spells loaded.' in built_window.statusLabel.text()
+
+def test_build_content_finds_sheets_next_to_the_app_not_the_cwd(qapp, tmp_path, monkeypatch):
+    #regression: the sheet scan used to follow the process CWD, so launching Py5e
+    #from anywhere else (a shortcut's 'Start in', a terminal, Run as administrator)
+    #listed nothing. The scan is anchored at the app dir (utilities.app_dir).
+    app = tmp_path / 'app'
+    app.mkdir()
+    (app / 'Hero.5e').write_text('%%CHARACTER\nNAME=Hero\n', encoding='utf-8')
+    monkeypatch.chdir(tmp_path)  #the CWD is deliberately NOT the app dir
+    monkeypatch.setattr(Py5e, 'app_dir', lambda: app)
+    monkeypatch.setattr(Py5e, 'load_spells', lambda: {})
+    window = CharacterSelectWindow('TEST')
+    window._build_content({'status': 'current', 'detail': 'Up to date.'})
+    assert [b.text() for b in sheet_buttons(window)] == ['New Character', 'Hero.5e']

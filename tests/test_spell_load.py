@@ -1,11 +1,13 @@
 """Tests for Spell.load's handling of the 5etools spell database: an entry that is
 malformed or unexpectedly shaped must not block the sheet from loading - the spell
 falls back to its sheet-stored level with a placeholder description, and the failure
-is recorded in the crashlog."""
+is recorded in the crashlog. Plus the database read's app-dir anchoring."""
+import json
 from unittest import mock
 
 import pytest
 
+import spells
 from spells import Spell
 
 
@@ -137,3 +139,18 @@ def test_valid_boundary_levels_from_the_database_are_used(character, level, head
         assert 'description unavailable' not in spell.description
     finally:
         del character.masterspellsdict['Boundary']
+
+# --- the database is read from Py5e's own folder (utilities.app_dir), not the
+# --- process CWD: launching from anywhere else must not hide the spell data
+
+def test_load_spells_reads_the_app_dir_not_the_cwd(monkeypatch, tmp_path):
+    app = tmp_path / 'app'
+    (app / '5etools_spells').mkdir(parents=True)
+    (app / '5etools_spells' / 'spells-phb.json').write_text(
+        json.dumps({'spell': [{'name': 'Fireball'}]}), encoding='utf-8')
+    monkeypatch.setattr(spells, 'app_dir', lambda: app)
+    monkeypatch.setattr(spells, '_spells_cache', None)  # force a re-read; the real cache is restored afterwards
+    result = spells.load_spells()
+    # only the fake app-dir database: the CWD (the project root) carries a real,
+    # much larger 5etools_spells folder, so a CWD-based read would show up here
+    assert list(result) == ['Fireball']

@@ -252,8 +252,9 @@ def verify(exe, sidecar):
 def smoke_test(exe):
     """Best-effort launch check: the exe must survive SMOKE_SECONDS without dying.
 
-    Runs from a scratch folder (the app writes downloads into its CWD, and the
-    one-file bootloader extracts there too). The update worker touches the
+    Runs from a scratch folder to keep the process CWD out of the repo; the app itself
+    anchors its data (spell cache, updates) at the exe's folder, so a missing spell
+    cache is downloaded into dist/ on the first run. The update worker touches the
     network, so a crashlog entry is reported as a warning with its tail; process
     death is a failure. Uses taskkill (the one-file bootloader spawns a child),
     which matches the Windows-only artifact.

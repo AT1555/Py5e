@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QVBoxLayout, QHBoxLayout, QPushButto
 
 from gui.common import QMainWindow5e
 from crashlog import write_crash
+from utilities import app_dir
 
 TIMEOUT = (5, 30)            # (connect, read) seconds, per request
 TOTAL_BUDGET = 30            # seconds, whole worker run
@@ -144,7 +145,7 @@ class UpdateWorker(QThread):
         digest = asset['digest']
         if not isinstance(digest, str) or not digest.startswith('sha256:'): raise UpdateError(f'release {tag} asset digest is not sha256')
         expected = digest[7:].strip().lower()
-        final = Path(os.getcwd()) / f'Py5e_{tag}.exe'
+        final = app_dir() / f'Py5e_{tag}.exe'  #next to the executable, not wherever the process was launched from
         self._part = Path(str(final) + '.part')
         self.progress.emit(f'Downloading Py5e_{tag}.exe...')
         hashobj = hashlib.sha256()
@@ -162,7 +163,7 @@ class UpdateWorker(QThread):
         if hashobj.hexdigest().lower() != expected:
             self._remove_part()
             raise UpdateError('download failed checksum')
-        os.replace(self._part, final) #atomic rename into place (CWD, as before)
+        os.replace(self._part, final) #atomic rename into place (next to the executable)
         self._part = None
         return final
 
@@ -186,7 +187,7 @@ def download_spells(force=False, session=None, budget=None, cancel=None, progres
     def check_limits(): #same cooperative guards as the worker, bound to the caller's budget/cancel
         if cancel is not None and cancel.is_set(): raise _Canceled()
         if budget is not None and time.monotonic() > budget: raise _DeadlineExceeded('update deadline exceeded during spell download')
-    speldir = Path(os.getcwd()) / '5etools_spells'
+    speldir = app_dir() / '5etools_spells'  #the cache lives next to the app, not wherever the process was launched from
     speldir.mkdir(parents=True, exist_ok=True)
     download_count=0
     resp=session.get(SPELL_INDEX, timeout=TIMEOUT)

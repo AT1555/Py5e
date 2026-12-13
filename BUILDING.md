@@ -92,8 +92,8 @@ the `app-version` key. It is resolved once, inside the `__main__` block of `Py5e
 
 ## Manual testing before deploying
 
-- Run `dist/Py5e_<tag>.exe` from any **writable** folder (the app writes sheet saves,
-  spell data, and updates into its launch folder - see the README).
+- Run `dist/Py5e_<tag>.exe` in place (the app reads sheets, downloads spell data, and writes
+  updates relative to the folder the exe lives in - that folder must be **writable**; see the README).
 - The exe reports itself up to date (its embedded tag is newer than the latest
   published release), so no update window interferes with testing.
 - First run downloads the 5e.tools spell data into that folder; that is normal.

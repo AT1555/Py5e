@@ -16,8 +16,10 @@ from pathlib import Path
 
 import pytest
 
-# Py5e resolves spell data and save files relative to the launch directory, so
-# tests must run from the project root regardless of where pytest was invoked.
+# The app anchors its data at its own folder (utilities.app_dir: the repo root in
+# a source run, the exe's folder when frozen), but the harness still pins the CWD
+# to the project root so any stray relative path in a test resolves the same way
+# regardless of where pytest was invoked.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 TESTS_DIR = Path(__file__).resolve().parent
 os.chdir(PROJECT_ROOT)

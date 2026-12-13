@@ -2,14 +2,13 @@ import sys
 
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QLabel, QPushButton, QWidget, QMessageBox
 from PySide6.QtCore import Qt
-from glob import glob
 
 from character import Character
 from spells import load_spells
 from gui.common import QMainWindow5e
 from update import UpdateWorker, UpdateWindow
 from crashlog import install_excepthook, write_crash
-from utilities import rgb2hex, basename
+from utilities import rgb2hex, basename, app_dir
 from sheetfile import sheet_colors
 from version import get_version
 
@@ -59,7 +58,7 @@ class CharacterSelectWindow(QMainWindow5e):
         layout.addWidget(self.titleLabel)
         layout.addWidget(QPushButton(text='New Character',clicked=lambda _, file='NEW_CHARACTER': self.pickchar(infile=file)))
         masterspellsdict=load_spells() #now runs after the worker's downloads finish (latent ordering assumption fixed)
-        for file in sorted(glob('*.5e')):
+        for file in sorted(map(str, app_dir().glob('*.5e'))):  #the scan is anchored at the app dir, not the CWD
             bkgcolor,fontcolor=sheet_colors(file) #both sheet formats honored; malformed or unreadable files keep the default colors
             charbutton=QPushButton(text=basename(file),clicked=lambda _, file=file: self.pickchar(infile=file))
             charbutton.setStyleSheet(f"background-color: {rgb2hex(bkgcolor)}; color: {rgb2hex(fontcolor)}")

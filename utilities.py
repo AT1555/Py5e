@@ -1,4 +1,19 @@
+import sys
+from pathlib import Path
+
 from crashlog import write_crash
+
+def app_dir():
+    #the folder Py5e treats as home for user data: the character-sheet scan, the
+    #5e.tools spell cache (read and written), and downloaded updates all resolve
+    #here - never against the process's current working directory. Frozen builds:
+    #the folder containing the executable, wherever it was launched from (a
+    #shortcut's 'Start in', a terminal, or Run as administrator must not change
+    #where Py5e finds or writes the user's data). Source runs: this module's own
+    #directory (the repo root; __file__ is absolute by construction).
+    if getattr(sys, 'frozen', False):
+        return Path(sys.executable).parent
+    return Path(__file__).parent
 
 def parse_mod_entry(entry):
     #one 'KEY:VAL' MODS entry -> [KEY, int(VAL)]: exactly one colon, and a value that
