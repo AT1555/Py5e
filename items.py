@@ -22,7 +22,7 @@ class Item():
     def show(self):
         self.gui=ItemWidget(self)
     def delete(self):
-        self.c.backpacklist.remove(self)
+        self.c.inventorylist.remove(self)
         self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
         #canonical document shape (see sheetfile.py)
@@ -42,7 +42,7 @@ class ItemWidget(ContextWidget):
         self.layout.addWidget(self.quantity)
         self.button=QPushButton(self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.button)
-        self.guiLocation=self.entity.c.gui.bpPage.itemLayout
+        self.guiLocation=self.entity.c.gui.inventoryPage.itemLayout
         self.guiLocation.insertWidget(self.guiLocation.count()-1,self)
     def change_value(self,value):
         self.entity.quantity=value
@@ -56,9 +56,9 @@ class ItemWidget(ContextWidget):
             self.button.setText(self.entity.name)
             self.entity.c.mark_dirty() #an item edit changes saved data (name/description may change without the quantity signal firing)
     def move_up(self):
-        if self.move(self.entity,self.entity.c.backpacklist,self.guiLocation,up=True): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.inventorylist,self.guiLocation,up=True): self.entity.c.update()
     def move_down(self):
-        if self.move(self.entity,self.entity.c.backpacklist,self.guiLocation,up=False): self.entity.c.update()
+        if self.move(self.entity,self.entity.c.inventorylist,self.guiLocation,up=False): self.entity.c.update()
 
 class ItemDialog(QDialog5e):
     def __init__(self,oldItem=None):

@@ -38,7 +38,7 @@ class MainWindow(QMainWindow5e):
         apply_theme(c) #theme the session from the sheet's color/fontcolor fields (see apply_theme)
         self.resize(int(700*(c.fontsize/9)),int(800*(c.fontsize/9))) #700 is a guess for width, 800 perfectly fits all skills
         self.setWindowTitle('Py5e')
-        self.quitAllowed=False #new (never-saved) sheets must confirm on close; character.load() re-allows silent quit for unmodified loaded sheets
+        self.is_clean=False #new (never-saved) sheets must confirm on close; character.load() marks the sheet clean, so an unmodified loaded sheet closes without a prompt
 
         saveShortcut=QShortcut(QKeySequence("Ctrl+S"), self)
         saveShortcut.activated.connect(self.save)
@@ -112,8 +112,8 @@ class MainWindow(QMainWindow5e):
         self.tabs.addTab(self.mainPage,'Character')
         self.spellsPage=SpellsPage()
         self.tabs.addTab(self.spellsPage,'Spells')
-        self.bpPage=InventoryPage()
-        self.tabs.addTab(self.bpPage,'Inventory')
+        self.inventoryPage=InventoryPage()
+        self.tabs.addTab(self.inventoryPage,'Inventory')
         self.notesPage=NotesPage()
         self.notesPage.notes.textChanged.connect(self.on_notes_changed) #typing in Notes changes saved data: sync the model and mark the sheet modified
         self.tabs.addTab(self.notesPage,'Notes')
@@ -122,14 +122,14 @@ class MainWindow(QMainWindow5e):
         for feat in self.c.featurelist: feat.show()
         for ability in self.c.abilitylist: ability.show()
         for equip in self.c.equiplist: equip.show()
-        for item in self.c.backpacklist: item.show()
+        for item in self.c.inventorylist: item.show()
         if len(self.c.spellbookdict['0'])>0: self.spellsPage.spellLVLLayouts['0'].addWidget(QLabel('Cantrips',alignment=Qt.AlignmentFlag.AlignCenter)) #only when the character actually has cantrips
         for level in self.c.spellbookdict: 
             for spell in self.c.spellbookdict[level]: spell.show()
         self.notesPage.notes.setText(self.c.notes) #setText fires textChanged -> on_notes_changed, which syncs the model to the widget's normalized text (keeps saves byte-stable)
     def update(self):
         if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
-        self.mainPage.displayNameClass.setText(f"{self.c.name}\n{self.c.classes}")
+        self.mainPage.displayNameClass.setText(f"{self.c.name}\n{self.c.class_name}")
         self.mainPage.displayHP.setText(f"HP: {self.c.stats['HP']}/{self.c.cstats['MAXHP']}") #denominator is the current (modified) max
         if self.c.stats['TEMPHP']>0: self.mainPage.displayTempHP.setText(f"{self.c.stats['TEMPHP']:+d}")
         else: self.mainPage.displayTempHP.setText("")
@@ -157,10 +157,10 @@ class MainWindow(QMainWindow5e):
         self.mainPage.profLayout.addWidget(QLabel('Proficiencies:',alignment=Qt.AlignmentFlag.AlignCenter))
         for prof in self.c.profs: self.mainPage.profLayout.addWidget(QLabel(prof))
         self.mainPage.profLayout.addStretch()
-        self.quitAllowed=False
+        self.is_clean=False
     def mark_dirty(self):
         #lightweight version of update()'s modified marker: set the unsaved flag and the '*' title, without rebuilding any displays
-        self.quitAllowed=False
+        self.is_clean=False
         if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
     def on_notes_changed(self):
         self.c.notes=self.notesPage.notes.toPlainText() #keep the model current so save() never needs the GUI
@@ -185,15 +185,15 @@ class MainWindow(QMainWindow5e):
         if reply==QMessageBox.Save:
             try: self.save()
             except Exception as exc:
-                path=write_crash('save on quit failed', self.c.currentversion, exc)
+                path=write_crash('save on quit failed', self.c.app_version, exc)
                 QMessageBox.critical(self,'Save Failed',f'The sheet could not be saved. Details were written to: {path}')
                 return False #the sheet stays open and marked modified
             #save() marks the sheet clean on success; a canceled Save As (or any other
             #save that does not complete) leaves it dirty and keeps the window open
-            return self.quitAllowed
+            return self.is_clean
         return reply==QMessageBox.Discard
     def closeEvent(self,event): #intercept close events to prompt to exit unless save_and_quit has been called
-        if self.quitAllowed: event.accept()
+        if self.is_clean: event.accept()
         else:
             if self.ask_to_quit(): event.accept()
             else: event.ignore()
@@ -213,8 +213,8 @@ class MainWindow(QMainWindow5e):
     def new_item(self):
         dialog=ItemDialog()
         if dialog.exec()==QDialog.Accepted:
-            self.c.backpacklist.append(Item(dialog.get_data(),self.c))
-            self.c.backpacklist[-1].show()
+            self.c.inventorylist.append(Item(dialog.get_data(),self.c))
+            self.c.inventorylist[-1].show()
             self.c.update()
     def new_equip(self):
         dialog=EquipDialog(self.c)

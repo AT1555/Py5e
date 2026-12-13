@@ -59,10 +59,10 @@ def test_move_feature(loaded_character):
 
 def test_move_item(loaded_character):
     c = loaded_character
-    layout = c.gui.bpPage.itemLayout
-    assert widget_order(layout, ItemWidget) == [i.gui for i in c.backpacklist]
-    c.backpacklist[1].gui.move_up()
-    assert widget_order(layout, ItemWidget) == [i.gui for i in c.backpacklist]
+    layout = c.gui.inventoryPage.itemLayout
+    assert widget_order(layout, ItemWidget) == [i.gui for i in c.inventorylist]
+    c.inventorylist[1].gui.move_up()
+    assert widget_order(layout, ItemWidget) == [i.gui for i in c.inventorylist]
 
 
 def test_move_spell_cantrip(loaded_character):
@@ -130,10 +130,10 @@ def test_delete_feature(loaded_character):
 
 def test_delete_item(loaded_character):
     c = loaded_character
-    layout = c.gui.bpPage.itemLayout
-    item = c.backpacklist[0]
+    layout = c.gui.inventoryPage.itemLayout
+    item = c.inventorylist[0]
     item.gui.delete()
-    assert item not in c.backpacklist
+    assert item not in c.inventorylist
     assert item.gui not in widget_order(layout, ItemWidget)
 
 
@@ -173,7 +173,7 @@ def test_showinfo_feature(loaded_character):
 
 
 def test_showinfo_item(loaded_character):
-    item = loaded_character.backpacklist[0]
+    item = loaded_character.inventorylist[0]
     item.gui.show_info()
     assert item.gui.dialog is not None
     assert item.gui.dialog.windowTitle() == item.name
@@ -274,12 +274,12 @@ def test_spell_edit_same_level_leaves_spell_in_place(loaded_character, monkeypat
 
 def test_spell_edit_cancel_does_not_mark_dirty(loaded_character, monkeypatch):
     # canceling the edit dialog changes nothing, so the sheet must stay "clean"
-    # (quitAllowed True: no unsaved-changes prompt on close)
+    # (is_clean True: no unsaved-changes prompt on close)
     c = loaded_character
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     _stub_spell_dialog(monkeypatch, QDialog.Rejected, None)
     c.spellbookdict['0'][0].gui.edit()
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
     assert not c.gui.windowTitle().startswith('*')
 
 
@@ -289,32 +289,32 @@ def test_boundary_moves_do_not_refresh_or_dirty(loaded_character):
     # a move at a list boundary is a no-op: it must not run a full character cascade
     # (which also dirty-marks the sheet). Real moves still do.
     c = loaded_character
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.abilitylist[0].gui.move_up()  # already at the top
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
     c.abilitylist[-1].gui.move_down()  # already at the bottom
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
     c.equiplist[0].gui.move_up()
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
     c.equiplist[-1].gui.move_down()
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
     c.featurelist[0].gui.move_up()
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
     c.featurelist[-1].gui.move_down()
-    assert c.gui.quitAllowed is True
-    c.backpacklist[0].gui.move_up()
-    assert c.gui.quitAllowed is True
-    c.backpacklist[-1].gui.move_down()
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
+    c.inventorylist[0].gui.move_up()
+    assert c.gui.is_clean is True
+    c.inventorylist[-1].gui.move_down()
+    assert c.gui.is_clean is True
     cantrips = c.spellbookdict['0']
     cantrips[0].gui.move_up()
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
     cantrips[-1].gui.move_down()
-    assert c.gui.quitAllowed is True
+    assert c.gui.is_clean is True
     # a real move still marks the sheet modified
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.abilitylist[0].gui.move_down()
-    assert c.gui.quitAllowed is False
+    assert c.gui.is_clean is False
 
 
 def test_cleared_casting_stat_resets_spells_header(character):

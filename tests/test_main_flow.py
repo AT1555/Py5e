@@ -21,7 +21,7 @@ def test_open_character_loads_an_existing_sheet(qapp, tmp_path):
     c = open_character('TEST', str(sheet))
     assert c.name == 'Minimal'
     assert c.gui is not None
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()
 

@@ -8,11 +8,11 @@ from gui.main_window import MainWindow
 from utilities import statmod, basename, DEFAULT_COLOR, DEFAULT_FONTCOLOR
 
 class Character():
-    def __init__(self,currentversion): #initalize blank character
+    def __init__(self,app_version): #initialize blank character
         self.filepath=None
-        self.version=None #sheet-format version, read from the file's version marker in load(); stays None until a version-stamped sheet is loaded
+        self.file_version=None #the app-version stamp written by the Py5e build that last saved this sheet: read in load() for future format migrations (the sheet's own format version is the separate 'format' key); stays None until a version-stamped sheet is loaded
         self.name='NAME'
-        self.classes='CLASS'
+        self.class_name='CLASS'
         self.stats={'HP':0,'MAXHP':0,'TEMPHP':0,'SPEED':30,'STR':10,'DEX':10,'CON':10,'INT':10,'WIS':10,'CHA':10,'PRO':0}
         self.langs=[]
         self.profs=[]
@@ -24,7 +24,7 @@ class Character():
         self.featurelist=[]
         self.abilitylist=[]
         self.equiplist=[]
-        self.backpacklist=[]
+        self.inventorylist=[]
         self.spellbookdict={str(i):[] for i in range(10)}
         self.masterspellsdict=load_spells()
         self.color=list(DEFAULT_COLOR) #a fresh copy per sheet: the Colors dialog edits this list in place
@@ -44,14 +44,14 @@ class Character():
         derived={skill[0]+'bonus' for skill in self.allskills}|{skill[0]+'mark' for skill in self.allskills}
         self.modKeys=frozenset(self.cstats)-derived
         self.gui=None
-        self.currentversion=currentversion
+        self.app_version=app_version
     def load(self,filepath):
         self.filepath=filepath
         doc=sheetfile.load(filepath) #canonical document: TOML or legacy .5e, lowercase keys, typed values, real-newline text
-        if doc['app_version'] is not None: self.version=doc['app_version'] #for version tracking in future updates in case of breaking changes to the sheet format
+        if doc['app_version'] is not None: self.file_version=doc['app_version'] #for version tracking in future updates in case of breaking changes to the sheet format
         ch=doc['character']
         if 'name' in ch: self.name=ch['name']
-        if 'class' in ch: self.classes=ch['class']
+        if 'class' in ch: self.class_name=ch['class']
         for i in self.stats: #the stat keys are the file keys uppercased: HP<->hp, MAXHP<->maxhp, ...
             k=i.lower()
             if k in ch: self.stats[i]=ch[k]
@@ -74,14 +74,14 @@ class Character():
         self.cstats['CAST'],self.cstats['DC'],self.cstats['SAB']=0,0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
         self.featurelist=[Feature(featuredict,self) for featuredict in doc['features']]
         self.equiplist=[Equipment(equipdict,self) for equipdict in doc['equips']]
-        self.backpacklist=[Item(itemdict,self) for itemdict in doc['items']]
+        self.inventorylist=[Item(itemdict,self) for itemdict in doc['items']]
         gold=ch.get('gold')
-        if gold is not None: self.backpacklist.insert(0,Item({'name':'Gold','quantity':int(gold),'text':''},self)) #legacy GOLD stat: the amount becomes the Gold item's quantity, exactly as before; to be removed in future versions
+        if gold is not None: self.inventorylist.insert(0,Item({'name':'Gold','quantity':int(gold),'text':''},self)) #legacy GOLD stat: the amount becomes the Gold item's quantity, exactly as before; to be removed in future versions
         self.notes=doc['notes']
         self.show()
         self.update()
         if self.filepath is not None: self.gui.setWindowTitle(basename(self.filepath))
-        self.gui.quitAllowed=True #override after inital load to permit quitting without saving
+        self.gui.is_clean=True #the freshly loaded sheet is unmodified: closing it needs no save prompt until something changes
     def show(self):
         self.gui=MainWindow(self)
         self.gui.show()
@@ -151,11 +151,11 @@ class Character():
         #rename - see that function for why). The document is the canonical shape both
         #readers understand; the writer fills in every key, so the file is always complete
         document={
-            'app_version': self.currentversion,
+            'app_version': self.app_version,
             'notes': self.notes, #the model is the source of truth: it syncs on every textChanged
             'character': {
                 'name': self.name,
-                'class': self.classes,
+                'class': self.class_name,
                 'savethrows': self.savethrows,
                 'skills': self.skills,
                 'experts': self.experts,
@@ -170,7 +170,7 @@ class Character():
             'equips': [equip.save() for equip in self.equiplist],
             'spells': [spell.save() for level in self.spellbookdict for spell in self.spellbookdict[level]],
             'features': [feature.save() for feature in self.featurelist],
-            'items': [item.save() for item in self.backpacklist],
+            'items': [item.save() for item in self.inventorylist],
         }
         for i in self.stats: document['character'][i.lower()]=self.stats[i]
         sheetfile.save(filepath, document)
@@ -179,4 +179,4 @@ class Character():
         self.filepath=filepath
         if self.gui is not None: #a model-level save has no window to retitle or clean
             self.gui.setWindowTitle(basename(filepath))
-            self.gui.quitAllowed=True
+            self.gui.is_clean=True

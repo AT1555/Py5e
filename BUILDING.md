@@ -87,7 +87,7 @@ is the whole mechanism:
   yet used by any logic).
 
 The resolved version flows to the crashlog excepthook, the update worker, the select
-window, and `Character.currentversion` - the value stamped into every saved sheet as
+window, and `Character.app_version` - the value stamped into every saved sheet as
 the `app-version` key. It is resolved once, inside the `__main__` block of `Py5e.py`.
 
 ## Manual testing before deploying

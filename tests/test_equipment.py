@@ -121,7 +121,7 @@ def test_load_keeps_cap_with_equipped_capped_armor_and_dex_item(qapp, tmp_path):
     qapp.processEvents()
     #DEX 16 + ring +4 = mod +5, capped at +2: AC = 10 + 6 + 2 = 18
     assert c.cstats['AC'] == 18
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()
 
@@ -376,12 +376,12 @@ def test_edit_cancel_leaves_equipped_item_equipped(loaded_character, monkeypatch
     c = loaded_character
     item = next(e for e in c.equiplist if e.equipped)
     ac_before = c.cstats['AC']
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     _stub_equip_dialog(monkeypatch, QDialog.Rejected, None)
     item.gui.edit()
     assert item.equipped is True
     assert c.cstats['AC'] == ac_before
-    assert c.gui.quitAllowed is True  # nothing changed: the sheet stays clean
+    assert c.gui.is_clean is True  # nothing changed: the sheet stays clean
     assert not c.gui.windowTitle().startswith('*')
 
 
@@ -391,11 +391,11 @@ def test_edit_unequipped_item_refreshes_display_and_marks_dirty(loaded_character
     from PySide6.QtWidgets import QDialog
     c = loaded_character
     item = next(e for e in c.equiplist if not e.equipped)
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     _stub_equip_dialog(monkeypatch, QDialog.Accepted,
                        {'name': item.name, 'mods': [], 'prof': False, 'text': ''})
     item.gui.edit()
-    assert c.gui.quitAllowed is False  # the edit changes saved data
+    assert c.gui.is_clean is False  # the edit changes saved data
     assert item.gui.infoButton.text() == item.name  # repainted with the new (empty) stats
 
 

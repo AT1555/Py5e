@@ -24,7 +24,7 @@ updater still treats the newest release as not newer (no download loop), and
 it is inert in character sheets (the sheet's version stamp is read on load but
 not yet used by any load logic).
 
-The resolved version is stamped into saved sheets (Character.currentversion ->
+The resolved version is stamped into saved sheets (Character.app_version ->
 the app-version key written by sheetfile.save) and crashlog headers, so
 whenever git is available the source-run fallback is a real tag, never a
 sentinel.

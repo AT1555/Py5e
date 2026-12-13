@@ -62,7 +62,7 @@ def test_sheet_with_bad_mods_keys_loads_without_crash(qapp, tmp_path):
     contexts = [call[0][0] for call in crash.call_args_list]
     assert any('STM' in ctx for ctx in contexts)
     assert any('SMT' in ctx for ctx in contexts)
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()
 

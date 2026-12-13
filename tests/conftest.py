@@ -81,14 +81,14 @@ def bundled_toml_character(qapp):
 def _dispose(qapp, c):
     """Close the character's window and drain events so widgets are torn down.
 
-    quitAllowed is forced True first: closeEvent otherwise raises a modal
+    is_clean is forced True first: closeEvent otherwise raises a modal
     "Are you sure?" QMessageBox when the sheet has been mutated (save/update
     clears the flag), and a modal dialog blocks forever in headless offscreen
     mode with no user to answer it.
     """
     try:
         if c.gui is not None:
-            c.gui.quitAllowed = True
+            c.gui.is_clean = True
             # A closed top-level window is only hidden, never destroyed: Qt
             # keeps it registered, and every later test then pays for all the
             # windows leaked before it (setups grew from a flat ~40ms to 3-4s

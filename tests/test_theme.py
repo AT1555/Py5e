@@ -57,7 +57,7 @@ def test_color_dialog_commits_picks_and_marks_dirty(loaded_character, qapp):
     assert c.color == [1, 2, 3]
     assert c.fontcolor == [250, 251, 252]
     assert rgb2hex([1, 2, 3]) in qapp.styleSheet()  # the session repainted immediately
-    assert c.gui.quitAllowed is False  # colors are saved data: the sheet is dirty now
+    assert c.gui.is_clean is False  # colors are saved data: the sheet is dirty now
 
 
 def test_color_dialog_keeps_picks_until_accepted(loaded_character):
@@ -67,7 +67,7 @@ def test_color_dialog_keeps_picks_until_accepted(loaded_character):
     dialog = ColorDialog(c)
     dialog.background = [1, 2, 3]
     assert c.color != [1, 2, 3]
-    assert c.gui.quitAllowed is True  # loading left the sheet clean
+    assert c.gui.is_clean is True  # loading left the sheet clean
 
 
 def test_edit_menu_has_colors_action(loaded_character):
@@ -266,4 +266,4 @@ def test_font_change_rescales_the_session_theme(loaded_character, qapp, monkeypa
     assert 'width: 48px;' in sheet  # spin button column: 16 x 27/9
     assert 'width: 39px;' in sheet  # checkbox indicator: 13 x 27/9
     assert 'width: 42px;' in sheet  # vertical scrollbar: 14 x 27/9
-    assert c.gui.quitAllowed is False  # fontsize is saved data: the sheet is dirty now
+    assert c.gui.is_clean is False  # fontsize is saved data: the sheet is dirty now

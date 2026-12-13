@@ -19,7 +19,7 @@ def test_save_load_roundtrip(loaded_character, tmp_path, qapp):
     qapp.processEvents()
 
     assert c2.name == c.name
-    assert c2.classes == c.classes
+    assert c2.class_name == c.class_name
     assert c2.stats['MAXHP'] == c.stats['MAXHP']
     assert c2.stats['HP'] == c.stats['HP']
     assert c2.stats['TEMPHP'] == c.stats['TEMPHP']
@@ -30,7 +30,7 @@ def test_save_load_roundtrip(loaded_character, tmp_path, qapp):
     assert len(c2.abilitylist) == len(c.abilitylist)
     assert len(c2.equiplist) == len(c.equiplist)
     assert len(c2.featurelist) == len(c.featurelist)
-    assert len(c2.backpacklist) == len(c.backpacklist)
+    assert len(c2.inventorylist) == len(c.inventorylist)
     assert c2.savethrows == c.savethrows
     assert c2.skills == c.skills
     assert c2.experts == c.experts
@@ -56,7 +56,7 @@ def test_saved_file_has_version_marker(loaded_character, tmp_path):
     with open(out, 'rb') as f:
         doc = tomllib.load(f)
     assert doc['format'] == 1
-    assert doc['app-version'] == c.currentversion
+    assert doc['app-version'] == c.app_version
 
 
 def test_bundled_sheet_saves_byte_stably(loaded_character, tmp_path, qapp):
@@ -109,7 +109,7 @@ def test_save_failure_during_replace_leaves_previous_file_intact(loaded_characte
 
     c.name = 'Renamed After First Save'
     c.mark_dirty()
-    assert c.gui.quitAllowed is False
+    assert c.gui.is_clean is False
 
     def fail_replace(*args, **kwargs):
         raise OSError('simulated disk failure')
@@ -120,7 +120,7 @@ def test_save_failure_during_replace_leaves_previous_file_intact(loaded_characte
 
     assert out.read_text(encoding='utf-8') == original  # the old sheet survives
     assert not (tmp_path / 'atomic.5e.tmp').exists()    # no temp file left behind
-    assert c.gui.quitAllowed is False                   # still dirty: closing will prompt
+    assert c.gui.is_clean is False                   # still dirty: closing will prompt
 
 
 def test_successful_save_leaves_no_temp_file(loaded_character, tmp_path):
@@ -139,7 +139,7 @@ def test_negative_quantity_is_intentional_and_round_trips(loaded_character, tmp_
     from character import Character
     from items import ItemDialog
     c = loaded_character
-    item = c.backpacklist[1]  # Beers; index 0 is Gold
+    item = c.inventorylist[1]  # Beers; index 0 is Gold
     item.gui.quantity.setValue(-2)  # fires valueChanged -> model sync + mark_dirty
     assert item.quantity == -2
     assert item.gui.quantity.minimum() < 0  # the in-sheet spinner is deliberately signed
@@ -151,7 +151,7 @@ def test_negative_quantity_is_intentional_and_round_trips(loaded_character, tmp_
     c2 = Character('TEST')
     c2.load(str(out))
     qapp.processEvents()
-    assert c2.backpacklist[1].quantity == -2  # the debt survives the round-trip
+    assert c2.inventorylist[1].quantity == -2  # the debt survives the round-trip
     c2.gui.close()
     qapp.processEvents()
 
@@ -168,7 +168,7 @@ def test_malformed_color_lines_fall_back_to_defaults(tmp_path, qapp):
     qapp.processEvents()
     assert c.color == [236, 230, 220]
     assert c.fontcolor == [0, 0, 0]
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()
 
@@ -184,7 +184,7 @@ def test_out_of_range_color_components_fall_back(tmp_path, qapp):
     qapp.processEvents()
     assert c.color == [236, 230, 220]
     assert c.fontcolor == [0, 0, 0]
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()
 
@@ -199,8 +199,8 @@ def test_bundled_toml_character_loads_through_the_model(bundled_toml_character):
     assert c.stats['TEMPHP'] == 5
     assert c.color == [210, 215, 220]
     assert c.fontcolor == [50, 0, 100]
-    assert c.backpacklist[0].name == 'Gold'
-    assert c.backpacklist[0].quantity == 100
+    assert c.inventorylist[0].name == 'Gold'
+    assert c.inventorylist[0].quantity == 100
     assert c.notes.startswith('Test Character')
 
 
@@ -212,7 +212,7 @@ def test_bundled_toml_sheet_saves_byte_stably(bundled_toml_character, tmp_path):
     import tomllib
     from pathlib import Path
     sheet = Path(__file__).resolve().parents[1] / 'TestCharacter.5e'
-    bundled_toml_character.currentversion = tomllib.loads(sheet.read_text(encoding='utf-8'))['app-version']
+    bundled_toml_character.app_version = tomllib.loads(sheet.read_text(encoding='utf-8'))['app-version']
     out = str(tmp_path / 'resaved.5e')
     bundled_toml_character.save(out)
     with open(out, 'rb') as f: resaved = f.read()
@@ -230,8 +230,8 @@ def test_legacy_gold_converts_to_exactly_one_gold_item(tmp_path, qapp):
     c = Character('TEST')
     c.load(str(sheet))
     qapp.processEvents()
-    assert c.backpacklist[0].name == 'Gold'
-    assert c.backpacklist[0].quantity == 250
+    assert c.inventorylist[0].name == 'Gold'
+    assert c.inventorylist[0].quantity == 250
     out = tmp_path / 'upgraded.5e'
     c.save(str(out))
     with open(out, encoding='utf-8') as f: upgraded = f.read()
@@ -239,11 +239,11 @@ def test_legacy_gold_converts_to_exactly_one_gold_item(tmp_path, qapp):
     c2 = Character('TEST')
     c2.load(str(out))
     qapp.processEvents()
-    assert len(c2.backpacklist) == 1  # no duplicate Gold on the upgraded sheet
-    assert c2.backpacklist[0].name == 'Gold'
-    assert c2.backpacklist[0].quantity == 250
+    assert len(c2.inventorylist) == 1  # no duplicate Gold on the upgraded sheet
+    assert c2.inventorylist[0].name == 'Gold'
+    assert c2.inventorylist[0].quantity == 250
     for ch in (c, c2):
-        ch.gui.quitAllowed = True
+        ch.gui.is_clean = True
         ch.gui.close()
     qapp.processEvents()
 
@@ -291,7 +291,7 @@ def test_negative_ability_counts_clamp_to_zero(tmp_path, qapp):
     doc = sheetfile.load(str(out))
     assert doc['abilities'][0]['max'] == 0
     assert doc['abilities'][0]['remaining'] == 0
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()
 
@@ -311,6 +311,6 @@ def test_legacy_stringified_negative_max_floors_at_zero(tmp_path, qapp):
     ability = c.abilitylist[0]
     assert ability.maxnum == 0
     assert ability.numleft == 0
-    c.gui.quitAllowed = True
+    c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()

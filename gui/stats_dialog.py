@@ -16,7 +16,7 @@ class StatsDialog(QDialog5e):
         LRLayout.addLayout(formLayoutL)
         LRLayout.addLayout(formLayoutR)
         self.name=QLineEdit(text=self.c.name)
-        self.classes=QLineEdit(text=self.c.classes)
+        self.class_name=QLineEdit(text=self.c.class_name)
         self.maxhp=NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats['MAXHP'])
         self.speed=NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats['SPEED'])
         self.abscores={i:NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats[i]) for i in ['STR','DEX','CON','INT','WIS','CHA','PRO']}
@@ -34,7 +34,7 @@ class StatsDialog(QDialog5e):
         self.profs=QTextEdit(plainText='\n'.join(self.c.profs))
         self.langs=QTextEdit(plainText='\n'.join(self.c.langs))
         formLayoutL.addRow('Name:',self.name)
-        formLayoutL.addRow('Classes',self.classes)
+        formLayoutL.addRow('Classes',self.class_name)
         formLayoutL.addRow('Max HP',self.maxhp)
         formLayoutL.addRow('Speed',self.speed)
         formLayoutL.addRow('Casting Stat',self.caststat)
@@ -57,7 +57,7 @@ class StatsDialog(QDialog5e):
         self.accept()
     def get_data(self):
         self.c.name=self.name.text().strip()
-        self.c.classes=self.classes.text().strip()
+        self.c.class_name=self.class_name.text().strip()
         self.c.caststat=self.caststat.currentText()
         self.c.savethrows=[i for i in ['STR','DEX','CON','INT','WIS','CHA'] if self.savethrows[i].isChecked()]
         self.c.cstats['MAXHP']+=self.maxhp.value()-self.c.stats['MAXHP']
