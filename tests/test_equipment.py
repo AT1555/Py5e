@@ -399,6 +399,153 @@ def test_edit_unequipped_item_refreshes_display_and_marks_dirty(loaded_character
     assert item.gui.infoButton.text() == item.name  # repainted with the new (empty) stats
 
 
+# --- edit-path cascade economy and the stripped-MAXHP HP clamp ---
+# FeatureWidget.edit and EquipWidget.edit (equipped branch) used to run disable() ->
+# load() -> enable(), and since both primitives end with c.update(), TWO full cascades
+# per edit. The middle one was wasted (nothing observed the stripped state), and worse,
+# it clamped HP against the TRANSIENTLY STRIPPED MAXHP: any edit of a MAXHP-granting
+# feature or equipped item silently lost HP whenever the character was above
+# (max - granted), even a name-only edit. A reducing edit over-clamped to the stripped
+# max instead of the final one. The fix gives enable/disable a refresh keyword: the
+# edit flows strip/apply silently and run ONE final cascade against the final state.
+
+def _stub_feature_dialog(monkeypatch, data):
+    """Replace features.FeatureDialog with an accepting stub (same pattern as
+    _stub_equip_dialog) so FeatureWidget.edit() can be exercised headlessly."""
+    import features as features_module
+    from PySide6.QtWidgets import QDialog
+    class StubFeatureDialog:
+        def __init__(self, c, oldFeature=None): pass
+        def exec(self): return QDialog.Accepted
+        def get_data(self): return data
+    monkeypatch.setattr(features_module, 'FeatureDialog', StubFeatureDialog)
+
+
+def test_feature_edit_preserves_hp_when_bonus_unchanged(character, monkeypatch):
+    #regression: a name-only edit of a MAXHP-granting feature used to lose HP down to
+    #the stripped max (the middle cascade clamped HP against the transiently reduced
+    #MAXHP). Strip/apply now runs silently, so an unchanged bonus leaves HP untouched.
+    c = character
+    c.show()
+    feat = Feature({'name': 'Tough', 'mods': ['MAXHP:+5'], 'text': ''}, c)
+    c.featurelist.append(feat)
+    feat.show()
+    c.stats['HP'] = c.cstats['MAXHP']  # top off to the modified max
+    c.update()
+    hp_before = c.stats['HP']
+    _stub_feature_dialog(monkeypatch, {'name': 'Tougher', 'mods': ['MAXHP:+5'], 'text': ''})
+    feat.gui.edit()
+    assert c.cstats['MAXHP'] == hp_before  # the bonus is unchanged: the max holds
+    assert c.stats['HP'] == hp_before  # and HP is untouched
+
+
+def test_feature_edit_clamps_hp_to_final_max_when_bonus_reduced(character, monkeypatch):
+    #regression: reducing MAXHP +5 -> +2 used to clamp HP to the STRIPPED max (base,
+    #losing 5) because the middle cascade ran while the whole bonus was off. The
+    #single final cascade must clamp to the FINAL max (base + 2): lose exactly 3.
+    c = character
+    c.show()
+    feat = Feature({'name': 'Tough', 'mods': ['MAXHP:+5'], 'text': ''}, c)
+    c.featurelist.append(feat)
+    feat.show()
+    c.stats['HP'] = c.cstats['MAXHP']  # top off to the modified max
+    c.update()
+    hp_before = c.stats['HP']
+    _stub_feature_dialog(monkeypatch, {'name': 'Tough', 'mods': ['MAXHP:+2'], 'text': ''})
+    feat.gui.edit()
+    assert c.cstats['MAXHP'] == hp_before - 3  # the max dropped by exactly the bonus cut
+    assert c.stats['HP'] == c.cstats['MAXHP']  # HP clamps to the FINAL max, not below it
+
+
+def test_feature_edit_cascades_once_and_marks_dirty(character, monkeypatch):
+    #the edit must refresh exactly once (the old disable->load->enable ran two full
+    #cascades, the middle one wasted) and still dirty the sheet - the final cascade
+    #is the refresh and the dirty-marking mechanism.
+    c = character
+    c.show()
+    feat = Feature({'name': 'Tough', 'mods': ['MAXHP:+5'], 'text': ''}, c)
+    c.featurelist.append(feat)
+    feat.show()
+    c.update()
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+    c.gui.is_clean = True
+    _stub_feature_dialog(monkeypatch, {'name': 'Tougher', 'mods': ['MAXHP:+5'], 'text': ''})
+    feat.gui.edit()
+    assert len(calls) == 1  # one complete post-edit refresh, not two
+    assert c.gui.is_clean is False  # the edit changes saved data: sheet marked modified
+
+
+def test_equipped_item_edit_preserves_hp_when_bonus_unchanged(character, monkeypatch):
+    #regression: same stripped-MAXHP clamp on the equipment edit path - even a
+    #name-only edit of an equipped MAXHP item silently lost HP.
+    from PySide6.QtWidgets import QDialog
+    c = character
+    c.show()
+    armor = Equipment({'name': 'Plate', 'mods': ['MAXHP:+5']}, c)
+    c.equiplist.append(armor)
+    armor.show()
+    armor.enable()  # equip: applies the mods and cascades
+    c.stats['HP'] = c.cstats['MAXHP']  # top off to the modified max
+    c.update()
+    hp_before = c.stats['HP']
+    _stub_equip_dialog(monkeypatch, QDialog.Accepted,
+                       {'name': 'Plate+', 'mods': ['MAXHP:+5'], 'prof': False, 'text': ''})
+    armor.gui.edit()
+    assert armor.equipped is True  # the edit never touches the equip state
+    assert c.cstats['MAXHP'] == hp_before
+    assert c.stats['HP'] == hp_before  # unchanged bonus: HP untouched
+
+
+def test_equipped_item_edit_clamps_hp_to_final_max_when_bonus_reduced(character, monkeypatch):
+    #the equipment counterpart: +5 -> +2 must clamp HP to the final max (lose 3),
+    #not to the stripped one (lose 5).
+    from PySide6.QtWidgets import QDialog
+    c = character
+    c.show()
+    armor = Equipment({'name': 'Plate', 'mods': ['MAXHP:+5']}, c)
+    c.equiplist.append(armor)
+    armor.show()
+    armor.enable()
+    c.stats['HP'] = c.cstats['MAXHP']
+    c.update()
+    hp_before = c.stats['HP']
+    _stub_equip_dialog(monkeypatch, QDialog.Accepted,
+                       {'name': 'Plate', 'mods': ['MAXHP:+2'], 'prof': False, 'text': ''})
+    armor.gui.edit()
+    assert c.cstats['MAXHP'] == hp_before - 3
+    assert c.stats['HP'] == c.cstats['MAXHP']  # clamps to the FINAL max, not below it
+
+
+def test_equipped_item_edit_cascades_once_and_marks_dirty(character, monkeypatch):
+    #same cascade-economy pin on the equipment path: exactly one c.update() per
+    #equipped-item edit, and the sheet is still marked modified.
+    from PySide6.QtWidgets import QDialog
+    c = character
+    c.show()
+    armor = Equipment({'name': 'Plate', 'mods': ['MAXHP:+5']}, c)
+    c.equiplist.append(armor)
+    armor.show()
+    armor.enable()
+    c.update()
+    calls = []
+    real_update = c.update
+    def counting_update():
+        calls.append(1)
+        real_update()
+    monkeypatch.setattr(c, 'update', counting_update)
+    c.gui.is_clean = True
+    _stub_equip_dialog(monkeypatch, QDialog.Accepted,
+                       {'name': 'Plate', 'mods': ['MAXHP:+5'], 'prof': False, 'text': ''})
+    armor.gui.edit()
+    assert len(calls) == 1
+    assert c.gui.is_clean is False
+
+
 def test_info_button_text_and_toggle_glyph_format(character):
     #format lock: nothing asserted the info-button string or the equip glyph before,
     #so a refresh refactor could silently change the to-hit/damage format. These pin

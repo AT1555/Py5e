@@ -28,14 +28,17 @@ class Feature():
         #Jack of All Trades, skills, ability maximums, displays) - a second c.update()
         #here used to recompute the identical state for nothing
         self.disable()
-    def enable(self):
+    def enable(self,refresh=True):
         for mod in self.mods:
             if mod[0]!='AC': self.c.cstats[mod[0]]+=mod[1] #AC is derived: Character.recompute_ac() owns it (AC mods are enumerated there, not applied here)
-        self.c.update()
-    def disable(self):
+        #refresh=False: the edit flow applies/strips mods silently and runs its single
+        #cascade at the end (see FeatureWidget.edit) - cascading between strip and
+        #re-apply clamped HP against the transiently stripped MAXHP
+        if refresh: self.c.update()
+    def disable(self,refresh=True):
         for mod in self.mods:
             if mod[0]!='AC': self.c.cstats[mod[0]]-=mod[1] #AC is derived: Character.recompute_ac() owns it (AC mods are enumerated there, not applied here)
-        self.c.update()
+        if refresh: self.c.update() #see enable(): refresh=False defers the cascade to the edit flow's single final pass
     def save(self):
         #canonical document shape (see sheetfile.py): mods as 'KEY:VAL' entries, parse_mods reads them back
         return {'name':self.name,'mods':[f'{mod[0]}:{mod[1]:+d}' for mod in self.mods],'text':self.text}
@@ -51,11 +54,16 @@ class FeatureWidget(ContextWidget):
     def edit(self):
         dialog=FeatureDialog(self.entity.c,self.entity)
         if dialog.exec()==QDialog.Accepted:
-            self.entity.disable()
+            #strip and re-apply SILENTLY, then cascade once: cascading between the two
+            #clamped HP against the transiently stripped MAXHP (even a name-only edit
+            #lost HP), and nothing observed the stripped state anyway - the single
+            #final cascade is the complete post-edit refresh and the dirty mark
+            self.entity.disable(refresh=False)
             newdict=dialog.get_data()
             self.entity.load(newdict)
             self.button.setText(self.entity.name)
-            self.entity.enable()
+            self.entity.enable(refresh=False)
+            self.entity.c.update()
     def move_up(self):
         if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=True): self.entity.c.update()
     def move_down(self):

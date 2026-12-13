@@ -55,16 +55,19 @@ class Equipment():
         if self.equipped: self.gui.toggleButton.setText('\u2611')
         else: self.gui.toggleButton.setText('\u2610')
         self.gui.infoButton.setText(tempstring)
-    def enable(self):
+    def enable(self,refresh=True):
         self.equipped=True
         for mod in self.mods:
             if mod[0]!='AC': self.c.cstats[mod[0]]+=mod[1] #AC is derived: Character.recompute_ac() owns it (see ac_contribution)
-        self.c.update() #the single cascade: refreshes cstats-derived values AND every equipment display (Character.update's refresh loop)
-    def disable(self):
+        #refresh=False: the edit flow applies/strips mods silently and runs its single
+        #cascade at the end (see EquipWidget.edit) - cascading between strip and
+        #re-apply clamped HP against the transiently stripped MAXHP
+        if refresh: self.c.update() #the single cascade: refreshes cstats-derived values AND every equipment display (Character.update's refresh loop)
+    def disable(self,refresh=True):
         self.equipped=False
         for mod in self.mods:
             if mod[0]!='AC': self.c.cstats[mod[0]]-=mod[1] #AC is derived: Character.recompute_ac() owns it (see ac_contribution)
-        self.c.update()
+        if refresh: self.c.update() #see enable(): refresh=False defers the cascade to the edit flow's single final pass
     def ac_contribution(self,dexmod):
         #this item's net effect on the sheet's AC, as a pure function of (mods, maxdex,
         #DEX modifier): its AC mods in full, minus the part of the sheet's global DEX
@@ -112,10 +115,16 @@ class EquipWidget(ContextWidget):
         dialog=EquipDialog(self.entity.c,self.entity)
         if dialog.exec()==QDialog.Accepted:
             wasEquipped=self.entity.equipped
-            if wasEquipped: self.entity.disable() #strip the old mods before re-loading (mirrors FeatureWidget.edit)
+            #strip and re-apply SILENTLY, then cascade once: cascading between the two
+            #clamped HP against the transiently stripped MAXHP (even a name-only edit
+            #lost HP), and nothing observed the stripped state anyway - the single
+            #final cascade is the complete post-edit refresh and the dirty mark
+            if wasEquipped: self.entity.disable(refresh=False) #strip the old mods before re-loading (mirrors FeatureWidget.edit)
             newDict=dialog.get_data()
             self.entity.load(newDict)
-            if wasEquipped: self.entity.enable() #enable()'s c.update() cascade refreshes every display
+            if wasEquipped:
+                self.entity.enable(refresh=False)
+                self.entity.c.update() #the single post-edit cascade refreshes every display
             else:
                 #an unequipped item's mods are not in cstats and its AC contribution is 0,
                 #so only its own display and the saved data can have changed (ItemWidget.edit pattern)
