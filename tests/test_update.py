@@ -1,6 +1,7 @@
 """Tests for update.py: tag validation (pure logic, no network), the
 spell-index fetch's failure handling, and the spell cache's app-dir anchoring."""
 import json
+import threading
 
 import pytest
 import requests
@@ -108,3 +109,62 @@ def test_download_spells_writes_into_the_app_dir_not_the_cwd(monkeypatch, tmp_pa
     assert target.exists()  # written under the app dir
     assert target.read_text(encoding='utf-8') == '{"spell": []}'
     assert not (cwd / '5etools_spells').exists()  # nothing under the CWD
+
+
+# --- deadline and cancel are control-flow exits, not failures: both are checked inside
+# --- the stream loops and must stop the download cleanly. A deadline overrun used to fall
+# --- into the per-file 'except Exception' handler instead: one bogus crashlog entry per
+# --- file, and with a single file in the index the overrun was swallowed entirely and
+# --- reported as success.
+
+class _MidstreamSession:
+    #fake session serving one streamed spell file; between the chunks it runs on_chunk,
+    #so a test can spend the budget or set the cancel while the file is streaming
+    def __init__(self, on_chunk):
+        self._on_chunk = on_chunk
+    def get(self, url, timeout=None, stream=False):
+        if url.endswith('index.json'):
+            return _FakeResponse(json.dumps({'phb': 'spells-phb.json'}))
+        on_chunk = self._on_chunk
+        class _StreamResponse:
+            status_code = 200
+            def raise_for_status(self):
+                pass
+            def iter_content(self, chunk_size=None):
+                yield b'first'
+                on_chunk()
+                yield b'second'
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+        return _StreamResponse()
+
+
+def test_deadline_exceeded_midstream_propagates_without_a_crashlog(monkeypatch, tmp_path):
+    #the budget overrun is control flow, not a failure: it must propagate out of
+    #download_spells without a crashlog entry, and the interrupted download must
+    #clean up its partial file
+    monkeypatch.setattr(update, 'app_dir', lambda: tmp_path / 'app')
+    clock = [0.0]
+    monkeypatch.setattr(update.time, 'monotonic', lambda: clock[0])
+    crashlog = []
+    monkeypatch.setattr(update, 'write_crash', lambda *args: crashlog.append(args))
+    with pytest.raises(update._DeadlineExceeded):
+        download_spells(session=_MidstreamSession(lambda: clock.__setitem__(0, 999.0)), budget=100.0)
+    assert crashlog == []
+    speldir = tmp_path / 'app' / '5etools_spells'
+    assert not (speldir / 'spells-phb.json.part').exists()  # the interrupted download cleans up its partial
+    assert not (speldir / 'spells-phb.json').exists()
+
+
+def test_cancel_midstream_propagates_without_a_crashlog(monkeypatch, tmp_path):
+    #the existing control-flow contract, pinned: a user cancel stops the download
+    #cleanly, with no crashlog
+    monkeypatch.setattr(update, 'app_dir', lambda: tmp_path / 'app')
+    crashlog = []
+    monkeypatch.setattr(update, 'write_crash', lambda *args: crashlog.append(args))
+    cancel = threading.Event()
+    with pytest.raises(update._Canceled):
+        download_spells(session=_MidstreamSession(cancel.set), cancel=cancel)
+    assert crashlog == []

@@ -210,7 +210,7 @@ def download_spells(force=False, session=None, budget=None, cancel=None, progres
                         if chunk: f.write(chunk)
             os.replace(part, target) #no corrupt-partial files on interruption
             download_count+=1
-        except _Canceled: raise #a user cancel is not a failure: stop cleanly, no crashlog
+        except (_Canceled, _DeadlineExceeded): raise #control-flow exits, not failures: stop cleanly, no crashlog
         except Exception as exc: write_crash(f'update worker - spell download ({name})', None, exc) #one bad file does not abort the remaining downloads
         finally: part.unlink(missing_ok=True) #cleans the partial on failure; a no-op after a successful rename
     if download_count>0: return f'{download_count} 5e.tools spells repositories downloaded. '
