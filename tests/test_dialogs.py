@@ -157,6 +157,49 @@ def test_equip_dialog_prefills_the_saved_text_not_the_placeholder(character):
     assert dialog.description.toPlainText() == 'a common axe'
     assert dialog.get_data()['text'] == 'a common axe'
 
+# --- the To Hit/Damage field: exactly one ToHit/damage pair, nothing more ---
+
+@pytest.mark.parametrize('entry', ['d6', '1/', '0/', 'abc/1d6', '5/1d8/fire', '1/2/3', '1//2'])
+def test_equip_dialog_rejects_malformed_to_hit_damage(character, entry):
+    # a missing slash, an empty damage portion, a non-integer to-hit, and - the
+    # case this guard adds - any entry with more than two slash components: the
+    # third one used to be silently dropped ('5/1d8/fire' saved as '1d8', the
+    # rest of the input vanished without a word). The damage notation itself
+    # never contains a slash ("1d6+1", "1d8+1 fire"), so every extra part is a
+    # mistake worth rejecting.
+    dialog = EquipDialog(character)
+    dialog.name.setText('Test Weapon')
+    dialog.tohit.setText(entry)
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_called_once()
+    accept.assert_not_called()
+    assert dialog.tohitparts is None  # nothing was taken from the field
+
+
+def test_equip_dialog_accepts_the_standard_to_hit_damage_format(character):
+    dialog = EquipDialog(character)
+    dialog.name.setText('Test Weapon')
+    dialog.tohit.setText('1/1d6+1')
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_not_called()
+    accept.assert_called_once()
+    assert dialog.get_data()['hitdamage'] == [1, '1d6+1']
+
+
+def test_equip_dialog_edit_roundtrip_keeps_an_untouched_weapon_valid(character):
+    # the prefill writes 'ToHit/Damage' in the slash format the field validates,
+    # so accepting an edit with the weapon's hit/damage untouched still validates
+    weapon = Equipment({'name': 'Longsword', 'hitdamage': [1, '1d8+3'], 'scaling': 'STR', 'prof': True}, character)
+    dialog = EquipDialog(character, weapon)
+    assert dialog.tohit.text() == '1/1d8+3'
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_not_called()
+    accept.assert_called_once()
+    assert dialog.get_data()['hitdamage'] == [1, '1d8+3']
+
 def test_feature_dialog_prefills_the_saved_text_not_the_placeholder(character):
     empty = Feature({'name': 'Lucky'}, character)
     assert empty.description == '(No Description)'

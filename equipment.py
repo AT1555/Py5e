@@ -207,11 +207,17 @@ class EquipDialog(QDialog5e):
         if len(self.tohit.text().strip())>0:
             tohitparts=self.tohit.text().strip().split('/')
             try:
+                #exactly two parts: the field is one ToHit/damage pair, and a
+                #third component ('5/1d8/fire') used to be accepted with the extra
+                #text silently dropped - the user's input vanished without a word.
+                #A slash never appears in the damage notation itself ("1d6+1",
+                #"1d8+1 fire"), so any extra part is a mistake worth rejecting.
+                if len(tohitparts)!=2: raise ValueError
                 tohit=int(tohitparts[0])
                 damage=tohitparts[1].strip()
                 if len(damage)<1: raise ValueError #empty damage portion, e.g. "0/"
                 self.tohitparts=[tohit,damage]
-            except (ValueError, IndexError): #malformed To Hit/Damage entries like "d6" or "1/"
+            except ValueError: #malformed To Hit/Damage entries like "d6", "1/", or "1/2/3"
                 QMessageBox.warning(self,'Invalid To Hit/Damage Syntax','Invalid To Hit/Damage Syntax. Expected format: ToHit/Damage (e.g. 1/1d6+1).')
                 return
         else: self.tohitparts=None
