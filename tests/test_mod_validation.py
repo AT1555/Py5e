@@ -11,7 +11,7 @@ import pytest
 from character import Character
 from equipment import Equipment, EquipDialog
 from features import Feature, FeatureDialog
-from utilities import parse_mod_entry, parse_mods
+from utilities import parse_mod_entry, parse_mods, format_mods
 
 
 def test_feature_drops_unknown_mods_keys(character):
@@ -126,6 +126,15 @@ def test_parse_mods_reports_the_offending_entry_by_name():
     with pytest.raises(ValueError) as excinfo:
         parse_mods(['STR:+1', 'AC'], frozenset({'STR', 'AC'}), 'test source')
     assert repr('AC') in str(excinfo.value)
+
+
+def test_format_mods_round_trips_through_parse_mods():
+    #the write side feeds the read side: what save() emits (format_mods), load()
+    #reads back exactly - the explicit sign included. The validkeys set just keeps
+    #parse_mods from dropping anything; the round trip is the assertion
+    valid = frozenset({'STR', 'CON', 'AC', 'MAXHP'})
+    mods = [['STR', 2], ['CON', -1], ['AC', 0], ['MAXHP', 10]]
+    assert parse_mods(format_mods(mods), valid, 'roundtrip') == mods
 
 
 def test_equipment_load_with_a_malformed_mod_entry_raises_a_named_error(character):

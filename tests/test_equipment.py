@@ -58,6 +58,41 @@ def test_non_ac_mod_applies_to_stat(character):
     assert c.cstats['STR'] == base_str
 
 
+def test_enable_without_refresh_never_applies_ac_mods(character):
+    # the AC-skip rule, pinned at the strip/apply site itself: enable(refresh=False)
+    # (the edit flow's silent pass) applies non-AC mods straight to cstats and must
+    # leave AC to recompute_ac() - applying an AC mod here too would double-count it
+    # once the cascade recomputes AC from scratch
+    c = character
+    base_ac = c.cstats['AC']
+    base_str = c.cstats['STR']
+    e = Equipment({'name': 'Gauntlets', 'mods': ['AC:+3', 'STR:+2']}, c)
+    e.enable(refresh=False)
+    assert c.cstats['STR'] == base_str + 2  # non-AC: applied directly
+    assert c.cstats['AC'] == base_ac  # AC: skipped, recompute_ac owns it
+    e.disable(refresh=False)
+    assert c.cstats['STR'] == base_str
+    assert c.cstats['AC'] == base_ac
+
+
+def test_feature_mods_skip_ac_at_construction_and_silently(character):
+    # Feature's constructor applies its mods silently (the caller settles): the same
+    # AC-skip rule as Equipment - AC mods wait for recompute_ac(), everything else
+    # lands in cstats right away, and the silent disable/enable pair of the edit
+    # flow round-trips exactly
+    c = character
+    base_ac = c.cstats['AC']
+    base_str = c.cstats['STR']
+    feat = Feature({'name': 'Belt of Giant Strength', 'mods': ['AC:+3', 'STR:+2'], 'text': ''}, c)
+    assert c.cstats['STR'] == base_str + 2  # construction applied the non-AC mod
+    assert c.cstats['AC'] == base_ac  # the AC mod is recompute_ac's business
+    feat.disable(refresh=False)
+    assert c.cstats['STR'] == base_str
+    feat.enable(refresh=False)
+    assert c.cstats['STR'] == base_str + 2
+    assert c.cstats['AC'] == base_ac
+
+
 # --- MAXDEX cap staleness (regression: enable() used to snapshot ACadded at equip time;
 # --- editing DEX afterwards used to leak AC past the cap. AC is now fully derived on
 # --- every Character.update() via recompute_ac(), so there is no snapshot to go stale.)
@@ -684,3 +719,15 @@ def test_save_writes_canonical_scaling(character):
     # 'dex' is gone from the file after one save
     e = Equipment({'name': 'Longbow', 'scaling': 'dex'}, character)
     assert e.save()['scaling'] == 'DEX'
+
+def test_save_formats_mods_with_explicit_signs(character):
+    # the write side of the MODS contract: save() emits 'KEY:+VAL' strings with the
+    # explicit sign whatever the source entry looked like - the same shape the edit
+    # dialogs produce and parse_mods reads back (the round trip is pinned in
+    # tests/test_mod_validation.py)
+    e = Equipment({'name': 'Gauntlets', 'mods': ['STR:+2', 'CON:-1', 'AC:+0']}, character)
+    assert e.save()['mods'] == ['STR:+2', 'CON:-1', 'AC:+0']
+
+def test_feature_save_formats_mods_with_explicit_signs(character):
+    feat = Feature({'name': 'Tough', 'mods': ['MAXHP:+5', 'STR:-2'], 'text': ''}, character)
+    assert feat.save()['mods'] == ['MAXHP:+5', 'STR:-2']

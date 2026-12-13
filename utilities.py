@@ -46,6 +46,13 @@ def parse_mods(mods, validkeys, source):
         parsed=[mod for mod in parsed if mod[0] in validkeys]
     return parsed
 
+def format_mods(mods):
+    #the write side of parse_mods: [KEY, int(VAL)] pairs (its output shape) back to
+    #'KEY:+VAL' strings - what Equipment.save/Feature.save write. The explicit sign
+    #is the canonical form the edit dialogs produce and parse_mod_entry accepts;
+    #the round trip parse_mods(format_mods(mods)) is pinned by tests
+    return [f'{mod[0]}:{mod[1]:+d}' for mod in mods]
+
 def valid_spell_level(value):
     #'spell level is an integer 0-9': the one rule the file boundary (sheetfile._validate_document)
     #enforces on saved sheets and the downloaded 5e.tools database must satisfy too - the level picks

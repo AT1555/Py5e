@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit
 from gui.common import ContextWidget, QDialog5e
-from utilities import parse_mods, parse_mod_entry, NO_DESCRIPTION
+from utilities import parse_mods, format_mods, parse_mod_entry, NO_DESCRIPTION
 
 class Feature():
     def __init__(self,featdict,c):
@@ -31,19 +31,17 @@ class Feature():
         #here used to recompute the identical state for nothing
         self.disable()
     def enable(self,refresh=True):
-        for mod in self.mods:
-            if mod[0]!='AC': self.c.cstats[mod[0]]+=mod[1] #AC is derived: Character.recompute_ac() owns it (AC mods are enumerated there, not applied here)
+        self.c.apply_mods(self.mods, +1) #the AC-skip rule lives in Character.apply_mods
         #refresh=False: the edit flow applies/strips mods silently and runs its single
         #cascade at the end (see FeatureWidget.edit) - cascading between strip and
         #re-apply clamped HP against the transiently stripped MAXHP
         if refresh: self.c.update()
     def disable(self,refresh=True):
-        for mod in self.mods:
-            if mod[0]!='AC': self.c.cstats[mod[0]]-=mod[1] #AC is derived: Character.recompute_ac() owns it (AC mods are enumerated there, not applied here)
+        self.c.apply_mods(self.mods, -1) #the AC-skip rule lives in Character.apply_mods
         if refresh: self.c.update() #see enable(): refresh=False defers the cascade to the edit flow's single final pass
     def save(self):
         #canonical document shape (see sheetfile.py): mods as 'KEY:VAL' entries, parse_mods reads them back
-        return {'name':self.name,'mods':[f'{mod[0]}:{mod[1]:+d}' for mod in self.mods],'text':self.text}
+        return {'name':self.name,'mods':format_mods(self.mods),'text':self.text}
 
 class FeatureWidget(ContextWidget):
     def __init__(self,entity):

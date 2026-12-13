@@ -146,6 +146,14 @@ class Character():
         for equip in self.equiplist: #equipment to-hit/damage text derives from cstats (the scaling stat and PRO), so refresh every item's display on every update - the same derivation principle as AC above. refresh_display() is display-only (never calls back into the character) and no-ops while the widget doesn't exist yet (mid-load)
             equip.refresh_display()
         if self.gui is not None: self.gui.update()
+    def apply_mods(self, mods, sign):
+        #the one site where a MODS list is added to / subtracted from cstats
+        #(Equipment/Feature enable/disable): AC mods are never applied here -
+        #recompute_ac() below owns AC entirely (it enumerates the whole sheet's AC
+        #mods and recomputes from scratch), so applying them here too would
+        #double-count them; sign is +1 (enable) or -1 (disable)
+        for mod in mods:
+            if mod[0]!='AC': self.cstats[mod[0]]+=sign*mod[1]
     def recompute_ac(self):
         #AC is fully derived, never snapshotted: base 10, plus the character's DEX modifier
         #(counted exactly once for the whole sheet), plus every feature's and every equipped

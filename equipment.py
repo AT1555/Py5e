@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import statmod, parse_mods, parse_mod_entry, ABILITY_SCORES, NO_DESCRIPTION
+from utilities import statmod, parse_mods, format_mods, parse_mod_entry, ABILITY_SCORES, NO_DESCRIPTION
 
 class Equipment():
     def __init__(self,equipdict,c):
@@ -79,16 +79,14 @@ class Equipment():
         self.gui.infoButton.setText(tempstring)
     def enable(self,refresh=True):
         self.equipped=True
-        for mod in self.mods:
-            if mod[0]!='AC': self.c.cstats[mod[0]]+=mod[1] #AC is derived: Character.recompute_ac() owns it (see ac_contribution)
+        self.c.apply_mods(self.mods, +1) #the AC-skip rule lives in Character.apply_mods
         #refresh=False: the edit flow applies/strips mods silently and runs its single
         #cascade at the end (see EquipWidget.edit) - cascading between strip and
         #re-apply clamped HP against the transiently stripped MAXHP
         if refresh: self.c.update() #the single cascade: refreshes cstats-derived values AND every equipment display (Character.update's refresh loop)
     def disable(self,refresh=True):
         self.equipped=False
-        for mod in self.mods:
-            if mod[0]!='AC': self.c.cstats[mod[0]]-=mod[1] #AC is derived: Character.recompute_ac() owns it (see ac_contribution)
+        self.c.apply_mods(self.mods, -1) #the AC-skip rule lives in Character.apply_mods
         if refresh: self.c.update() #see enable(): refresh=False defers the cascade to the edit flow's single final pass
     def ac_contribution(self,dexmod):
         #this item's net effect on the sheet's AC, as a pure function of (mods, maxdex,
@@ -117,7 +115,7 @@ class Equipment():
         self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
         #canonical document shape (see sheetfile.py): hitdamage as one consistent [int, str] pair
-        return {'name':self.name,'mods':[f'{mod[0]}:{mod[1]:+d}' for mod in self.mods],'hitdamage':[int(self.hitdamage[0]),str(self.hitdamage[1])],'scaling':self.scaling,'prof':self.prof,'maxdex':self.maxdex,'equipped':self.equipped,'text':self.text}
+        return {'name':self.name,'mods':format_mods(self.mods),'hitdamage':[int(self.hitdamage[0]),str(self.hitdamage[1])],'scaling':self.scaling,'prof':self.prof,'maxdex':self.maxdex,'equipped':self.equipped,'text':self.text}
 
 class EquipWidget(ContextWidget):
     def __init__(self,entity):
