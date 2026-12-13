@@ -99,5 +99,5 @@ class MainPage(QWidget):
         value,ok=QInputDialog.getInt(self,'Input','Enter Temp HP:',minValue=0)
         if not ok: return #canceling the dialog returns value=None, which would crash the comparison below
         if value>0:
-            self.c.stats['TEMPHP']=value
+            self.c.stats['TEMPHP']=max(self.c.stats['TEMPHP'],value) #5e: temp HP never stacks - you keep the old pool or the new grant, so take the better of the two instead of overwriting (a smaller grant must not shrink the pool)
             self.c.update()

@@ -673,6 +673,19 @@ def test_add_temp_hp_sets_the_pool(character, monkeypatch):
     assert c.stats['TEMPHP'] == 5
     assert c.gui.mainPage.displayTempHP.text() == '+5'
 
+def test_add_temp_hp_keeps_the_higher_pool(character, monkeypatch):
+    # 5e: temporary hit points don't stack - you keep the old pool or the new
+    # grant, never the worse of the two. Granting 3 while holding 5 must not
+    # shrink the pool (regression: the handler overwrote unconditionally, so a
+    # smaller grant silently lost temp HP - real loss, since damage consumes
+    # the pool first)
+    c = character
+    c.show()
+    _set_hp(c, 20, 25, 5)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (3, True))
+    c.gui.mainPage.add_temp_hp()
+    assert c.stats['TEMPHP'] == 5
+
 def test_add_temp_hp_higher_grant_raises_the_pool(character, monkeypatch):
     c = character
     c.show()
