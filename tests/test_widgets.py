@@ -572,15 +572,13 @@ def test_passive_skills_display_their_score(character):
 # pinned by its own regression test alongside the max() fix.
 
 def _set_hp(c, hp, maxhp, temphp):
-    # set the HP trio and mirror into cstats the way load() does: update()
-    # clamps HP against cstats['MAXHP'], so both dicts must agree for the
-    # clamp/floor assertions to mean anything
+    # set the HP trio; only MAXHP is mirrored into cstats (HP/TEMPHP live in
+    # stats alone), and update() clamps HP against cstats['MAXHP'], so the
+    # mirror must be current for the clamp/floor assertions to mean anything
     c.stats['HP'] = hp
     c.stats['MAXHP'] = maxhp
     c.stats['TEMPHP'] = temphp
-    c.cstats['HP'] = hp
     c.cstats['MAXHP'] = maxhp
-    c.cstats['TEMPHP'] = temphp
 
 def test_damage_smaller_than_temp_hp_is_absorbed(character, monkeypatch):
     c = character

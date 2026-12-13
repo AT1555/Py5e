@@ -34,7 +34,7 @@ class Character():
         self.fontcolor=list(DEFAULT_FONTCOLOR)
         self.fontsize=10
         self.allskills=sorted([['Investigation (P)','INT'],['Insight (P)','WIS'],['Perception (P)','WIS'],['Initiative', 'DEX'],['Athletics','STR'],['Acrobatics','DEX'],['Sleight of Hand','DEX'],['Stealth','DEX'],['Arcana','INT'],['History','INT'],['Investigation','INT'],['Nature','INT'],['Religion','INT'],['Animal Handling','WIS'],['Insight','WIS'],['Medicine','WIS'],['Perception','WIS'],['Survival','WIS'],['Deception','CHA'],['Intimidation','CHA'],['Performance','CHA'],['Persuasion','CHA']])
-        self.cstats={i:self.stats[i] for i in self.stats} #make dictionary of current stats that can be modified by items etc
+        self.cstats={i:self.stats[i] for i in self.stats if i not in ('HP','TEMPHP')} #make dictionary of current stats that can be modified by items etc; HP/TEMPHP are excluded - stats-only values, see the modKeys comment
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
         self.cstats['DC'],self.cstats['SAB']=0,0 #flat bonuses to Save DC and Spell Attack, folded into every header entry by MainWindow.update
         for skill in self.allskills: 
@@ -42,14 +42,15 @@ class Character():
             self.cstats[skill[0]+'bonus']=0 #store the actual bonus with ability scores, skills, and expertises (and Jack of All Trades) for easy lookup
             self.cstats[skill[0]+'mark']='' #store the training marker ('','*','**') for the GUI
         #the stats that equipment/feature MODS may target: every cstats entry except the derived
-        #per-skill display values (Xbonus/Xmark) that update() overwrites, and except HP/TEMPHP -
-        #those two are never read from cstats (the displays and the damage/rest paths use stats), so a
-        #MODS targeting them would be a silent no-op; excluding them makes the dialogs reject them and
-        #parse_mods drop a hand-written one loudly instead. A MODS key outside this set would raise
-        #KeyError in enable()/disable() and crash sheet load, so parse_mods() rejects it. (CAST was
-        #retired with the casting-stat split and is no longer a cstats entry at all.)
+        #per-skill display values (Xbonus/Xmark) that update() overwrites. HP/TEMPHP are not in
+        #cstats at all - the displays and the damage/rest paths read stats, so a mirror would be a
+        #dead stale snapshot - which also keeps them out of this set: the dialogs reject a MODS
+        #targeting them and parse_mods drops a hand-written one loudly instead of writing it to an
+        #unread slot. A MODS key outside this set would raise KeyError in enable()/disable() and
+        #crash sheet load, so parse_mods() rejects it. (CAST was retired with the casting-stat
+        #split and is no longer a cstats entry at all.)
         derived={skill[0]+'bonus' for skill in self.allskills}|{skill[0]+'mark' for skill in self.allskills}
-        self.modKeys=frozenset(self.cstats)-derived-{'HP','TEMPHP'}
+        self.modKeys=frozenset(self.cstats)-derived
         self.gui=None
         self.app_version=app_version
     def load(self,filepath):
@@ -72,7 +73,8 @@ class Character():
         if 'fontsize' in ch: self.fontsize=ch['fontsize']
         if 'dc_stats' in ch: self.dc_stats=ch['dc_stats'] #validated and normalized by the readers (parse_ability_scores)
         if 'sab_stats' in ch: self.sab_stats=ch['sab_stats']
-        for i in self.stats: self.cstats[i]=self.stats[i]
+        for i in self.stats:
+            if i not in ('HP','TEMPHP'): self.cstats[i]=self.stats[i] #HP/TEMPHP are stats-only: never mirrored into cstats (see the modKeys comment)
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
         for skill in self.allskills: self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
         self.abilitylist=[Ability(abilitydict,self) for abilitydict in doc['abilities']]

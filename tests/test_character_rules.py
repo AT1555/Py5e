@@ -1,6 +1,7 @@
 """Tests for the character sheet's game-rule computations: rest semantics,
-dynamic (skill/score-based) ability maximums, Jack of All Trades, and
-expertise-requires-proficiency."""
+dynamic (skill/score-based) ability maximums, Jack of All Trades,
+expertise-requires-proficiency, and the stats/cstats split (HP/TEMPHP are
+stats-only)."""
 from abilities import Ability
 from features import Feature
 from utilities import statmod
@@ -316,3 +317,18 @@ def test_feature_construction_applies_mods_without_cascading(character, monkeypa
     character.featurelist.append(feat)
     assert character.cstats['MAXHP'] == base + 5  # the mods applied at construction...
     assert len(calls) == 0  # ...silently: the caller settles with its own cascade
+
+
+# ---------------- stats-only values stay out of cstats ----------------
+
+def test_hp_and_temphp_are_not_mirrored_into_cstats(character, loaded_character):
+    #HP and TEMPHP live in stats alone - the displays and the damage/rest paths
+    #read stats, so a cstats mirror would be a dead stale snapshot nobody reads.
+    #MAXHP stays mirrored: update() clamps HP against cstats['MAXHP'], the HP
+    #display uses it as the denominator, and MAXHP MODS (Tough & friends) modify
+    #it there. Checked on both construction paths: a blank character and a
+    #loaded one.
+    for c in (character, loaded_character):
+        assert 'HP' not in c.cstats
+        assert 'TEMPHP' not in c.cstats
+        assert 'MAXHP' in c.cstats
