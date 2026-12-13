@@ -1,9 +1,11 @@
 """Tests for Equipment stat/AC mutation (enable/disable/maxdex, and the derived-AC model:
 Character.recompute_ac() with Equipment.ac_contribution()) and the reset semantics of
 load(): absent data keys mean "cleared", so editing an item can actually remove its
-mods, cap, weapon stats, proficiency, and description."""
+mods, cap, weapon stats, proficiency, and description. Also the canonical scaling
+storage: a valid ability score is stored uppercase at load, so a hand-edited mixed-case
+value survives an edit round-trip instead of being erased by it."""
 from character import Character
-from equipment import Equipment
+from equipment import Equipment, EquipDialog
 from features import Feature
 
 
@@ -647,3 +649,38 @@ def test_mixed_case_scaling_displays_without_crash(character):
     c.update()
     #prof + scaling: to-hit = base + PRO + statmod = 1 + 2 + 3 = 6; damage suffix = +3
     assert e.gui.infoButton.text() == 'Odd Case, To Hit:+6, 1d8+3'
+
+
+# --- regression: mixed-case scaling was stored as written, so the first edit
+# --- erased it. The combo offers only the uppercase scores: setCurrentText('dex')
+# --- matched nothing, get_data omitted the key, and load's default reset the item
+# --- to 'no' scaling. A valid score is now stored canonical at load (see
+# --- Equipment.load); these pins cover the normalization, the round-trip, and the
+# --- canonical save.
+
+def test_load_canonicalizes_mixed_case_scaling(character):
+    # a valid ability score is stored uppercase, whatever case the file carries
+    assert Equipment({'name': 'Longbow', 'scaling': 'dex'}, character).scaling == 'DEX'
+    assert Equipment({'name': 'Longbow', 'scaling': 'Str'}, character).scaling == 'STR'
+    assert Equipment({'name': 'Longbow', 'scaling': 'DEX'}, character).scaling == 'DEX'  # canonical: a no-op
+    # anything that is not a valid score stays exactly as written: 'no' is the
+    # canonical none-value, '' and typos are untouched (a typo does nothing at
+    # runtime, and erasing hand-written text is worse than keeping it)
+    assert Equipment({'name': 'Longbow', 'scaling': 'no'}, character).scaling == 'no'
+    assert Equipment({'name': 'Longbow', 'scaling': ''}, character).scaling == ''
+    assert Equipment({'name': 'Longbow', 'scaling': 'strnegth'}, character).scaling == 'strnegth'
+
+def test_edit_roundtrip_preserves_mixed_case_scaling(character):
+    # the regression pin: the real dialog must display, carry, and reload the stat
+    e = Equipment({'name': 'Longbow', 'hitdamage': [1, '1d8'], 'scaling': 'dex'}, character)
+    dialog = EquipDialog(character, e)
+    assert dialog.scaling.currentText() == 'DEX'  # the combo can now display the canonical form
+    assert dialog.get_data()['scaling'] == 'DEX'
+    e.load(dialog.get_data())  # the edit flow's reload: the stat survives
+    assert e.scaling == 'DEX'
+
+def test_save_writes_canonical_scaling(character):
+    # the self-heal: the next save writes the canonical form, so a hand-edited
+    # 'dex' is gone from the file after one save
+    e = Equipment({'name': 'Longbow', 'scaling': 'dex'}, character)
+    assert e.save()['scaling'] == 'DEX'

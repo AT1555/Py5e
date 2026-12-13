@@ -23,7 +23,16 @@ class Equipment():
         self.name=equipdict.get('name','?')
         self.mods=parse_mods(equipdict.get('mods',[]), self.c.modKeys, f"equipment '{self.name}'")
         self.hitdamage=equipdict.get('hitdamage',[0,'0'])
-        self.scaling=equipdict.get('scaling','no')
+        #a valid ability score is stored canonical - uppercase, the form the dialog's
+        #combo offers and refresh_display looks up. A hand-edited 'dex' worked at
+        #runtime (refresh_display normalizes case) but was silently reset to 'no' on
+        #the first accepted edit: the combo cannot display 'dex', so get_data omitted
+        #the key and this default overwrote it. Unknown values stay exactly as
+        #written - they do nothing at runtime, and erasing hand-written text is worse
+        #than keeping it; 'no', '' and anything unrecognized are untouched by the
+        #membership check.
+        scaling=equipdict.get('scaling','no')
+        self.scaling=scaling.upper() if scaling.upper() in ABILITY_SCORES else scaling
         self.prof=bool(equipdict.get('prof',False))
         self.maxdex=equipdict.get('maxdex')
         if 'equipped' in equipdict: self.equipped=bool(equipdict['equipped'])
