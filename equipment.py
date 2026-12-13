@@ -188,7 +188,16 @@ class EquipDialog(QDialog5e):
                 self.maxdexcheck.setChecked(True)
                 self.maxdex.setValue(oldEquip.maxdex)
             if str(oldEquip.hitdamage[1])!='0': self.tohit.setText(f'{oldEquip.hitdamage[0]}/{oldEquip.hitdamage[1]}') #slash-separated, the format this field validates (a space here made untouched fields fail validation on edit)
-            if oldEquip.scaling!='no': self.scaling.setCurrentText(oldEquip.scaling)
+            if oldEquip.scaling!='no':
+                if oldEquip.scaling and oldEquip.scaling not in ABILITY_SCORES:
+                    #a hand-written value the combo does not offer (Equipment.load
+                    #keeps unknown scalings exactly as written): keep it listed and
+                    #selected, so accepting an unrelated edit cannot silently erase
+                    #it - the treatment SpellDialog gives a lookup missing from the
+                    #spell database. Without this, setCurrentText matches nothing,
+                    #get_data omits the key, and load's default resets it to 'no'.
+                    self.scaling.insertItem(0,oldEquip.scaling)
+                self.scaling.setCurrentText(oldEquip.scaling)
             if oldEquip.prof: self.prof.setChecked(True)
             self.description.setText(oldEquip.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit
     def verify_data(self):

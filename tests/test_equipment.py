@@ -691,7 +691,9 @@ def test_mixed_case_scaling_displays_without_crash(character):
 # --- matched nothing, get_data omitted the key, and load's default reset the item
 # --- to 'no' scaling. A valid score is now stored canonical at load (see
 # --- Equipment.load); these pins cover the normalization, the round-trip, and the
-# --- canonical save.
+# --- canonical save. A later pin covers the value the combo does not offer at all:
+# --- an unknown hand-written scaling is kept listed and selected, so an edit
+# --- preserves it instead of erasing it.
 
 def test_load_canonicalizes_mixed_case_scaling(character):
     # a valid ability score is stored uppercase, whatever case the file carries
@@ -719,6 +721,39 @@ def test_save_writes_canonical_scaling(character):
     # 'dex' is gone from the file after one save
     e = Equipment({'name': 'Longbow', 'scaling': 'dex'}, character)
     assert e.save()['scaling'] == 'DEX'
+
+def test_edit_roundtrip_preserves_unknown_scaling(character):
+    # regression pin: a hand-written scaling the combo does not offer survives an
+    # accepted edit. Equipment.load keeps unknown values exactly as written ('a typo
+    # does nothing at runtime, and erasing hand-written text is worse than keeping
+    # it'), but the dialog could not display them: setCurrentText matched nothing,
+    # get_data omitted the key, and load's default reset the item to 'no' scaling
+    # on any edit - even a name-only one. The dialog now keeps the value listed and
+    # selected (the treatment SpellDialog gives a lookup missing from the spell
+    # database), so the edit round-trip honors the same rule the loader does.
+    e = Equipment({'name': 'Odd Blade', 'scaling': 'weird-stat'}, character)
+    dialog = EquipDialog(character, e)
+    assert dialog.scaling.currentText() == 'weird-stat'  # listed and selected, not dropped
+    assert dialog.get_data()['scaling'] == 'weird-stat'  # carried through the edit
+    e.load(dialog.get_data())
+    assert e.scaling == 'weird-stat'  # and restored by the edit flow's reload
+
+def test_edit_roundtrip_of_the_none_scalings_is_unchanged(character):
+    # the two none-values keep today's behavior: 'no' is the canonical none-value
+    # (the combo starts empty and the key is omitted), and '' still normalizes to
+    # 'no' through an edit - both mean 'no scaling', and neither is hand-written
+    # text worth preserving
+    no = Equipment({'name': 'A', 'scaling': 'no'}, character)
+    d_no = EquipDialog(character, no)
+    assert d_no.scaling.currentText() == ''
+    assert 'scaling' not in d_no.get_data()
+    empty = Equipment({'name': 'B', 'scaling': ''}, character)
+    d_empty = EquipDialog(character, empty)
+    assert d_empty.scaling.currentText() == ''
+    assert 'scaling' not in d_empty.get_data()
+    reloaded = Equipment({'name': 'B', 'scaling': ''}, character)
+    reloaded.load(d_empty.get_data())
+    assert reloaded.scaling == 'no'
 
 def test_save_formats_mods_with_explicit_signs(character):
     # the write side of the MODS contract: save() emits 'KEY:+VAL' strings with the
