@@ -1,10 +1,12 @@
 """Widget-level tests: move, delete, and show_info across all five entity types,
-the main-window displays, and the HP/temp-HP buttons.
+the main-window displays, the HP/temp-HP buttons, and window lifecycle.
 
 These are the safety net for the scaffolding refactor (ContextWidget / entity
 widgets / dialogs). They assert behavior that must be preserved.
 """
-from PySide6.QtWidgets import QDialog, QLabel
+from pathlib import Path
+
+from PySide6.QtWidgets import QApplication, QDialog, QLabel
 from abilities import AbilityWidget
 from spells import SpellWidget
 from equipment import EquipWidget
@@ -708,4 +710,23 @@ def test_add_temp_hp_zero_is_ignored(character, monkeypatch):
     monkeypatch.setattr('gui.main_page.QInputDialog.getInt', lambda *args, **kwargs: (0, True))
     c.gui.mainPage.add_temp_hp()
     assert c.stats['TEMPHP'] == 5
+
+# ---------------- window lifecycle: closing a sheet destroys it ----------------
+
+def test_closing_a_sheet_window_destroys_its_widgets(qapp):
+    # conftest contract: a closed sheet window is destroyed, not hidden. A plain
+    # close would leave the window and the 5 context menus built with it alive
+    # (the Character<->MainWindow reference cycle defeats the collector), and
+    # every stray taxes all later tests' window builds - closing must return
+    # the live-widget count to its pre-load baseline.
+    from character import Character
+    sheet = str(Path(__file__).resolve().parent / 'TestCharacter_legacy.5e')
+    before = len(QApplication.topLevelWidgets())
+    c = Character('TEST')
+    c.load(sheet)
+    assert len(QApplication.topLevelWidgets()) > before  # the sheet's window(s) are live
+    c.gui.is_clean = True
+    c.gui.close()
+    qapp.processEvents()
+    assert len(QApplication.topLevelWidgets()) == before  # destroyed, not hidden
 

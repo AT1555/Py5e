@@ -27,7 +27,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QEvent
 
 
 @pytest.fixture(scope='session')
@@ -37,6 +37,59 @@ def qapp():
     if app is None:
         app = QApplication([])
     yield app
+
+
+@pytest.fixture(autouse=True)
+def _destroy_windows_on_close():
+    """Every window shown during a test is destroyed when it closes.
+
+    A plain close() only hides a top-level window: the Character<->MainWindow
+    reference cycle plus Qt's registry keep it (and its 5 context menus, built
+    alongside the window) alive forever, and every leaked window taxes all
+    subsequent tests' window builds and processEvents - setup times grew from
+    a flat ~40ms to 0.6s+ per widget test before this was pinned. Setting
+    WA_DeleteOnClose at show() time makes every close path destroy the whole
+    set: the tests' own plain closes and _dispose alike. (_dispose's set/close
+    on a window the test already closed is a no-op under its try/except.)
+    """
+    import character as character_module
+    orig = character_module.Character.show
+    def patched_show(self):
+        orig(self)
+        if self.gui is not None:
+            self.gui.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    character_module.Character.show = patched_show
+    yield
+    character_module.Character.show = orig
+
+
+@pytest.fixture(autouse=True)
+def _destroy_stray_top_levels():
+    """Backstop: every top-level widget a test creates is destroyed at teardown.
+
+    The _destroy_windows_on_close fixture covers Character windows, but tests
+    also create standalone top-level widgets - dialogs under test (StatsDialog,
+    EquipDialog, the color dialog), the select window, entity info popups and
+    delete confirmations - and a parentless top-level widget outlives the test
+    that made it: Qt keeps it registered, so strays accumulate (the tracer
+    measured ~27 per suite run before this backstop). Snapshot the live set
+    before the test, deleteLater everything new afterwards, and flush the
+    deferred-deletion queue - plain processEvents() does NOT run DeferredDelete
+    events (verified by probe), so the strays would survive the sweep. Widgets
+    that already existed (the session QApplication's, other fixtures') are in
+    the snapshot and are never swept; pure-logic tests without a QApplication
+    skip the sweep.
+    """
+    app = QApplication.instance()
+    if app is None:
+        yield
+        return
+    before = set(QApplication.topLevelWidgets())
+    yield
+    for w in QApplication.topLevelWidgets():
+        if w not in before:
+            w.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture
