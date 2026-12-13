@@ -8,8 +8,10 @@ discarded them without a prompt.
 
 The rest of this file covers the other half of the lifecycle: a successful save
 must mark the sheet clean at the model layer (so every save path can close
-without a prompt, and a failed save stays dirty), and closing a modified sheet
-offers Save / Discard / Cancel instead of a bare confirmation.
+without a prompt, and a failed save stays dirty), a failed write must be reported
+on every save path (Save Failed dialog + crashlog, never an unhandled exception),
+and closing a modified sheet offers Save / Discard / Cancel instead of a bare
+confirmation.
 """
 import pytest
 
@@ -116,18 +118,90 @@ def test_quit_dialog_cancelled_save_as_keeps_sheet_open(loaded_character, monkey
 
 
 def test_quit_dialog_failed_save_keeps_sheet_open(loaded_character, monkeypatch):
+    # the failed write is handled inside the window's save path (_save); ask_to_quit
+    # only has to honor the result (the sheet stays dirty, the window open)
     import gui.main_window as main_window_module
     from PySide6.QtWidgets import QMessageBox
     c = loaded_character
     c.spellbookdict['0'][0].toggle()
     monkeypatch.setattr(main_window_module.QMessageBox, 'question', lambda *a, **k: QMessageBox.Save)
-    monkeypatch.setattr(main_window_module.QMessageBox, 'critical', lambda *a, **k: None)  # no modal in headless tests
+    critical=[]
+    monkeypatch.setattr(main_window_module.QMessageBox, 'critical', lambda *a, **k: critical.append(a))  # no modal in headless tests
     monkeypatch.setattr(main_window_module, 'write_crash', lambda *a, **k: None)
-    def boom():
+    def boom(*args):
         raise OSError('disk full')
-    monkeypatch.setattr(c.gui, 'save', boom)
+    monkeypatch.setattr(c, 'save', boom)
     assert c.gui.ask_to_quit() is False
     assert c.gui.is_clean is False  # the sheet stays open and modified
+    assert len(critical)==1 and critical[0][1]=='Save Failed'  # the failure is reported, not raised
+
+# ---------------- a failed write is reported on every save path ----------------
+#
+# File > Save, Ctrl+S, Save As..., and Save and Quit all route through _save, which
+# catches the write failure (disk full, locked file, bad path), records it in the
+# crashlog, and shows the Save Failed dialog - the handling ask_to_quit used to carry
+# alone. The sheet stays marked modified in every case, so closing still confirms.
+
+def test_save_reports_a_failed_write_and_keeps_the_sheet_dirty(loaded_character, monkeypatch):
+    import gui.main_window as main_window_module
+    c = loaded_character
+    c.spellbookdict['0'][0].toggle()  # dirty the sheet
+    critical=[]
+    monkeypatch.setattr(main_window_module.QMessageBox, 'critical', lambda *a: critical.append(a))
+    crashes=[]
+    monkeypatch.setattr(main_window_module, 'write_crash', lambda *a: crashes.append(a))
+    def boom(*args):
+        raise OSError('disk full')
+    monkeypatch.setattr(c, 'save', boom)
+    c.gui.save()  # must not raise: the failure is reported, not thrown into Qt's slot machinery
+    assert len(critical)==1 and critical[0][1]=='Save Failed'
+    assert len(crashes)==1 and crashes[0][0]=='save failed'
+    assert c.gui.is_clean is False  # the sheet stays open and modified
+    assert c.gui.windowTitle().startswith('*')
+    assert c.filepath.endswith('TestCharacter_legacy.5e')  # the old path is intact
+
+def test_save_as_reports_a_failed_write(loaded_character, monkeypatch):
+    import gui.main_window as main_window_module
+    c = loaded_character
+    c.spellbookdict['0'][0].toggle()
+    c.filepath=None  # a never-saved sheet: Save routes through the Save As dialog
+    monkeypatch.setattr(main_window_module.QFileDialog, 'getSaveFileName', lambda *a, **k: ('out.5e', ''))
+    critical=[]
+    monkeypatch.setattr(main_window_module.QMessageBox, 'critical', lambda *a: critical.append(a))
+    monkeypatch.setattr(main_window_module, 'write_crash', lambda *a: None)
+    def boom(*args):
+        raise OSError('disk full')
+    monkeypatch.setattr(c, 'save', boom)
+    c.gui.save()
+    assert len(critical)==1 and critical[0][1]=='Save Failed'
+    assert c.gui.is_clean is False
+
+def test_save_and_quit_does_not_close_on_a_failed_save(loaded_character, monkeypatch):
+    import gui.main_window as main_window_module
+    c = loaded_character
+    c.spellbookdict['0'][0].toggle()
+    prompts=[]
+    monkeypatch.setattr(main_window_module.QMessageBox, 'question', lambda *a: prompts.append(a))  # the close prompt must not fire
+    monkeypatch.setattr(main_window_module.QMessageBox, 'critical', lambda *a: None)
+    monkeypatch.setattr(main_window_module, 'write_crash', lambda *a: None)
+    def boom(*args):
+        raise OSError('disk full')
+    monkeypatch.setattr(c, 'save', boom)
+    c.gui.save_and_quit()  # must not raise, must not close
+    assert prompts==[]  # no close happened, so no close prompt either
+    assert c.gui.is_clean is False  # the sheet stays open and modified
+
+def test_save_and_quit_closes_on_a_successful_save(loaded_character, tmp_path, monkeypatch):
+    import gui.main_window as main_window_module
+    c = loaded_character
+    c.spellbookdict['0'][0].toggle()
+    c.filepath=str(tmp_path / 'saved_on_quit.5e')
+    prompts=[]
+    monkeypatch.setattr(main_window_module.QMessageBox, 'question', lambda *a: prompts.append(a))
+    c.gui.save_and_quit()
+    assert (tmp_path / 'saved_on_quit.5e').exists()  # the sheet was written
+    assert prompts==[]  # a clean sheet closes without a prompt
+    assert c.gui.is_clean is True
 
 
 # ---------------- deletion marks the sheet modified ----------------

@@ -170,24 +170,31 @@ class MainWindow(QMainWindow5e):
     def save_as(self):
         filepath,selectedfilter=QFileDialog.getSaveFileName(self,"Save File","","Py5e Files (*.5e);;All Files (*)")
         if filepath=='': return #canceling the dialog returns an empty path, which would crash save() on open('')
-        self.c.save(filepath) #Character.save marks the sheet clean itself
+        self._save(filepath) #Character.save marks the sheet clean itself
     def save(self):
         if self.c.filepath is not None: 
-            self.c.save(self.c.filepath) #Character.save marks the sheet clean itself
+            self._save(self.c.filepath) #Character.save marks the sheet clean itself
         else: self.save_as()
+    def _save(self,filepath):
+        #the one write path, and the one place a failed write is handled: a disk-full,
+        #locked-file, or bad-path failure used to reach Qt's slot machinery as an
+        #unhandled exception on File > Save, Ctrl+S, and Save and Quit - the ask_to_quit
+        #handler is moved here (not copied), so every save path shares it. The sheet
+        #stays marked modified (Character.save only cleans after a successful write),
+        #so closing still confirms.
+        try: self.c.save(filepath)
+        except Exception as exc:
+            path=write_crash('save failed', self.c.app_version, exc)
+            QMessageBox.critical(self,'Save Failed',f'The sheet could not be saved. Details were written to: {path}')
     def save_and_quit(self):
         self.save()
-        self.close()
+        if self.is_clean: self.close() #close only if the save completed: a failed write (or a canceled Save As) keeps the window open, matching the quit prompt's rule
     def ask_to_quit(self):
         #a modified sheet offers Save / Discard / Cancel instead of a bare Yes/Cancel,
         #so closing never silently throws away the session's work
         reply=QMessageBox.question(self,"Unsaved Changes","You have unsaved changes.",QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,QMessageBox.Save)
         if reply==QMessageBox.Save:
-            try: self.save()
-            except Exception as exc:
-                path=write_crash('save on quit failed', self.c.app_version, exc)
-                QMessageBox.critical(self,'Save Failed',f'The sheet could not be saved. Details were written to: {path}')
-                return False #the sheet stays open and marked modified
+            self.save() #a failed write is reported (and the sheet stays dirty) inside _save
             #save() marks the sheet clean on success; a canceled Save As (or any other
             #save that does not complete) leaves it dirty and keeps the window open
             return self.is_clean
