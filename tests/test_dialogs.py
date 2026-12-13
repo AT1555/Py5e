@@ -8,11 +8,11 @@ from unittest import mock
 import pytest
 from PySide6.QtWidgets import QDialogButtonBox
 
-from abilities import AbilityDialog
-from equipment import EquipDialog
+from abilities import Ability, AbilityDialog
+from equipment import EquipDialog, Equipment
 from features import Feature, FeatureDialog
 from gui.stats_dialog import StatsDialog
-from items import ItemDialog
+from items import Item, ItemDialog
 from spells import Spell, SpellDialog, load_spells
 
 
@@ -123,6 +123,57 @@ def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
     dialog = SpellDialog(spells, spell)
     assert dialog.lookup.currentText() == name
     assert dialog.get_data()['lookup'] == name
+
+# --- regression: the '(No Description)' placeholder leaked into saved data ---
+# every edit dialog prefilled its Description field from the entity's .description,
+# the popup's display field, which falls back to the placeholder when the saved text
+# is empty; get_data() writes the field back as the saved text, so accepting ANY edit
+# (even a name-only edit) persisted the placeholder as real description text. The
+# field must be prefilled from .text, the saved field itself.
+
+def test_ability_dialog_prefills_the_saved_text_not_the_placeholder(character):
+    empty = Ability({'name': 'Luck', 'max': 3}, character)
+    assert empty.description == '(No Description)'  # the popup's fallback itself is untouched
+    dialog = AbilityDialog(character, empty)
+    assert dialog.description.toPlainText() == ''
+    assert dialog.get_data()['text'] == ''
+    full = Ability({'name': 'Fortune', 'max': 3, 'text': 'reroll a d20'}, character)
+    dialog = AbilityDialog(character, full)
+    assert dialog.description.toPlainText() == 'reroll a d20'
+    assert dialog.get_data()['text'] == 'reroll a d20'
+
+def test_equip_dialog_prefills_the_saved_text_not_the_placeholder(character):
+    empty = Equipment({'name': 'Axe'}, character)
+    assert empty.description == '(No Description)'
+    dialog = EquipDialog(character, empty)
+    assert dialog.description.toPlainText() == ''
+    assert 'text' not in dialog.get_data()  # the dialog omits empty text: the load flow clears it
+    full = Equipment({'name': 'Axe', 'text': 'a common axe'}, character)
+    dialog = EquipDialog(character, full)
+    assert dialog.description.toPlainText() == 'a common axe'
+    assert dialog.get_data()['text'] == 'a common axe'
+
+def test_feature_dialog_prefills_the_saved_text_not_the_placeholder(character):
+    empty = Feature({'name': 'Lucky'}, character)
+    assert empty.description == '(No Description)'
+    dialog = FeatureDialog(character, empty)
+    assert dialog.description.toPlainText() == ''
+    assert dialog.get_data()['text'] == ''
+    full = Feature({'name': 'Lucky', 'text': 'reroll ones'}, character)
+    dialog = FeatureDialog(character, full)
+    assert dialog.description.toPlainText() == 'reroll ones'
+    assert dialog.get_data()['text'] == 'reroll ones'
+
+def test_item_dialog_prefills_the_saved_text_not_the_placeholder(character):
+    empty = Item({'name': 'Rope', 'quantity': 10}, character)
+    assert empty.description == '(No Description)'
+    dialog = ItemDialog(empty)
+    assert dialog.text.toPlainText() == ''
+    assert dialog.get_data()['text'] == ''
+    full = Item({'name': 'Rope', 'quantity': 10, 'text': '50 feet'}, character)
+    dialog = ItemDialog(full)
+    assert dialog.text.toPlainText() == '50 feet'
+    assert dialog.get_data()['text'] == '50 feet'
 
 # --- the Edit Character dialog: expertise requires proficiency (5e). Checking
 # --- Expert also checks Proficient, and unchecking Proficient clears Expert, so

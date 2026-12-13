@@ -187,7 +187,7 @@ class EquipDialog(QDialog5e):
             if str(oldEquip.hitdamage[1])!='0': self.tohit.setText(f'{oldEquip.hitdamage[0]}/{oldEquip.hitdamage[1]}') #slash-separated, the format this field validates (a space here made untouched fields fail validation on edit)
             if oldEquip.scaling!='no': self.scaling.setCurrentText(oldEquip.scaling)
             if oldEquip.prof: self.prof.setChecked(True)
-            self.description.setText(oldEquip.description)
+            self.description.setText(oldEquip.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit
     def verify_data(self):
         if not self.validate_name(): return
         if len(self.bonuses.text().strip())>0:
