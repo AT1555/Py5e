@@ -174,6 +174,10 @@ class AbilityDialog(QDialog5e):
                 if self.maxuse.text().strip() not in [i[0] for i in self.c.allskills]+['PRO','STR','DEX','CON','INT','WIS','CHA']: 
                     QMessageBox.warning(self,'Invalid Maximum Uses','Invalid Maximum Uses. Valid inputs are: an integer, '+', '.join([i[0] for i in self.c.allskills]+['PRO','STR','DEX','CON','INT','WIS','CHA'])) 
                     return 
+            else:
+                if maxnum<0: #uses floor at zero: a negative maximum is meaningless - refuse it at the source (a file-loaded negative is clamped by Ability.load)
+                    QMessageBox.warning(self,'Invalid Maximum Uses','Maximum Uses cannot be negative: uses floor at zero.')
+                    return
         self.accept()
     def get_data(self):
         #canonical document shape; 'spellslot' is safe to emit even when editing (the row is

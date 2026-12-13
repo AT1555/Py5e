@@ -79,6 +79,7 @@ mid-open; nothing that opens successfully today can be newly rejected, since
 every one of those cases crashed the open before.
 """
 import os
+import tempfile
 import tomllib
 
 import tomli_w
@@ -116,16 +117,19 @@ def save(filepath, document):
 
     Atomic save: the whole sheet is built in a temp file next to the target (same
     directory, so the rename stays atomic on one filesystem), fsynced, then moved
-    into place with os.replace(). A failure mid-write (disk full, crash, a bug in an
-    entity's save()) leaves the previously saved file intact instead of half-
-    overwriting it, and the temp file is cleaned up. LF on every platform: a sheet is
-    byte-identical no matter which machine saved it (loads use universal newlines, so
-    existing CRLF sheets still read fine)
+    into place with os.replace(). The temp name is unique per save (mkstemp in the
+    target's directory), so two saves - or two Py5e instances saving the same sheet
+    - can never clobber each other's temp file mid-write. A failure mid-write (disk
+    full, crash, a bug in an entity's save()) leaves the previously saved file
+    intact instead of half-overwriting it, and the temp file is cleaned up. LF on
+    every platform: a sheet is byte-identical no matter which machine saved it (loads
+    use universal newlines, so existing CRLF sheets still read fine)
     """
     text = tomli_w.dumps(_to_toml(document), multiline_strings=True)
-    tmp = filepath + '.tmp'
+    directory = os.path.dirname(os.path.abspath(filepath))
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(filepath) + '.', suffix='.tmp', dir=directory)
     try:
-        with open(tmp, 'w', encoding='utf-8', newline='\n') as file:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as file:
             file.write(text)
             file.flush()
             os.fsync(file.fileno()) #push the bytes out before the rename: the sheet survives a power loss too

@@ -69,6 +69,29 @@ def test_atomic_save_leaves_the_previous_sheet_intact(tmp_path,monkeypatch):
     import os
     assert not os.path.exists(out+'.tmp')
 
+def test_each_save_uses_a_unique_temp_name(tmp_path,monkeypatch):
+    #the old fixed '.tmp' suffix meant two saves - or two Py5e instances saving
+    #the same sheet - shared one temp path and could clobber each other
+    #mid-write: the temp name is now unique per save, still in the target's
+    #directory (the rename stays atomic on one filesystem)
+    import os
+    seen=[]
+    real_replace=os.replace
+    def record_replace(src,dst):
+        seen.append(src)
+        return real_replace(src,dst)
+    monkeypatch.setattr(sheetfile.os,'replace',record_replace)
+    out=str(tmp_path/'sheet.5e')
+    sheetfile.save(out,_doc(notes='one'))
+    sheetfile.save(out,_doc(notes='two'))
+    assert len(seen)==2
+    assert seen[0]!=seen[1] #unique per save
+    for src in seen:
+        assert src!=out+'.tmp' #no fixed suffix
+        assert os.path.dirname(src)==os.path.dirname(out) #same directory: the rename stays atomic
+        assert src.endswith('.tmp')
+    assert sheetfile.load(out)['notes']=='two'
+
 # --- reading -------------------------------------------------------------------
 
 def test_toml_roundtrip_preserves_the_canonical_document(tmp_path):

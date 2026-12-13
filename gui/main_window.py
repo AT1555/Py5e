@@ -238,6 +238,7 @@ class MainWindow(QMainWindow5e):
         if ok: 
             self.set_font(fontSize)
             self.c.fontsize=fontSize
+            apply_theme(self.c) #rescale the session theme with the new font size: the theme's fixed pixel dimensions (spin buttons, scrollbars, indicators) track fontsize/9 (see apply_theme), and without this they keep the old scale until relaunch - the same re-application the Colors dialog does
             self.c.update()
     def set_font(self,fontsize):
         font=QApplication.font()

@@ -189,7 +189,9 @@ def download_spells(force=False, session=None, budget=None, cancel=None, progres
     speldir = Path(os.getcwd()) / '5etools_spells'
     speldir.mkdir(parents=True, exist_ok=True)
     download_count=0
-    sources=json.loads(session.get(SPELL_INDEX, timeout=TIMEOUT).text)
+    resp=session.get(SPELL_INDEX, timeout=TIMEOUT)
+    resp.raise_for_status() #an HTTP error page is not JSON: fail with the status instead of a confusing JSONDecodeError in the crashlog
+    sources=json.loads(resp.text)
     names=sorted(sources.values())
     total=len(names)
     for i, name in enumerate(names):

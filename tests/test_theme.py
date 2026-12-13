@@ -247,3 +247,23 @@ def test_scale_grows_the_fixed_dimensions(qapp):
     assert not set(big.values()) & set(glyphs.values())  # same color, other size -> new files
     for path in big.values():
         assert os.path.isfile(path)
+
+
+def test_font_change_rescales_the_session_theme(loaded_character, qapp, monkeypatch):
+    # regression: Edit > Font... changed the sheet's fontsize but never re-applied
+    # the theme, so the theme's fixed pixel dimensions (all tracking fontsize/9)
+    # kept the old scale until relaunch. The Colors dialog already re-applied;
+    # edit_font must do the same
+    c = loaded_character
+    old_font = QApplication.font()  # set_font changes the app-wide font: restore it so later tests see the default metrics
+    monkeypatch.setattr('gui.main_window.QInputDialog.getInt', lambda *args, **kwargs: (27, True))
+    try:
+        c.gui.edit_font()
+    finally:
+        QApplication.setFont(old_font)
+    assert c.fontsize == 27
+    sheet = qapp.styleSheet()
+    assert 'width: 48px;' in sheet  # spin button column: 16 x 27/9
+    assert 'width: 39px;' in sheet  # checkbox indicator: 13 x 27/9
+    assert 'width: 42px;' in sheet  # vertical scrollbar: 14 x 27/9
+    assert c.gui.quitAllowed is False  # fontsize is saved data: the sheet is dirty now

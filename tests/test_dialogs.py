@@ -71,6 +71,29 @@ def test_each_dialog_has_button_box(character, qapp):
         assert d.findChild(QDialogButtonBox) is not None, f'{type(d).__name__} is missing its button box'
 
 
+def test_ability_dialog_rejects_a_negative_maximum(character, qapp):
+    # uses floor at zero: a negative maximum is meaningless - the dialog refuses
+    # it at the source (a file-loaded negative is clamped by Ability.load)
+    dialog = AbilityDialog(character)
+    dialog.name.setText('Trial')
+    dialog.maxuse.setText('-3')
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_called_once()
+    accept.assert_not_called()
+
+
+def test_ability_dialog_accepts_zero_a_plain_count_and_a_named_maximum(character, qapp):
+    dialog = AbilityDialog(character)
+    dialog.name.setText('Trial')
+    for value in ('0', '3', 'CHA'):
+        dialog.maxuse.setText(value)
+        with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+            dialog.verify_data()
+        warn.assert_not_called()
+        accept.assert_called_once()
+
+
 # --- spell lookup pre-fill (regression: a lookup renamed/removed upstream used to
 # --- be silently cleared when an edit dialog was accepted, dropping the spell's
 # --- description link on the next save)

@@ -1,5 +1,11 @@
-"""Tests for update.py's tag validation (pure logic, no network)."""
-from update import validate_tag
+"""Tests for update.py: tag validation (pure logic, no network) and the
+spell-index fetch's failure handling."""
+import json
+
+import pytest
+import requests
+
+from update import download_spells, validate_tag
 
 
 def test_valid_tags():
@@ -27,3 +33,37 @@ def test_malformed_tags_rejected():
 def test_error_message_includes_tag():
     msg = validate_tag('bad')
     assert 'bad' in msg
+
+
+# --- the spell-index fetch (fake session: no network) ---
+
+class _FakeResponse:
+    def __init__(self, text='', status=200):
+        self.text = text
+        self.status_code = status
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(f'{self.status_code} error for url')
+
+class _FakeSession:
+    def __init__(self, response):
+        self._response = response
+    def get(self, url, timeout=None):
+        return self._response
+
+
+def test_spell_index_http_error_surfaces_as_the_http_status():
+    # the index request used to go straight into json.loads: a 404/500 HTML page
+    # surfaced as a confusing JSONDecodeError in the crashlog; raise_for_status
+    # turns it into the HTTP status instead
+    session = _FakeSession(_FakeResponse('<html>Not Found</html>', status=404))
+    with pytest.raises(requests.HTTPError):
+        download_spells(session=session)
+
+
+def test_spell_index_parses_a_valid_empty_index():
+    # the happy path: a JSON index is accepted as-is (an empty index means
+    # nothing to download, no network beyond the index itself)
+    session = _FakeSession(_FakeResponse(json.dumps({})))
+    message = download_spells(session=session)
+    assert message == 'All 5e.tools spells repositories are present.'
