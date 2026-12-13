@@ -112,6 +112,45 @@ def test_download_spells_writes_into_the_app_dir_not_the_cwd(monkeypatch, tmp_pa
     assert not (cwd / '5etools_spells').exists()  # nothing under the CWD
 
 
+def test_spell_download_writes_through_a_unique_part_name(monkeypatch, tmp_path):
+    #the partial is a unique file in the target's own directory, not the fixed
+    #'<name>.part': two instances sharing the app folder never hold the same
+    #partial open, so neither instance's rename or cleanup can collide with the
+    #other's handle (Windows: PermissionError, and in download_spells the loser's
+    #finally-clause unlink would abort the whole download loop). Observed
+    #mid-stream via the directory listing: the '.part' suffix and the directory
+    #stay, so the 'no partial survives' contract is unchanged.
+    app = tmp_path / 'app'
+    monkeypatch.setattr(update, 'app_dir', lambda: app)
+    speldir = app / '5etools_spells'
+    seen = []
+    class _Stream:
+        status_code = 200
+        def __init__(self, content):
+            self.content = content
+        def raise_for_status(self):
+            pass
+        def iter_content(self, chunk_size=None):
+            seen.append(sorted(p.name for p in speldir.glob('*.part')))  # mid-stream: the partial exists
+            yield self.content
+        def __enter__(self):
+            return self
+        def __exit__(self, *exc):
+            return False
+    class _Session:
+        def get(self, url, timeout=None, stream=False):
+            if url.endswith('index.json'):
+                return _FakeResponse(json.dumps({'phb': 'spells-phb.json'}))
+            return _Stream(b'{"spell": []}')
+    download_spells(session=_Session())
+    assert len(seen) == 1
+    name = seen[0][0]
+    assert name != 'spells-phb.json.part'  # the fixed, collision-prone name is gone
+    assert name.startswith('spells-phb.json.') and name.endswith('.part')
+    assert (speldir / 'spells-phb.json').exists()  # the final file lands
+    assert not list(speldir.glob('*.part'))  # and no partial survives the rename
+
+
 # --- deadline and cancel are control-flow exits, not failures: both are checked inside
 # --- the stream loops and must stop the download cleanly. A deadline overrun used to fall
 # --- into the per-file 'except Exception' handler instead: one bogus crashlog entry per
@@ -155,7 +194,7 @@ def test_deadline_exceeded_midstream_propagates_without_a_crashlog(monkeypatch, 
         download_spells(session=_MidstreamSession(lambda: clock.__setitem__(0, 999.0)), budget=100.0)
     assert crashlog == []
     speldir = tmp_path / 'app' / '5etools_spells'
-    assert not (speldir / 'spells-phb.json.part').exists()  # the interrupted download cleans up its partial
+    assert not list(speldir.glob('*.part'))  # the interrupted download cleans up its partial (the name is unique now, so the pin is 'no .part at all', not the old fixed name)
     assert not (speldir / 'spells-phb.json').exists()
 
 
@@ -371,7 +410,46 @@ def test_worker_verified_download_lands_in_the_app_dir(worker_env):
     assert result['status'] == 'updated'
     assert result['exe_path'] == str(app / 'Py5e_2026_12_13.exe')
     assert (app / 'Py5e_2026_12_13.exe').read_bytes() == EXE_CONTENT
-    assert not (app / 'Py5e_2026_12_13.exe.part').exists()
+    assert not list(app.glob('*.part'))
+    assert crashlog == []
+
+
+def test_new_part_path_is_unique_per_call(tmp_path):
+    #the partial-download name is unique per call (mkstemp in the target's own
+    #directory): two downloads never share a '.part' file, so one instance's
+    #os.replace or cleanup cannot collide with another's open handle (Windows:
+    #PermissionError). The '.part' suffix and the directory stay, so the rename
+    #keeps its atomicity and the cleanup pins keep their meaning.
+    target = tmp_path / 'Py5e_2026_12_13.exe'
+    a = update._new_part_path(target)
+    b = update._new_part_path(target)
+    assert a != b
+    assert a.parent == b.parent == tmp_path
+    assert a.name.startswith('Py5e_2026_12_13.exe.') and a.name.endswith('.part')
+    assert a.exists() and b.exists()  # mkstemp created both; the loops reopen by name
+
+
+def test_worker_streams_to_a_unique_part_name_not_the_fixed_one(worker_env):
+    #the EXE download writes through a unique partial name, not '<final>.part':
+    #observed mid-stream, while the file is open for writing
+    app, crashlog = worker_env
+    holder = {}
+    class _SpyStream(_FakeStreamResponse):
+        def iter_content(self, chunk_size=None):
+            holder['part'] = holder['worker']._part  # the path being written, mid-stream
+            yield self._content
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': GOOD_DIGEST}
+    session = _FakeWorkerSession(release=_release([asset]), files={EXE_URL: _SpyStream(EXE_CONTENT)})
+    worker = update.UpdateWorker('2020_01_01', session=session)
+    holder['worker'] = worker
+    results = []
+    worker.done.connect(results.append)
+    worker.run()
+    assert results[0]['status'] == 'updated'
+    part = holder['part']
+    assert part.parent == app  # same directory: the rename stays atomic on one filesystem
+    assert part.name != 'Py5e_2026_12_13.exe.part'  # no longer the fixed, collision-prone name
+    assert part.name.startswith('Py5e_2026_12_13.exe.') and part.name.endswith('.part')
     assert crashlog == []
 
 
@@ -385,7 +463,7 @@ def test_worker_checksum_mismatch_aborts_without_a_final_file(worker_env):
     assert result['status'] == 'error'
     assert 'checksum' in result['detail']
     assert not (app / 'Py5e_2026_12_13.exe').exists()
-    assert not (app / 'Py5e_2026_12_13.exe.part').exists()
+    assert not list(app.glob('*.part'))
     assert len(crashlog) == 1
 
 
@@ -398,7 +476,7 @@ def test_worker_midstream_failure_cleans_up_the_partial(worker_env):
     result, _ = _run_worker(session)
     assert result['status'] == 'error'
     assert not (app / 'Py5e_2026_12_13.exe').exists()
-    assert not (app / 'Py5e_2026_12_13.exe.part').exists()
+    assert not list(app.glob('*.part'))
 
 
 def test_worker_result_shape(worker_env):

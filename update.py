@@ -2,6 +2,7 @@ import json
 import hashlib
 import os
 import re
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -44,6 +45,22 @@ def new_session():
     session = requests.Session()
     session.headers.setdefault('User-Agent', 'Py5e-updater')
     return session
+
+def _new_part_path(target):
+    #A unique partial-download name in the target's own directory: two Py5e
+    #instances sharing a folder (or two downloads of the same target) never hold
+    #the same '.part' file, so neither instance's os.replace or cleanup can
+    #collide with the other's open handle - on Windows, replacing or unlinking a
+    #file another process has open raises PermissionError, and in download_spells
+    #the loser's finally-clause unlink would abort the whole download loop. Same
+    #principle as sheetfile.save's mkstemp-based atomic save. The '.part' suffix
+    #and the directory stay, so the rename keeps its atomicity and .gitignore,
+    #the cleanup contract, and the 'no partial survives' pins are unchanged. The
+    #file is created here and closed immediately: the download loops reopen it by
+    #name for writing.
+    fd, path = tempfile.mkstemp(prefix=target.name + '.', suffix='.part', dir=str(target.parent))
+    os.close(fd)
+    return Path(path)
 
 class UpdateWindow(QMainWindow5e):
     closed = Signal()
@@ -146,7 +163,7 @@ class UpdateWorker(QThread):
         if not isinstance(digest, str) or not digest.startswith('sha256:'): raise UpdateError(f'release {tag} asset digest is not sha256')
         expected = digest[7:].strip().lower()
         final = app_dir() / f'Py5e_{tag}.exe'  #next to the executable, not wherever the process was launched from
-        self._part = Path(str(final) + '.part')
+        self._part = _new_part_path(final)  #unique per download: a second instance's rename or cleanup cannot collide with this file's open handle
         self.progress.emit(f'Downloading Py5e_{tag}.exe...')
         hashobj = hashlib.sha256()
         with self._session.get(asset['browser_download_url'], timeout=TIMEOUT, stream=True) as dl:
@@ -200,7 +217,7 @@ def download_spells(force=False, session=None, budget=None, cancel=None, progres
         if progress is not None: progress.emit(f'Downloading spells ({i+1}/{total})...')
         target = speldir / name
         if target.exists() and not force: continue
-        part = speldir / (name + '.part')
+        part = _new_part_path(target)  #unique per file: a second instance's rename or cleanup cannot collide with this file's open handle
         try:
             with session.get(SPELL_BASE + name, timeout=TIMEOUT, stream=True) as resp:
                 resp.raise_for_status()
