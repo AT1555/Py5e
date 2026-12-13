@@ -628,3 +628,22 @@ def test_refresh_display_to_hit_covers_every_branch(character):
     c.update()
     for e, expected in cases:
         assert e.gui.infoButton.text() == expected
+
+
+def test_mixed_case_scaling_displays_without_crash(character):
+    #regression: refresh_display's scaling guard was case-insensitive
+    #(scaling.lower()) but the cstats lookup was case-sensitive (cstats[scaling]),
+    #so a hand-edited sheet storing mixed-case scaling (e.g. 'Str') passed the
+    #guard and then raised KeyError on the lookup. The lookup now normalizes to
+    #upper so guard and lookup agree. (The EquipDialog only offers uppercase, so
+    #only a hand-edited file can reach this.)
+    c = character
+    c.show()
+    c.cstats['STR'] = 16  # statmod +3
+    c.cstats['PRO'] = 2
+    e = Equipment({'name': 'Odd Case', 'hitdamage': [1, '1d8'], 'scaling': 'Str', 'prof': True}, c)
+    c.equiplist.append(e)
+    e.show()
+    c.update()
+    #prof + scaling: to-hit = base + PRO + statmod = 1 + 2 + 3 = 6; damage suffix = +3
+    assert e.gui.infoButton.text() == 'Odd Case, To Hit:+6, 1d8+3'

@@ -1,6 +1,8 @@
 from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget, QScrollArea, QFrame, QInputDialog
 from PySide6.QtCore import Qt
 
+from utilities import ABILITY_SCORES
+
 class MainPage(QWidget):
     def __init__(self,c):
         super().__init__()
@@ -35,7 +37,7 @@ class MainPage(QWidget):
         self.cBodyLayout.addStretch() #left side stretch
         self.cBodyLayout.addLayout(self.cStatsLayout)
         self.displayStats={}
-        for stat in ['Proficiency','STR','DEX','CON','INT','WIS','CHA']:
+        for stat in ['Proficiency',*ABILITY_SCORES]:
             self.displayStats[stat]=QLabel(f"{stat}: ?",alignment=Qt.AlignmentFlag.AlignCenter)
             self.cStatsLayout.addWidget(self.displayStats[stat])
         self.cStatsLayout.addWidget(QFrame(frameShape=QFrame.HLine))

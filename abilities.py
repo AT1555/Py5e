@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e
-from utilities import statmod
+from utilities import statmod, ABILITY_SCORES
 
 class Ability():
     def __init__(self,abilitydict,c):
@@ -45,7 +45,7 @@ class Ability():
         name=self.maxnumraw
         if name in [i[0] for i in self.c.allskills]: #a skill: use its computed bonus (at least 1)
             self.maxnum=max(1,self.c.cstats[name+'bonus'])
-        elif name in ('STR','DEX','CON','INT','WIS','CHA'): #an ability score: use its modifier (at least 1)
+        elif name in ABILITY_SCORES: #an ability score: use its modifier (at least 1)
             self.maxnum=max(1,statmod(self.c.cstats[name]))
         elif name=='PRO': #proficiency bonus, used as-is
             self.maxnum=self.c.cstats['PRO']
@@ -183,8 +183,8 @@ class AbilityDialog(QDialog5e):
         if len(self.maxuse.text().strip())>0:
             try: maxnum=int(self.maxuse.text().strip())
             except ValueError: 
-                if self.maxuse.text().strip() not in [i[0] for i in self.c.allskills]+['PRO','STR','DEX','CON','INT','WIS','CHA']: 
-                    QMessageBox.warning(self,'Invalid Maximum Uses','Invalid Maximum Uses. Valid inputs are: an integer, '+', '.join([i[0] for i in self.c.allskills]+['PRO','STR','DEX','CON','INT','WIS','CHA'])) 
+                if self.maxuse.text().strip() not in [i[0] for i in self.c.allskills]+['PRO',*ABILITY_SCORES]: 
+                    QMessageBox.warning(self,'Invalid Maximum Uses','Invalid Maximum Uses. Valid inputs are: an integer, '+', '.join([i[0] for i in self.c.allskills]+['PRO',*ABILITY_SCORES])) 
                     return 
             else:
                 if maxnum<0: #uses floor at zero: a negative maximum is meaningless - refuse it at the source (a file-loaded negative is clamped by Ability.load)

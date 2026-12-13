@@ -81,6 +81,12 @@ def rgb2hex(rgb):
 DEFAULT_COLOR=[236,230,220]
 DEFAULT_FONTCOLOR=[0,0,0]
 
+#the six core ability scores, in order. Defined once - utilities is the layer the
+#model, both readers, the writer, and the GUI all import - so the set has a single
+#definition instead of a literal repeated across six files. A tuple (immutable) so
+#no consumer can mutate the shared value.
+ABILITY_SCORES=('STR','DEX','CON','INT','WIS','CHA')
+
 def parse_color(value, default):
     #'r,g,b' value -> [r,g,b]; anything malformed (non-integer, wrong component count, outside
     #0-255) keeps the default, so a hand-edited or truncated COLOR/FONTCOLOR line degrades to

@@ -17,7 +17,7 @@ from gui.main_page import MainPage
 from gui.stats_dialog import StatsDialog
 from gui.glyphs import glyph_paths
 from gui.palette import build_palette, build_stylesheet, readable_text
-from utilities import statmod, basename, rgb2hex, app_dir
+from utilities import statmod, basename, rgb2hex, app_dir, ABILITY_SCORES
 from crashlog import write_crash
 
 def apply_theme(c):
@@ -138,7 +138,7 @@ class MainWindow(QMainWindow5e):
         else: self.mainPage.displayTempHP.setText("")
         self.mainPage.displayACSpeed.setText(f"AC: {self.c.cstats['AC']}, Speed: {self.c.cstats['SPEED']}ft") #cstats['AC'] is the full derived AC (Character.recompute_ac)
         self.mainPage.displayStats['Proficiency'].setText(f"Proficiency: {self.c.cstats['PRO']}")
-        for stat in ['STR','DEX','CON','INT','WIS','CHA']:
+        for stat in ABILITY_SCORES:
             savebonus=statmod(self.c.cstats[stat])
             if stat in self.c.savethrows: savebonus+=self.c.cstats['PRO']
             self.mainPage.displayStats[stat].setText(f"{stat}: {self.c.cstats[stat]} ({statmod(self.c.cstats[stat]):+d}) ({savebonus:+d})")

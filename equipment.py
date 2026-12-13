@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import statmod, parse_mods, parse_mod_entry
+from utilities import statmod, parse_mods, parse_mod_entry, ABILITY_SCORES
 
 class Equipment():
     def __init__(self,equipdict,c):
@@ -58,8 +58,12 @@ class Equipment():
             tohit=self.hitdamage[0]
             if self.prof: tohit+=self.c.cstats['PRO']
             dmg_suffix=''
-            if self.scaling.lower() in ('str','dex','con','int','wis','cha'):
-                sm=statmod(self.c.cstats[self.scaling])
+            #normalize: the guard and the cstats lookup must agree on case - a
+            #hand-edited 'Str' used to pass the case-insensitive guard (scaling.lower())
+            #and then KeyError the case-sensitive lookup (cstats[scaling])
+            scaling=self.scaling.upper()
+            if scaling in ABILITY_SCORES:
+                sm=statmod(self.c.cstats[scaling])
                 tohit+=sm
                 dmg_suffix=f"{sm:+d}"
             tempstring+=f", To Hit:{tohit:+d}, {self.hitdamage[1]}{dmg_suffix}"
@@ -161,7 +165,7 @@ class EquipDialog(QDialog5e):
         self.tohit=QLineEdit()
         self.tohitparts=None #validated [to-hit, damage] pair, filled in by verify_data
         self.scaling=QComboBox()
-        self.scaling.addItems(['','STR','DEX','CON','INT','WIS','CHA'])
+        self.scaling.addItems(['',*ABILITY_SCORES])
         self.prof=QCheckBox()
         self.description=QTextEdit()
         formLayout.addRow('Name:',self.name)

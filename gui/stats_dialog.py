@@ -1,6 +1,7 @@
 from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QCheckBox, QComboBox, QTextEdit, QLabel
 
 from gui.common import QDialog5e, NoWheelSpinBox
+from utilities import ABILITY_SCORES
 
 class StatsDialog(QDialog5e):
     def __init__(self,c):
@@ -19,9 +20,9 @@ class StatsDialog(QDialog5e):
         self.class_name=QLineEdit(text=self.c.class_name)
         self.maxhp=NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats['MAXHP'])
         self.speed=NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats['SPEED'])
-        self.abscores={i:NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats[i]) for i in ['STR','DEX','CON','INT','WIS','CHA','PRO']}
-        self.savethrows={i:QCheckBox() for i in ['STR','DEX','CON','INT','WIS','CHA']}
-        for i in ['STR','DEX','CON','INT','WIS','CHA']:
+        self.abscores={i:NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats[i]) for i in [*ABILITY_SCORES,'PRO']}
+        self.savethrows={i:QCheckBox() for i in ABILITY_SCORES}
+        for i in ABILITY_SCORES:
             if i in self.c.savethrows: self.savethrows[i].setChecked(True)
         self.skills={i:QCheckBox() for i in [j[0] for j in c.allskills]}
         self.experts={i:QCheckBox() for i in [j[0] for j in c.allskills]}
@@ -37,7 +38,7 @@ class StatsDialog(QDialog5e):
             self.experts[i].toggled.connect(lambda checked,skill=i: self.on_expert_toggled(checked,skill))
             self.skills[i].toggled.connect(lambda checked,skill=i: self.on_proficient_toggled(checked,skill))
         self.caststat=QComboBox()
-        self.caststat.addItems(['','STR','DEX','CON','INT','WIS','CHA'])
+        self.caststat.addItems(['',*ABILITY_SCORES])
         self.caststat.setCurrentText(self.c.caststat)
         self.profs=QTextEdit(plainText='\n'.join(self.c.profs))
         self.langs=QTextEdit(plainText='\n'.join(self.c.langs))
@@ -73,12 +74,12 @@ class StatsDialog(QDialog5e):
         self.c.name=self.name.text().strip()
         self.c.class_name=self.class_name.text().strip()
         self.c.caststat=self.caststat.currentText()
-        self.c.savethrows=[i for i in ['STR','DEX','CON','INT','WIS','CHA'] if self.savethrows[i].isChecked()]
+        self.c.savethrows=[i for i in ABILITY_SCORES if self.savethrows[i].isChecked()]
         self.c.cstats['MAXHP']+=self.maxhp.value()-self.c.stats['MAXHP']
         self.c.stats['MAXHP']=self.maxhp.value()
         self.c.cstats['SPEED']+=self.speed.value()-self.c.stats['SPEED']
         self.c.stats['SPEED']=self.speed.value()
-        for i in ['PRO','STR','DEX','CON','INT','WIS','CHA']:
+        for i in ['PRO',*ABILITY_SCORES]:
             self.c.cstats[i]+=self.abscores[i].value()-self.c.stats[i]
             self.c.stats[i]=self.abscores[i].value()
         self.c.skills=[i[0] for i in self.c.allskills if self.skills[i[0]].isChecked()]
