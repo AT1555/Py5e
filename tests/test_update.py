@@ -1,5 +1,6 @@
 """Tests for update.py: tag validation (pure logic, no network), the
 spell-index fetch's failure handling, and the spell cache's app-dir anchoring."""
+import hashlib
 import json
 import threading
 
@@ -168,3 +169,280 @@ def test_cancel_midstream_propagates_without_a_crashlog(monkeypatch, tmp_path):
     with pytest.raises(update._Canceled):
         download_spells(session=_MidstreamSession(cancel.set), cancel=cancel)
     assert crashlog == []
+
+
+# --- UpdateWorker / UpdateWindow contracts: the code that downloads and verifies an
+# --- executable. All tests inject a fake session (update.py's seam): the suite makes
+# --- no network request - the conftest _no_network guard makes that impossible, not
+# --- merely intended. run() is called directly on the test thread (the QThread
+# --- start/wait mechanics are Qt's; run() is the contract), except for one test that
+# --- pins the cross-thread signal delivery itself.
+
+class _FakeJsonResponse:
+    #canned JSON response for the release API and the spell index
+    def __init__(self, payload):
+        self._payload = payload
+        self.status_code = 200
+        self.text = json.dumps(payload)
+    def raise_for_status(self):
+        pass
+    def json(self):
+        return self._payload
+
+
+class _FakeStreamResponse:
+    #canned streamed download, used inside a `with` like requests' responses;
+    #fail_after makes iter_content raise mid-stream after that many chunks
+    def __init__(self, content=b'', fail_after=None):
+        self._content = content
+        self._fail_after = fail_after
+        self.status_code = 200
+    def raise_for_status(self):
+        pass
+    def iter_content(self, chunk_size=None):
+        yield self._content
+        if self._fail_after is not None:
+            raise requests.ConnectionError('connection dropped mid-stream')
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        return False
+
+
+class _FakeWorkerSession:
+    #routes by URL like requests does: the release API, the spell index, and the
+    #downloaded files (EXE or spell repositories) served from canned content;
+    #records every URL fetched so a test can prove an unexpected one was never touched
+    def __init__(self, release=None, index=None, files=None):
+        self.release = release if release is not None else {}
+        self.index = index if index is not None else {}
+        self.files = files or {}
+        self.calls = []
+    def get(self, url, timeout=None, stream=False):
+        self.calls.append(url)
+        if url == update.RELEASE_API:
+            return _FakeJsonResponse(self.release)
+        if url == update.SPELL_INDEX:
+            return _FakeJsonResponse(self.index)
+        content = self.files[url]
+        if isinstance(content, bytes):
+            content = _FakeStreamResponse(content)  # the download paths use it inside a `with`
+        return content
+
+
+def _run_worker(session, version='2020_01_01'):
+    #run() directly on this thread: the done signal fires synchronously into the
+    #collector; run() must emit done exactly once and never raise
+    worker = update.UpdateWorker(version, session=session)
+    results = []
+    worker.done.connect(results.append)
+    worker.run()
+    assert len(results) == 1, 'run() must emit done exactly once'
+    return results[0], worker
+
+
+@pytest.fixture
+def worker_env(monkeypatch, tmp_path):
+    #app_dir sandbox + crashlog capture: the worker writes the EXE and spell data
+    #under the (fake) app dir and records every crashlog call instead of writing one
+    app = tmp_path / 'app'
+    app.mkdir()  # production guarantees the app dir exists; _download_exe writes into it
+    monkeypatch.setattr(update, 'app_dir', lambda: app)
+    crashlog = []
+    def fake_write_crash(*args):
+        crashlog.append(args)
+        return tmp_path / 'crash.log'
+    monkeypatch.setattr(update, 'write_crash', fake_write_crash)
+    return app, crashlog
+
+
+EXE_CONTENT = b'PY5E-EXE'
+EXE_URL = 'https://example.invalid/Py5e_2026_12_13.exe'
+GOOD_DIGEST = 'sha256:' + hashlib.sha256(EXE_CONTENT).hexdigest()
+
+def _release(assets, tag='2026_12_13'):
+    return {'tag_name': tag, 'assets': assets}
+
+def test_worker_run_never_raises_a_session_failure(worker_env):
+    #the contract: every exception becomes an error result with a crashlog path
+    app, crashlog = worker_env
+    class _BrokenSession:
+        def get(self, url, timeout=None, stream=False):
+            raise RuntimeError('the network exploded')
+    result, _ = _run_worker(_BrokenSession())
+    assert result['status'] == 'error'
+    assert 'the network exploded' in result['detail']
+    assert result['crashlog'] is not None
+    assert len(crashlog) == 1
+
+
+def test_worker_cancel_before_run_stops_cleanly(worker_env):
+    #a cancel is control flow, not a failure: the session is never touched
+    app, crashlog = worker_env
+    session = _FakeWorkerSession(release=_release([]))
+    worker = update.UpdateWorker('2020_01_01', session=session)
+    worker.cancel()
+    results = []
+    worker.done.connect(results.append)
+    worker.run()
+    assert results[0]['status'] == 'canceled'
+    assert session.calls == []
+    assert crashlog == []
+
+
+def test_worker_deadline_overrun_becomes_an_error_result(worker_env, monkeypatch):
+    #pins the current contract: a budget overrun reaches run()'s generic handler and
+    #becomes an error result with a crashlog (whether that is the right UX is a
+    #separate question - the test documents today's behavior)
+    app, crashlog = worker_env
+    monkeypatch.setattr(update, 'TOTAL_BUDGET', -1)  # the deadline was already spent
+    session = _FakeWorkerSession(release=_release([]))
+    result, _ = _run_worker(session)
+    assert result['status'] == 'error'
+    assert 'deadline' in result['detail'].lower()
+    assert session.calls == []  # the very first check fires, before any request
+    assert len(crashlog) == 1
+
+
+def test_worker_bad_tag_is_an_error_result(worker_env):
+    #a malformed release tag is an expected, reportable failure - no download starts
+    app, crashlog = worker_env
+    session = _FakeWorkerSession(release=_release([], tag='not_a_date'))
+    result, _ = _run_worker(session)
+    assert result['status'] == 'error'
+    assert 'unexpected release tag' in result['detail']
+    assert result['latest'] == 'not_a_date'  # recorded for the error message
+
+
+def test_worker_up_to_date_path_refreshes_spell_data(worker_env):
+    #tag <= version: no EXE download, the spell data is kept fresh (force=False, so
+    #an existing file is skipped and nothing further is fetched)
+    app, crashlog = worker_env
+    (app / '5etools_spells').mkdir(parents=True)
+    (app / '5etools_spells' / 'spells-phb.json').write_text('{}', encoding='utf-8')
+    session = _FakeWorkerSession(release=_release([], tag='2019_01_01'),
+                                 index={'phb': 'spells-phb.json'})
+    result, _ = _run_worker(session, version='2020_01_01')
+    assert result['status'] == 'up_to_date'
+    assert 'up to date' in result['detail']
+    assert result['latest'] == '2019_01_01'
+    assert session.calls == [update.RELEASE_API, update.SPELL_INDEX]  # no file downloads
+
+
+def test_worker_picks_the_named_asset(worker_env):
+    #the asset lookup is by exact name: a decoy earlier in the list is never fetched
+    app, crashlog = worker_env
+    decoy = {'name': 'Py5e_2026_12_13.pdb', 'browser_download_url': 'https://example.invalid/decoy'}
+    good = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': GOOD_DIGEST}
+    session = _FakeWorkerSession(release=_release([decoy, good]), files={EXE_URL: EXE_CONTENT})
+    result, _ = _run_worker(session)
+    assert result['status'] == 'updated'
+    assert 'decoy' not in session.calls
+    assert (app / 'Py5e_2026_12_13.exe').read_bytes() == EXE_CONTENT
+
+
+def test_worker_missing_asset_is_an_error(worker_env):
+    #a release without the expected exe asset cannot be verified: refuse it
+    app, crashlog = worker_env
+    session = _FakeWorkerSession(release=_release([]))
+    result, _ = _run_worker(session)
+    assert result['status'] == 'error'
+    assert 'no verifiable' in result['detail']
+    assert not (app / 'Py5e_2026_12_13.exe').exists()
+
+
+def test_worker_non_sha256_digest_is_an_error(worker_env):
+    #only sha256 digests are accepted; anything else is refused before any download
+    app, crashlog = worker_env
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': 'md5:abc123'}
+    session = _FakeWorkerSession(release=_release([asset]))
+    result, _ = _run_worker(session)
+    assert result['status'] == 'error'
+    assert 'not sha256' in result['detail']
+
+
+def test_worker_verified_download_lands_in_the_app_dir(worker_env):
+    #the happy path: checksum matches, the EXE is renamed into place (next to the
+    #app, not the CWD), the spell data is force-refreshed, and no partial is left
+    app, crashlog = worker_env
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': GOOD_DIGEST}
+    session = _FakeWorkerSession(release=_release([asset]), files={EXE_URL: EXE_CONTENT})
+    result, _ = _run_worker(session)
+    assert result['status'] == 'updated'
+    assert result['exe_path'] == str(app / 'Py5e_2026_12_13.exe')
+    assert (app / 'Py5e_2026_12_13.exe').read_bytes() == EXE_CONTENT
+    assert not (app / 'Py5e_2026_12_13.exe.part').exists()
+    assert crashlog == []
+
+
+def test_worker_checksum_mismatch_aborts_without_a_final_file(worker_env):
+    #the download's whole point: a file whose hash does not match the published
+    #digest never lands, and its partial is cleaned up
+    app, crashlog = worker_env
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': 'sha256:' + '0' * 64}
+    session = _FakeWorkerSession(release=_release([asset]), files={EXE_URL: EXE_CONTENT})
+    result, _ = _run_worker(session)
+    assert result['status'] == 'error'
+    assert 'checksum' in result['detail']
+    assert not (app / 'Py5e_2026_12_13.exe').exists()
+    assert not (app / 'Py5e_2026_12_13.exe.part').exists()
+    assert len(crashlog) == 1
+
+
+def test_worker_midstream_failure_cleans_up_the_partial(worker_env):
+    #a dropped connection mid-stream: the partial file never survives the failure
+    app, crashlog = worker_env
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': GOOD_DIGEST}
+    session = _FakeWorkerSession(release=_release([asset]),
+                                 files={EXE_URL: _FakeStreamResponse(EXE_CONTENT, fail_after=1)})
+    result, _ = _run_worker(session)
+    assert result['status'] == 'error'
+    assert not (app / 'Py5e_2026_12_13.exe').exists()
+    assert not (app / 'Py5e_2026_12_13.exe.part').exists()
+
+
+def test_worker_result_shape(worker_env):
+    #every result carries the five keys the select window reads - never a partial dict
+    app, crashlog = worker_env
+    session = _FakeWorkerSession(release=_release([], tag='2019_01_01'), index={})
+    result, _ = _run_worker(session, version='2020_01_01')
+    assert set(result) == {'status', 'latest', 'detail', 'crashlog', 'exe_path'}
+
+
+def test_worker_done_signal_fires_across_threads(qapp, worker_env):
+    #the QThread wiring itself: start()/wait() and an event-loop pass deliver the
+    #result to the collector on the main thread
+    app, crashlog = worker_env
+    session = _FakeWorkerSession(release=_release([], tag='2019_01_01'), index={})
+    worker = update.UpdateWorker('2020_01_01', session=session)
+    results = []
+    worker.done.connect(results.append)
+    worker.start()
+    assert worker.wait(10000)
+    qapp.processEvents()
+    assert len(results) == 1
+    assert results[0]['status'] == 'up_to_date'
+
+
+def test_update_window_full_quit_ends_the_app(qapp, monkeypatch):
+    #"Exit" quits the whole app and does NOT signal the select window (the session
+    #is ending: there is nothing to return to)
+    quits = []
+    monkeypatch.setattr(qapp, 'quit', lambda: quits.append(1))
+    window = update.UpdateWindow('2020_01_01', '2026_12_13')
+    closed = []
+    window.closed.connect(lambda: closed.append(1))
+    window.full_quit()
+    assert window._quitting is True
+    assert window.isHidden()
+    assert quits == [1]
+    assert closed == []
+
+
+def test_update_window_launch_old_version_signals_the_select_window(qapp):
+    #"Launch Old Version" (or the window X) returns control to the select window
+    window = update.UpdateWindow('2020_01_01', '2026_12_13')
+    closed = []
+    window.closed.connect(lambda: closed.append(1))
+    window.close()
+    assert closed == [1]
