@@ -117,7 +117,9 @@ def test_spell_dialog_empty_lookup_unaffected(character, qapp):
     assert dialog.get_data()['lookup'] == ''
 
 def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
-    #guard against the fix breaking the normal path; skips on a checkout with no spell data
+    #guard against the fix breaking the normal path; skips on a checkout with no spell
+    #data (CI hard-fails the run when the data is missing instead, so the skip only
+    #ever fires on a local machine)
     spells = load_spells()
     if not spells: pytest.skip('no 5etools spell data available')
     name = sorted(spells)[0]

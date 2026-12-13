@@ -29,4 +29,10 @@ jobs:
       - name: Fetch 5e.tools spell data (non-fatal)
         continue-on-error: true
         run: python -c "from update import download_spells; print(download_spells(force=True))"
+      - name: Verify spell data (hard requirement)
+        # a green run with an empty or partial database is not acceptable: the fetch
+        # step above is tolerant (one bad file must not abort the others), so this is
+        # where the hard check lives - the two files the reprint ordering depends on
+        # must be present and parse, and at least one file must exist
+        run: python -c "import json; from pathlib import Path; d = Path('5etools_spells'); files = sorted(d.glob('spells-*.json')); assert files, 'spell data missing - the fetch step above failed'; [json.loads((d / n).read_text(encoding='utf-8')) for n in ('spells-phb.json', 'spells-xphb.json')]; print(len(files), 'spell files present; phb and xphb parse')"
       - run: python -m pytest -q
