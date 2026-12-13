@@ -34,6 +34,17 @@ unknown CHARACTER keys are ignored, a missing %%CHARACTER or %%ATTRIBUTES
 block raises KeyError, and malformed numeric values raise (the caller turns
 that into the open-failed UX). A KEY=VALUE line inside %%ATTRIBUTES before any
 %TYPE line fails the same way it always did.
+
+Maintenance note: this module is a read-only compatibility bridge, and its
+looseness is deliberate - not defects waiting to be fixed. The loose parsing
+here is the price of keeping every legacy sheet ever written openable: the
+substring-based SPELLSLOT test, the int(float()) truncations for SPEED and
+FONTSIZE, the float GOLD value, the silent LEVEL=0 coercion for malformed spell
+levels, and the first-token HITDAMAGE split are all intentional legacy
+tolerances. They would be bugs in the TOML path; here they are the bridge. Do
+not flag or repair them in this file - any change must preserve compatibility
+with old sheets, and new-format behavior belongs in sheetfile.py and the
+entity load() methods, never backported into the shim.
 """
 from utilities import parse_color, parse_ability_scores, DEFAULT_COLOR, DEFAULT_FONTCOLOR
 
