@@ -50,12 +50,19 @@ class Equipment():
         for mod in self.mods:
             if mod[1]!=0: tempstring+=f", {mod[1]:+d} {mod[0]}"
         if str(self.hitdamage[1])!='0':
-            if self.prof:
-                if self.scaling.lower() in ('str','dex','con','int','wis','cha'): tempstring+=f", To Hit:{self.hitdamage[0]+statmod(self.c.cstats[self.scaling])+self.c.cstats['PRO']:+d}, {self.hitdamage[1]}{statmod(self.c.cstats[self.scaling]):+d}"
-                else: tempstring+=f", To Hit:{self.hitdamage[0]+self.c.cstats['PRO']:+d}, {self.hitdamage[1]}"
-            else: 
-                if self.scaling.lower() in ('str','dex','con','int','wis','cha'): tempstring+=f", To Hit:{self.hitdamage[0]+statmod(self.c.cstats[self.scaling]):+d}, {self.hitdamage[1]}{statmod(self.c.cstats[self.scaling]):+d}"
-                else: tempstring+=f", To Hit:{self.hitdamage[0]:+d}, {self.hitdamage[1]}"
+            #to-hit = base + PRO (if proficient) + scaling modifier (if the weapon
+            #scales with an ability); the damage suffix is the scaling modifier itself.
+            #The two contributions are independent and additive, so adding them once
+            #replaces the four prof x scaling branches (byte-identical output; pinned
+            #by test_refresh_display_to_hit_covers_every_branch)
+            tohit=self.hitdamage[0]
+            if self.prof: tohit+=self.c.cstats['PRO']
+            dmg_suffix=''
+            if self.scaling.lower() in ('str','dex','con','int','wis','cha'):
+                sm=statmod(self.c.cstats[self.scaling])
+                tohit+=sm
+                dmg_suffix=f"{sm:+d}"
+            tempstring+=f", To Hit:{tohit:+d}, {self.hitdamage[1]}{dmg_suffix}"
         if self.equipped: self.gui.toggleButton.setText('\u2611')
         else: self.gui.toggleButton.setText('\u2610')
         self.gui.infoButton.setText(tempstring)

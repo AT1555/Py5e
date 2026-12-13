@@ -591,3 +591,40 @@ def test_info_button_text_and_toggle_glyph_format(character):
     plain.show()
     c.update()
     assert plain.gui.infoButton.text() == 'Rope'
+
+
+def test_refresh_display_to_hit_covers_every_branch(character):
+    #characterization lock for the to-hit/damage construction: refresh_display builds
+    #the string from two independent contributions (PROF adds +PRO to to-hit; a scaling
+    #stat adds +statmod to to-hit AND appends {statmod:+d} to the damage). This pins
+    #the exact info-button string for all four prof x scaling branches plus the
+    #no-damage case, so collapsing those branches is provably behavior-preserving.
+    #STR 16 -> statmod +3; PRO set to 2 so the proficient branch is distinguishable
+    #from the non-proficient one (with PRO 0 the two would coincide).
+    c = character
+    c.show()
+    c.cstats['STR'] = 16  # statmod +3
+    c.cstats['PRO'] = 2
+    cases = [
+        #proficient + scaling: to-hit = base + PRO + statmod; damage suffix = statmod
+        (Equipment({'name': 'ProfScaling', 'hitdamage': [1, '1d8'], 'scaling': 'STR', 'prof': True}, c),
+         'ProfScaling, To Hit:+6, 1d8+3'),
+        #proficient + no scaling: to-hit = base + PRO; no damage suffix
+        (Equipment({'name': 'ProfNoScaling', 'hitdamage': [1, '1d8'], 'scaling': 'no', 'prof': True}, c),
+         'ProfNoScaling, To Hit:+3, 1d8'),
+        #non-proficient + scaling: to-hit = base + statmod; damage suffix = statmod
+        (Equipment({'name': 'NoProfScaling', 'hitdamage': [1, '1d8'], 'scaling': 'STR', 'prof': False}, c),
+         'NoProfScaling, To Hit:+4, 1d8+3'),
+        #non-proficient + no scaling: to-hit = base; no damage suffix
+        (Equipment({'name': 'NoProfNoScaling', 'hitdamage': [1, '1d8'], 'scaling': 'no', 'prof': False}, c),
+         'NoProfNoScaling, To Hit:+1, 1d8'),
+        #no damage (hitdamage defaults to [0,'0']): no to-hit section at all
+        (Equipment({'name': 'NoDamage', 'scaling': 'STR', 'prof': True}, c),
+         'NoDamage'),
+    ]
+    for e, _ in cases:
+        c.equiplist.append(e)
+        e.show()
+    c.update()
+    for e, expected in cases:
+        assert e.gui.infoButton.text() == expected
