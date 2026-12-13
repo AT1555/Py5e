@@ -91,7 +91,7 @@ class Character():
         self.show()
         self.update()
         if self.filepath is not None: self.gui.setWindowTitle(basename(self.filepath))
-        self.gui.is_clean=True #the freshly loaded sheet is unmodified: closing it needs no save prompt until something changes
+        self.gui.mark_clean() #the freshly loaded sheet is unmodified: closing it needs no save prompt until something changes
     def show(self):
         self.gui=MainWindow(self)
         self.gui.show()
@@ -226,4 +226,4 @@ class Character():
         self.filepath=filepath
         if self.gui is not None: #a model-level save has no window to retitle or clean
             self.gui.setWindowTitle(basename(filepath))
-            self.gui.is_clean=True
+            self.gui.mark_clean()

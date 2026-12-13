@@ -40,7 +40,7 @@ class MainWindow(QMainWindow5e):
         apply_theme(c) #theme the session from the sheet's color/fontcolor fields (see apply_theme)
         self.resize(int(700*(c.fontsize/9)),int(800*(c.fontsize/9))) #700 is a guess for width, 800 perfectly fits all skills
         self.setWindowTitle('Py5e')
-        self.is_clean=False #new (never-saved) sheets must confirm on close; character.load() marks the sheet clean, so an unmodified loaded sheet closes without a prompt
+        self.is_clean=False #the unsaved-changes flag, this window's to own: new (never-saved) sheets must confirm on close; character.load() marks the sheet clean via mark_clean(), so an unmodified loaded sheet closes without a prompt. Writers: mark_dirty() (False + '*' title), mark_clean() (True), show_content()'s defensive reset (False)
         self.removedialog=None #the Edit > Remove... popup: created on first use, re-shown thereafter (static text)
 
         saveShortcut=QShortcut(QKeySequence("Ctrl+S"), self)
@@ -176,6 +176,12 @@ class MainWindow(QMainWindow5e):
         #lightweight version of update()'s modified marker: set the unsaved flag and the '*' title, without rebuilding any displays
         self.is_clean=False
         if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
+    def mark_clean(self):
+        #the inverse of mark_dirty(): the file on disk matches the model again (a
+        #successful write - Character.save calls this; a fresh load calls it too).
+        #The title is the callers' business: the save path retitles (stripping the
+        #'*') on the line before, so mark_clean only flips the flag
+        self.is_clean=True
     def on_notes_changed(self):
         self.c.notes=self.notesPage.notes.toPlainText() #keep the model current so save() never needs the GUI
         self.mark_dirty()

@@ -68,6 +68,17 @@ def test_save_marks_the_sheet_clean_at_the_model_layer(loaded_character, tmp_pat
     assert prompts == []
 
 
+def test_mark_clean_flips_the_flag_and_leaves_the_title_to_callers(loaded_character):
+    #the API the save and load paths clean through: the flag is mark_clean's, the
+    #title is the callers' (both production call sites retitle on the line before)
+    c = loaded_character
+    c.spellbookdict['0'][0].toggle()  #dirty: '*' in the title
+    assert c.gui.is_clean is False and c.gui.windowTitle().startswith('*')
+    c.gui.mark_clean()
+    assert c.gui.is_clean is True  #the flag flips...
+    assert c.gui.windowTitle().startswith('*')  #...the title stays the caller's business
+
+
 def test_failed_save_leaves_the_sheet_dirty(loaded_character, tmp_path):
     c = loaded_character
     c.spellbookdict['0'][0].toggle()
