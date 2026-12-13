@@ -223,3 +223,56 @@ def test_a_saved_legacy_lookup_resolves_to_the_same_entry(spell_db):
         masterspellsdict = db
     spell = Spell({'name': 'Fire Bolt', 'lookup': 'Fire Bolt (Legacy)', 'level': 1}, _Owner())
     assert spell.level == 3  #B's level: the slot still resolves to the most recently displaced printing
+
+
+# --- source ordering: REPRINT_PRIORITY is the only thing keeping newer printings from
+# --- being shadowed by the originals. Non-priority sources load first in alphabetical
+# --- order; priority codes load last, in list order; codes 5e.tools no longer ships
+# --- are skipped, so a future rename cannot break the load.
+
+@pytest.mark.parametrize('filename,code', [
+    ('spells-phb.json', 'phb'),
+    ('spells-xphb.json', 'xphb'),
+    ('spells.json', 'spells.json'),    # no source code to extract: the name itself
+    ('spells-.json', ''),               # degenerate: the code is empty
+    ('notes.txt', 'notes.txt'),         # not a spell file shape at all: the name itself
+])
+def test_source_code_extracts_the_code_from_the_filename(filename, code):
+    assert spells._source_code(filename) == code
+
+
+def test_priority_sources_load_last_and_in_list_order(spell_db):
+    #phb (2014) and xphb (2024) share spell names: xphb must win the plain key because
+    #REPRINT_PRIORITY puts it last - NOT alphabetical luck. zzz sorts after xphb by
+    #name, so an ignored or emptied priority list would hand the plain key to zzz
+    _write_sources(spell_db,
+                   aaa=[{'name': 'Fire Bolt', 'tag': 'AAA'}],
+                   phb=[{'name': 'Fire Bolt', 'tag': 'PHB'}],
+                   xphb=[{'name': 'Fire Bolt', 'tag': 'XPHB'}],
+                   zzz=[{'name': 'Fire Bolt', 'tag': 'ZZZ'}])
+    db = spells.load_spells()
+    assert db['Fire Bolt']['tag'] == 'XPHB'          # the 2024 reprint wins
+    assert db['Fire Bolt (Legacy)']['tag'] == 'ZZZ'  # the last displaced before it
+    assert db['Fire Bolt (Legacy 2)']['tag'] == 'PHB'
+    assert db['Fire Bolt (Legacy 3)']['tag'] == 'AAA'
+
+
+def test_reversed_priority_list_flips_the_winner(spell_db, monkeypatch):
+    #the same two files with REPRINT_PRIORITY reversed: phb now loads last and wins.
+    #Alphabetical sorting would still pick xphb, so this proves the list order rules
+    monkeypatch.setattr(spells, 'REPRINT_PRIORITY', ['xphb', 'phb'])
+    _write_sources(spell_db,
+                   phb=[{'name': 'Fire Bolt', 'tag': 'PHB'}],
+                   xphb=[{'name': 'Fire Bolt', 'tag': 'XPHB'}])
+    db = spells.load_spells()
+    assert db['Fire Bolt']['tag'] == 'PHB'
+    assert db['Fire Bolt (Legacy)']['tag'] == 'XPHB'
+
+
+def test_a_priority_code_that_is_no_longer_shipped_is_skipped(spell_db, monkeypatch):
+    #the docstring's promise: codes 5e.tools no longer ships are simply skipped, so an
+    #upstream rename cannot break the load
+    monkeypatch.setattr(spells, 'REPRINT_PRIORITY', ['zzz'])
+    _write_sources(spell_db, phb=[{'name': 'Fire Bolt', 'tag': 'PHB'}])
+    db = spells.load_spells()
+    assert db['Fire Bolt']['tag'] == 'PHB'
