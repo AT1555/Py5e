@@ -168,6 +168,8 @@ def test_bad_typed_values_are_reported_by_key(tmp_path,body,fragment):
     ('[character]\nname = "x"\n\n[[ability]]\nname = ""\nspellslot = true','level digit'),
     ('[character]\nname = "x"\n\n[[spell]]\nname = "y"\nlevel = 12','level'),
     ('[character]\nname = "x"\n\n[[spell]]\nname = "y"\nlevel = -1','level'),
+    ('[character]\nname = "x"\n\n[[spell]]\nlevel = 3','name or a lookup'), #no name and no lookup: nothing to resolve, used to KeyError mid-open
+    ('[character]\nname = "x"\n\n[[spell]]\nlookup = "1"','legacy lookup marker'), #LOOKUP='1' means 'the lookup is the name': no name, nothing to resolve
     ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nmods = ["AC"]','AC'),
     ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nmods = ["AC:two"]','AC:two'),
     ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nmods = ["AC:3:4"]','AC:3:4'),
@@ -271,6 +273,29 @@ def test_legacy_value_rule_violations_are_rejected_too(tmp_path):
     bad_mods.write_text('%%CHARACTER\nNAME=Old\n%%ATTRIBUTES\n%EQUIP\nNAME=E\nMODS=AC\n',encoding='utf-8')
     with pytest.raises(SheetError):
         sheetfile.load(str(bad_mods))
+    bad_identity=tmp_path/'identity.5e'
+    bad_identity.write_text('%%CHARACTER\nNAME=Old\n%%ATTRIBUTES\n%SPELL\nLEVEL=3\n',encoding='utf-8')
+    with pytest.raises(SheetError):
+        sheetfile.load(str(bad_identity))  #no NAME and no LOOKUP: used to KeyError mid-open
+    bad_marker=tmp_path/'marker.5e'
+    bad_marker.write_text('%%CHARACTER\nNAME=Old\n%%ATTRIBUTES\n%SPELL\nLOOKUP=1\n',encoding='utf-8')
+    with pytest.raises(SheetError):
+        sheetfile.load(str(bad_marker))  #LOOKUP=1 means 'the lookup is the name': no NAME, nothing to resolve
+
+def test_spells_with_partial_identity_still_load(tmp_path):
+    #nothing that opens successfully is newly rejected: the identity rule rejects
+    #only the two shapes that used to KeyError mid-construction (no name AND no
+    #lookup; the legacy '1' marker with no name). A name alone, a lookup alone,
+    #the explicit '0' no-lookup marker, and a present-but-empty name all still
+    #load - Spell.load resolves them today (name defaults the lookup, '0' clears
+    #it, an empty name is an empty name)
+    p=tmp_path/'partial.5e'
+    p.write_text('[character]\nname = "x"\n\n[[spell]]\nname = "Fireball"\n\n[[spell]]\nlookup = "Cold Shoulder"\n\n[[spell]]\nlookup = "0"\n\n[[spell]]\nname = ""\n',encoding='utf-8')
+    loaded=sheetfile.load(str(p))
+    assert loaded['spells'][0]=={'name':'Fireball'}
+    assert loaded['spells'][1]=={'lookup':'Cold Shoulder'}
+    assert loaded['spells'][2]=={'lookup':'0'}
+    assert loaded['spells'][3]=={'name':''}
 
 def test_garbage_file_raises_sheet_error(tmp_path):
     p=tmp_path/'garbage.5e'

@@ -28,7 +28,9 @@ Keys may be absent on load (hand-edited or minimal files): consumers apply
 their own defaults, exactly as the legacy loader always did - with one
 exception: a spell entry with no resolvable identity (neither name nor
 lookup, or a legacy LOOKUP='1' marker with no name) fails to load, exactly
-as the legacy parser always did. The edit flow raises the same question per
+as the legacy parser always did - a SheetError from the validation below,
+naming the section and row, instead of the bare KeyError the construction
+used to raise mid-open. The edit flow raises the same question per
 entity, and each load() documents what an absent key means for it:
 Equipment.load resets absent keys to defaults (so a dialog that omits
 cleared fields actually clears them), while SpellDialog's omitted 'prep' and
@@ -296,16 +298,31 @@ def _validate_document(doc):
     #boundary so both formats get them. Each is a structural requirement of the GUI
     #layer: a spell-slot ability's first name character picks its level column (a
     #missing or non-digit name used to crash the open with a bare KeyError/IndexError
-    #mid-construction), and a spell's stored level picks its column. Malformed MODS
-    #entries are rejected here too, naming the section and row; parse_mods carries
-    #the same rule (via parse_mod_entry) as the second line of defense for callers
-    #that do not go through the file layer.
+    #mid-construction), a spell's stored level picks its column, and a spell's
+    #identity (name or lookup) is what Spell.load resolves its description and level
+    #from - a row with neither used to crash the open with a bare KeyError. Malformed
+    #MODS entries are rejected here too, naming the section and row; parse_mods
+    #carries the same rule (via parse_mod_entry) as the second line of defense for
+    #callers that do not go through the file layer.
     for i, row in enumerate(doc['abilities']):
         if row.get('spellslot'):
             name = row.get('name')
             if not name or name[0] not in _LEVEL_DIGITS:
                 raise SheetError(f"[[ability]] #{i + 1}: a spell-slot ability must have a name starting with a level digit (0-9), got {name!r}")
     for i, row in enumerate(doc['spells']):
+        name = row.get('name')
+        lookup = row.get('lookup')
+        #a spell's identity: name, lookup, or both. A row with neither, or with the
+        #legacy LOOKUP='1' marker ('the lookup is the name') but no name, has nothing
+        #to resolve: Spell.load would raise a bare KeyError mid-construction. Reject
+        #here, naming the section and row, exactly as the other structural rules do.
+        #Present-but-empty keys are NOT rejected: an empty name or lookup='0'
+        #resolves today (to '' or to no lookup) and keeps loading, so nothing that
+        #opens successfully today can be newly rejected.
+        if name is None and lookup is None:
+            raise SheetError(f'[[spell]] #{i + 1}: a spell must have a name or a lookup, got neither')
+        if lookup == '1' and name is None:
+            raise SheetError(f"[[spell]] #{i + 1}: a spell with the legacy lookup marker '1' must also have a name, got none")
         level = row.get('level') #absent is legal: the consumer defaults it (master spell data, else 0)
         if level is not None and not valid_spell_level(level): #the one rule spells.py also applies to the downloaded database's level
             raise SheetError(f'[[spell]] #{i + 1}: spell level must be 0-9, got {level!r}')
