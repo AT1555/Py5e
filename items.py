@@ -11,7 +11,9 @@ class Item():
         self.load(itemdict)
     def load(self,itemdict):
         #canonical document shape (see sheetfile.py): the legacy colon-delimited line is
-        #split into this dict by legacy.py, so the file format never reaches this far
+        #split into this dict by legacy.py, so the file format never reaches this far.
+        #Absent keys keep the current value: at construction the __init__ default, and
+        #ItemDialog emits every key, so absence never arises mid-session (see sheetfile.py)
         if 'name' in itemdict: self.name=itemdict['name']
         if 'quantity' in itemdict: self.quantity=int(itemdict['quantity'])
         if 'text' in itemdict: self.text=itemdict['text']

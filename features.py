@@ -15,7 +15,10 @@ class Feature():
         #always redundant, because the caller's own cascade recomputes everything
         self.enable(refresh=False)
     def load(self,featdict):
-        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text
+        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text.
+        #Absent keys keep the current value: at construction that is the __init__ default
+        #(a file load), and FeatureDialog emits every key, so absence never arises
+        #mid-session. Equipment.load resets absent keys to defaults instead (sheetfile.py)
         if 'name' in featdict: self.name=featdict['name']
         if 'mods' in featdict: 
             self.mods=parse_mods(featdict['mods'], self.c.modKeys, f"feature '{self.name}'")

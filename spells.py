@@ -81,7 +81,11 @@ class Spell():
         self.prep=False
         self.load(spelldict)
     def load(self,spelldict):
-        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text
+        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text.
+        #Absent keys keep the current value: at construction that is the __init__ default
+        #(a file load), and SpellDialog emits every key except 'prep' (below), which it
+        #means to omit so an edit keeps the prepared state. Equipment.load resets absent
+        #keys to defaults instead (sheetfile.py)
         if 'name' in spelldict: self.name=spelldict['name']
         if 'lookup' in spelldict: 
             if spelldict['lookup']=='1': self.lookup=spelldict['name'] #needed for the transtion to new code.
@@ -108,7 +112,7 @@ class Spell():
             if 'level' in spelldict: 
                 try: self.level=int(spelldict['level'])
                 except ValueError: self.level=0
-        if 'prep' in spelldict: self.prep=bool(spelldict['prep'])
+        if 'prep' in spelldict: self.prep=bool(spelldict['prep']) #deliberate absence: SpellDialog omits 'prep' so an edit keeps the prepared state (see get_data)
         if 'text' in spelldict: 
             self.text=spelldict['text'] #real newlines: the legacy backslash encoding is unwrapped at the file boundary
             if self.text.strip(): #a blank line separates the spell text from the user's flavor text; whitespace-only text adds nothing (and no stray blank line)

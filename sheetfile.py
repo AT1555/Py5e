@@ -28,7 +28,14 @@ Keys may be absent on load (hand-edited or minimal files): consumers apply
 their own defaults, exactly as the legacy loader always did - with one
 exception: a spell entry with no resolvable identity (neither name nor
 lookup, or a legacy LOOKUP='1' marker with no name) fails to load, exactly
-as the legacy parser always did. save() writes
+as the legacy parser always did. The edit flow raises the same question per
+entity, and each load() documents what an absent key means for it:
+Equipment.load resets absent keys to defaults (so a dialog that omits
+cleared fields actually clears them), while SpellDialog's omitted 'prep' and
+AbilityDialog's omitted 'remaining' are deliberate - an edit keeps those.
+Feature/Item dialogs emit every key, so absence there only ever arises on a
+hand-edited file at construction, where the __init__ default applies.
+save() writes
 every key except maxdex, which is omitted while an armor is uncapped (TOML has
 no null); the booleans are real TOML bools and the colors validated [r,g,b]
 lists. Text carries real newlines - the legacy backslash encoding is unwrapped

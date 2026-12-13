@@ -16,7 +16,10 @@ class Ability():
         self.spellgui=None #spell-slot widget on the Spells page; created in show() only if spellslot
         self.load(abilitydict)
     def load(self,abilitydict):
-        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text
+        #canonical document shape (see sheetfile.py): lowercase keys, typed values, real-newline text.
+        #Absent keys keep the current value: at construction that is the __init__ default
+        #(a file load); AbilityDialog emits every key except 'remaining' (below), which it
+        #means to omit. Equipment.load resets absent keys to defaults instead (sheetfile.py)
         if 'name' in abilitydict: self.name=abilitydict['name']
         if 'max' in abilitydict:
             raw=abilitydict['max']
@@ -28,7 +31,7 @@ class Ability():
             if isinstance(raw,int) and raw<0: raw=0
             self.maxnumraw=raw
             self.recompute_max()
-        if 'remaining' in abilitydict: self.numleft=max(0,int(abilitydict['remaining'])) #uses can never go below zero: a hand-edited negative count floors at 0 and the sheet still opens
+        if 'remaining' in abilitydict: self.numleft=max(0,int(abilitydict['remaining'])) #uses can never go below zero: a hand-edited negative count floors at 0 and the sheet still opens. AbilityDialog never emits 'remaining': an edit keeps the current count - uses are not part of the edit form
         if 'rest' in abilitydict: self.resttype=abilitydict['rest']
         if 'spellslot' in abilitydict: self.spellslot=bool(abilitydict['spellslot'])
         if 'text' in abilitydict: self.text=abilitydict['text']
