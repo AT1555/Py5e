@@ -52,10 +52,8 @@ class ItemWidget(ContextWidget):
             self.quantity.setValue(self.entity.quantity)
             self.button.setText(self.entity.name)
             self.entity.c.mark_dirty() #an item edit changes saved data (name/description may change without the quantity signal firing)
-    def move_up(self):
-        if self.move(self.entity,self.entity.c.inventorylist,self.guiLocation,up=True): self.entity.c.mark_dirty()
-    def move_down(self):
-        if self.move(self.entity,self.entity.c.inventorylist,self.guiLocation,up=False): self.entity.c.mark_dirty()
+    def move_list(self):
+        return self.entity.c.inventorylist
 
 class ItemDialog(QDialog5e):
     def __init__(self,oldItem=None):

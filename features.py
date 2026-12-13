@@ -66,10 +66,8 @@ class FeatureWidget(ContextWidget):
             self.button.setText(self.entity.name)
             self.entity.enable(refresh=False)
             self.entity.c.update()
-    def move_up(self):
-        if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=True): self.entity.c.mark_dirty()
-    def move_down(self):
-        if self.move(self.entity,self.entity.c.featurelist,self.guiLocation,up=False): self.entity.c.mark_dirty()
+    def move_list(self):
+        return self.entity.c.featurelist
 
 class FeatureDialog(QDialog5e):
     def __init__(self,c,oldFeature=None):

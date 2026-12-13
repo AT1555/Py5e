@@ -152,10 +152,8 @@ class EquipWidget(ContextWidget):
                 #so only its own display and the saved data can have changed (ItemWidget.edit pattern)
                 self.entity.refresh_display()
                 self.entity.c.mark_dirty()
-    def move_up(self):
-        if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=True): self.entity.c.mark_dirty()
-    def move_down(self):
-        if self.move(self.entity,self.entity.c.equiplist,self.guiLocation,up=False): self.entity.c.mark_dirty()
+    def move_list(self):
+        return self.entity.c.equiplist
 
 class EquipDialog(QDialog5e):
     def __init__(self,c,oldEquip=None):

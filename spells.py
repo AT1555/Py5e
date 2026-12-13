@@ -163,10 +163,9 @@ class SpellWidget(ContextWidget):
                 self.guiLocation=newLocation
                 newLocation.insertWidget(newLocation.count(),self)
             self.entity.c.mark_dirty() #a spell edit changes only saved data and the widget repainted itself above (name text, column move): dirty-mark instead of cascading
-    def move_up(self):
-        if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=True): self.entity.c.mark_dirty()
-    def move_down(self):
-        if self.move(self.entity,self.entity.c.spellbookdict[str(self.entity.level)],self.guiLocation,up=False): self.entity.c.mark_dirty()
+    def move_list(self):
+        #resolved per call: an edit can move the spell to another level's list
+        return self.entity.c.spellbookdict[str(self.entity.level)]
 
 class SpellDialog(QDialog5e):
     def __init__(self,masterspellsdict,oldSpell=None):

@@ -59,6 +59,17 @@ class ContextWidget(QWidget):
         if self.dialog is not None: self.dialog.close()
         self.dialog=PopupDialog(self.entity.name,self.entity.description) #descriptions carry real newlines now: no decoding needed
         self.dialog.show()
+    def move_list(self):
+        #the list this widget's entity lives in, resolved at call time: a Spell's
+        #list depends on its current level, which an edit can change under the
+        #widget (see SpellWidget.move_list). Only movable widgets need this - the
+        #context menu wires the move actions only when movable - so the default
+        #raises rather than guessing
+        raise NotImplementedError
+    def move_up(self):
+        if self.move(self.entity,self.move_list(),self.guiLocation,up=True): self.entity.c.mark_dirty()
+    def move_down(self):
+        if self.move(self.entity,self.move_list(),self.guiLocation,up=False): self.entity.c.mark_dirty()
     def move(self,item,itemlist,layout,up=True):
         #returns True when the item actually moved, False on a boundary no-op, so the
         #callers can skip the refresh and dirty mark a no-op doesn't need. A real move

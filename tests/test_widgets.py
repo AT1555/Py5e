@@ -286,6 +286,28 @@ def test_spell_edit_level_change_moves_spell_and_widget(loaded_character, monkey
     assert widget not in widget_order(new_layout, SpellWidget)
 
 
+def test_spell_move_after_level_change_uses_the_new_list(loaded_character, monkeypatch):
+    # after an edit changes the spell's level, moves must act on the level the spell
+    # is actually in: the list is resolved at call time, never cached from
+    # construction. A move bound to the old (cantrip) list would crash (the spell is
+    # no longer in it) or reorder the wrong bucket.
+    c = loaded_character
+    c.gui.is_clean = True
+    spell = c.spellbookdict['0'][0]
+    widget = spell.gui
+    _stub_spell_dialog(monkeypatch, QDialog.Accepted,
+                       {'name': spell.name, 'level': 1, 'lookup': '0', 'text': ''})
+    widget.edit()
+    new_list = c.spellbookdict['1']
+    assert len(new_list) >= 2 and new_list[-1] is spell  # appended above a non-empty bucket
+    layout = c.gui.spellsPage.spellLVLLayouts['1']
+    previous = new_list[-2]
+    widget.move_up()
+    assert new_list[-2] is spell and new_list[-1] is previous
+    assert widget_order(layout, SpellWidget) == [s.gui for s in new_list]
+    assert c.gui.is_clean is False  # a real move reorders saved data: dirty-marked
+
+
 def test_spell_edit_same_level_leaves_spell_in_place(loaded_character, monkeypatch):
     c = loaded_character
     spell = c.spellbookdict['1'][0]

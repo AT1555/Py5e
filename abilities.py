@@ -144,10 +144,8 @@ class AbilityWidget(ContextWidget):
             newDict=dialog.get_data()
             self.entity.load(newDict)
             self.entity.update()
-    def move_up(self):
-        if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=True): self.entity.c.mark_dirty()
-    def move_down(self):
-        if self.move(self.entity,self.entity.c.abilitylist,self.guiLocation,up=False): self.entity.c.mark_dirty()
+    def move_list(self):
+        return self.entity.c.abilitylist
 
 class AbilityDialog(QDialog5e):
     def __init__(self,c,oldAbility=None):
