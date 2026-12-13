@@ -2,7 +2,7 @@ from glob import glob
 import json
 from pathlib import Path
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import numsuffix
+from utilities import numsuffix, valid_spell_level
 from spelltext import render_entries, level_school_to_full, time_to_full, range_to_full, components_to_full, duration_to_full
 from crashlog import write_crash
 from PySide6.QtWidgets import QPushButton, QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox, QTextEdit
@@ -83,9 +83,14 @@ class Spell():
         if self.lookup in self.c.masterspellsdict:
             match=self.c.masterspellsdict[self.lookup]
             try:
-                self.level=match['level']
+                level=match['level']
+                #the downloaded entry must satisfy the level rule the file boundary enforces on
+                #saved sheets: a malformed level would crash the open (the level picks the
+                #spellbook column) or save a sheet that could never be reloaded
+                if not valid_spell_level(level): raise ValueError(f"malformed spell level {level!r} in the 5e.tools database entry")
+                self.level=level
                 self.description=build_spell_description(match)
-            except Exception as exc: #5etools data missing keys or unexpectedly shaped: the sheet must still open
+            except Exception as exc: #5etools data missing keys, unexpectedly shaped, or carrying a level outside 0-9: the sheet must still open
                 write_crash(f"spell '{self.lookup}' - spell data could not be used", None, exc)
                 try: self.level=int(spelldict['level']) #the sheet's own level marker is the safe fallback
                 except (KeyError,ValueError): self.level=0

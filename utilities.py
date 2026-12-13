@@ -31,6 +31,14 @@ def parse_mods(mods, validkeys, source):
         parsed=[mod for mod in parsed if mod[0] in validkeys]
     return parsed
 
+def valid_spell_level(value):
+    #'spell level is an integer 0-9': the one rule the file boundary (sheetfile._validate_document)
+    #enforces on saved sheets and the downloaded 5e.tools database must satisfy too - the level picks
+    #the spellbook column and is written back on save, so a malformed level would crash the open
+    #(KeyError on the column) or save a sheet the boundary could never read again. Bools are rejected
+    #like every other numeric path in the format layer.
+    return isinstance(value,int) and not isinstance(value,bool) and 0<=value<=9
+
 def numsuffix(num):
     if 11<=int(num)%100<=13: return f'{num}th' #the teens take 'th': 11th, 12th, 13th (as do 111th, 112th, 113th, ...)
     elif int(num)%10==1: return f'{num}st'

@@ -4,6 +4,8 @@ falls back to its sheet-stored level with a placeholder description, and the fai
 is recorded in the crashlog."""
 from unittest import mock
 
+import pytest
+
 from spells import Spell
 
 
@@ -101,3 +103,37 @@ def test_unknown_lookup_still_uses_sheet_level(character):
     crash.assert_not_called()
     assert spell.level == 4
     assert spell.description == ''
+
+# --- the downloaded database's level must satisfy the same rule the file boundary
+# --- enforces on saved sheets (valid_spell_level): an int 0-9. A malformed level
+# --- used to slip past Spell.load: the level picks the spellbook column and is
+# --- written back on save, so 10 crashed the open (KeyError) and a stringified
+# --- level saved a sheet the file boundary could never read again.
+
+@pytest.mark.parametrize('bad', [None, '3', True, False, 10, -1, 3.5])
+def test_malformed_database_level_falls_back_to_the_sheet_level(character, bad):
+    _install(character, 'Weird Level', dict(WELL_FORMED, level=bad))
+    try:
+        with mock.patch('spells.write_crash') as crash:
+            spell = Spell({'name': 'Weird', 'lookup': 'Weird Level', 'level': 3}, character)
+        crash.assert_called_once()
+        assert spell.level == 3  # the sheet's own LEVEL marker is the fallback
+        assert spell.description == '3rd-level spell (description unavailable)'
+        # the postcondition every consumer relies on: an int in 0-9, whatever the database held
+        assert isinstance(spell.level, int) and 0 <= spell.level <= 9
+    finally:
+        del character.masterspellsdict['Weird Level']
+
+@pytest.mark.parametrize('level,header', [(0, 'Evocation cantrip'), (9, '9th-level evocation')])
+def test_valid_boundary_levels_from_the_database_are_used(character, level, header):
+    # the boundaries of the rule: 0 (a cantrip) and 9, both taken from the database as-is
+    _install(character, 'Boundary', dict(WELL_FORMED, level=level))
+    try:
+        with mock.patch('spells.write_crash') as crash:
+            spell = Spell({'name': 'Boundary', 'lookup': 'Boundary'}, character)
+        crash.assert_not_called()
+        assert spell.level == level
+        assert header in spell.description
+        assert 'description unavailable' not in spell.description
+    finally:
+        del character.masterspellsdict['Boundary']

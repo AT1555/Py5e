@@ -85,7 +85,7 @@ import tomllib
 import tomli_w
 
 import legacy
-from utilities import parse_color, normalize_color, parse_mod_entry, DEFAULT_COLOR, DEFAULT_FONTCOLOR
+from utilities import parse_color, normalize_color, parse_mod_entry, valid_spell_level, DEFAULT_COLOR, DEFAULT_FONTCOLOR
 
 FORMAT = 1
 
@@ -293,7 +293,7 @@ def _validate_document(doc):
                 raise SheetError(f"[[ability]] #{i + 1}: a spell-slot ability must have a name starting with a level digit (0-9), got {name!r}")
     for i, row in enumerate(doc['spells']):
         level = row.get('level') #absent is legal: the consumer defaults it (master spell data, else 0)
-        if level is not None and not 0 <= level <= 9:
+        if level is not None and not valid_spell_level(level): #the one rule spells.py also applies to the downloaded database's level
             raise SheetError(f'[[spell]] #{i + 1}: spell level must be 0-9, got {level!r}')
     for section, plural in (('equip', 'equips'), ('feature', 'features')):
         for i, row in enumerate(doc[plural]):
