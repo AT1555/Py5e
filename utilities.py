@@ -102,6 +102,12 @@ DEFAULT_FONTCOLOR=[0,0,0]
 #no consumer can mutate the shared value.
 ABILITY_SCORES=('STR','DEX','CON','INT','WIS','CHA')
 
+#the info popup's fallback for an entity with nothing to show. Every entity load
+#derives its display description from the saved text - the stripped text, or this
+#placeholder when empty - so the popup never comes up empty, and the placeholder
+#is a display value derived at load time, never saved text.
+NO_DESCRIPTION='(No Description)'
+
 def parse_color(value, default):
     #'r,g,b' value -> [r,g,b]; anything malformed (non-integer, wrong component count, outside
     #0-255) keeps the default, so a hand-edited or truncated COLOR/FONTCOLOR line degrades to

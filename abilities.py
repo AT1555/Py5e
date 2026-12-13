@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e
-from utilities import statmod, ABILITY_SCORES
+from utilities import statmod, ABILITY_SCORES, NO_DESCRIPTION
 
 class Ability():
     def __init__(self,abilitydict,c):
@@ -11,7 +11,6 @@ class Ability():
         self.numleft=0
         self.resttype=''
         self.spellslot=False
-        self.description='(No Description)'
         self.text=''
         self.gui=None #non-spell-slot widget on the main page; created in show()
         self.spellgui=None #spell-slot widget on the Spells page; created in show() only if spellslot
@@ -32,9 +31,14 @@ class Ability():
         if 'remaining' in abilitydict: self.numleft=max(0,int(abilitydict['remaining'])) #uses can never go below zero: a hand-edited negative count floors at 0 and the sheet still opens
         if 'rest' in abilitydict: self.resttype=abilitydict['rest']
         if 'spellslot' in abilitydict: self.spellslot=bool(abilitydict['spellslot'])
-        if 'text' in abilitydict: 
-            self.text=abilitydict['text']
-            self.description=self.text
+        if 'text' in abilitydict: self.text=abilitydict['text']
+        #the display field derives from the saved text on every load - the one rule
+        #all four entity classes share: the stripped text, or the popup's placeholder
+        #when empty (utilities.NO_DESCRIPTION). The old rule fell back to the
+        #placeholder only when the key was absent, which never happens on a saved
+        #sheet (the writer emits every key), so a saved entity with an empty
+        #description loaded with description='' and the info popup came up empty.
+        self.description=self.text.strip() or NO_DESCRIPTION
     def recompute_max(self):
         #MAX is either a literal count or a name whose current value supplies the maximum.
         try:

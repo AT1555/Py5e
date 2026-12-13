@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
-from utilities import statmod, parse_mods, parse_mod_entry, ABILITY_SCORES
+from utilities import statmod, parse_mods, parse_mod_entry, ABILITY_SCORES, NO_DESCRIPTION
 
 class Equipment():
     def __init__(self,equipdict,c):
@@ -11,7 +11,6 @@ class Equipment():
         self.equipped=False
         self.prof=False
         self.maxdex=None
-        self.description='(No Description)'
         self.text=''
         self.gui=None
         self.load(equipdict)
@@ -28,10 +27,9 @@ class Equipment():
         self.prof=bool(equipdict.get('prof',False))
         self.maxdex=equipdict.get('maxdex')
         if 'equipped' in equipdict: self.equipped=bool(equipdict['equipped'])
-        if 'text' in equipdict: 
-            self.text=equipdict['text']
-            self.description=self.text
-        else: self.text=''; self.description='(No Description)'
+        if 'text' in equipdict: self.text=equipdict['text']
+        else: self.text='' #absent means cleared: the edit dialog omits fields the user emptied
+        self.description=self.text.strip() or NO_DESCRIPTION #the one derivation rule all four entity classes share (see Ability.load)
         #constructors apply their mods silently: the caller settles (Character.load
         #ends with one update(); the edit flow runs its own single cascade). The
         #cascade here used to fire once per equipped item on load - always redundant,

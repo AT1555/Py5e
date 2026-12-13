@@ -1,13 +1,12 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit
 from gui.common import ContextWidget, QDialog5e
-from utilities import parse_mods, parse_mod_entry
+from utilities import parse_mods, parse_mod_entry, NO_DESCRIPTION
 
 class Feature():
     def __init__(self,featdict,c):
         self.c=c
         self.name='?'
         self.mods=[]
-        self.description='(No Description)'
         self.text=''
         self.load(featdict)
         #constructors apply their mods silently: the caller settles (Character.load
@@ -20,9 +19,8 @@ class Feature():
         if 'name' in featdict: self.name=featdict['name']
         if 'mods' in featdict: 
             self.mods=parse_mods(featdict['mods'], self.c.modKeys, f"feature '{self.name}'")
-        if 'text' in featdict: 
-            self.text=featdict['text']
-            self.description=self.text
+        if 'text' in featdict: self.text=featdict['text']
+        self.description=self.text.strip() or NO_DESCRIPTION #the one derivation rule all four entity classes share (see Ability.load)
     def show(self):
         self.gui=FeatureWidget(self)
     def delete(self):

@@ -1,5 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QDialog, QTextEdit, QFormLayout, QLineEdit
 from gui.common import ContextWidget, NoWheelSpinBox, QDialog5e
+from utilities import NO_DESCRIPTION
 
 class Item():
     def __init__(self,itemdict,c):
@@ -7,18 +8,14 @@ class Item():
         self.quantity=0
         self.name=''
         self.text=''
-        self.description=''
         self.load(itemdict)
     def load(self,itemdict):
         #canonical document shape (see sheetfile.py): the legacy colon-delimited line is
         #split into this dict by legacy.py, so the file format never reaches this far
         if 'name' in itemdict: self.name=itemdict['name']
         if 'quantity' in itemdict: self.quantity=int(itemdict['quantity'])
-        if 'text' in itemdict:
-            self.text=itemdict['text']
-            self.description=self.text.strip()
-            if len(self.description)==0: self.description='(No Description)'
-        else: self.description='(No Description)' #a missing description part keeps the same placeholder the old format always showed, so the info popup never comes up empty
+        if 'text' in itemdict: self.text=itemdict['text']
+        self.description=self.text.strip() or NO_DESCRIPTION #the one derivation rule all four entity classes share (see Ability.load): a missing or empty text keeps the popup's placeholder, so the info popup never comes up empty
     def show(self):
         self.gui=ItemWidget(self)
     def delete(self):
