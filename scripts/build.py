@@ -2,8 +2,9 @@
 
 Dev-only tooling (like scripts/make_logo.py): run it from anywhere,
 
-    python scripts/build.py              # build only (the default)
-    python scripts/build.py --release    # build (or reuse) and publish a release
+    python scripts/build.py                  # build only (the default)
+    python scripts/build.py --release        # build (or reuse) and publish a release
+    python scripts/build.py --check-release  # verify the latest release is complete
 
 WORKFLOW - build, test by hand, deploy:
   1. `python scripts/build.py` produces `dist/Py5e_<tag>.exe` plus a sidecar in
@@ -356,8 +357,14 @@ def release(state, exe, sidecar, args):
     verify_release(tag, sidecar['sha256'])
     cleanup(state)  # only after the release is published AND verified
 
-def verify_release(tag, expected_hash):
-    """The updater's contract, checked against what GitHub actually published."""
+def verify_release(tag, expected_hash=None):
+    """The updater's contract, checked against what GitHub actually published.
+
+    expected_hash is the local sidecar's sha256: when given (a --release run),
+    the published digest must equal it exactly. When None (--check-release,
+    where no local binary exists to compare), only the contract's shape is
+    checked: the asset is present and carries a sha256 digest.
+    """
     proc = run(['gh', 'release', 'view', tag, '--json', 'assets,url'], capture_output=True, text=True)
     data = json.loads(proc.stdout)
     name = EXE_NAME.format(tag=tag)
@@ -367,11 +374,14 @@ def verify_release(tag, expected_hash):
     digest = asset.get('digest') or ''
     if not digest.startswith('sha256:'):
         raise BuildError(f'the uploaded asset has no sha256 digest (got {digest!r}) - the updater would reject it. Delete the asset and re-upload it.')
-    if digest[7:].strip().lower() != expected_hash:
+    if expected_hash is not None and digest[7:].strip().lower() != expected_hash:
         raise BuildError(f'digest mismatch: GitHub computed {digest}, the local exe is sha256:{expected_hash} - the upload is corrupt. Delete the asset and re-upload it.')
     print(f'\nReleased: {data.get("url", "(url unavailable)")}')
-    print(f'Asset {name} verified: its GitHub-computed digest matches the local binary.')
-    print('Installed clients will pick the release up at their next startup.')
+    if expected_hash is None:
+        print(f'Asset {name} verified: published and carrying a sha256 digest.')
+    else:
+        print(f'Asset {name} verified: its GitHub-computed digest matches the local binary.')
+        print('Installed clients will pick the release up at their next startup.')
 
 def cleanup(state):
     """Remove the build artifacts after a successful release.
@@ -426,6 +436,23 @@ def cleanup(state):
     else:
         print('Cleanup done: build/ and dist/ removed - the published release is the source of truth now.')
 
+def check_release():
+    """Verify the latest release tag carries a complete, well-formed release.
+
+    The detection half of the recovery story: a --release run that dies after
+    pushing its tag leaves the latest tag without a published release, and the
+    in-app updater only ever looks at the latest release - so the gap is
+    invisible to clients and silent to the repo until something checks. CI runs
+    this on every push; the failure message names the recovery command.
+    Read-only: nothing is built, tagged, pushed, or published.
+    """
+    tag = git('describe', '--tags', '--abbrev=0').stdout.strip()
+    if not tag:
+        raise BuildError('no release tags reachable from HEAD - nothing to check yet (the first release creates the first tag)')
+    if not release_exists(tag):
+        raise BuildError(f'the latest tag {tag} has no published release - clients see no update and the gap stays silent until it is filled. Resume the publish: python scripts/build.py --release --resume --tag {tag}')
+    verify_release(tag, expected_hash=None)  # shape only: there is no local sidecar to compare against
+
 # ---------------------------------------------------------------- entry point
 
 WORKFLOW_EPILOG = """\
@@ -467,6 +494,7 @@ def parse_args(argv=None):
     parser.add_argument('--notes', help="release notes text (default: the CHANGELOG.md entries for the tag's date)")
     parser.add_argument('--notes-file', help='read the release notes from a UTF-8 file instead')
     parser.add_argument('--resume', action='store_true', help="continue a half-published release (with --release): the tag-exists gates stand down, an existing local tag is reused, and an existing release is verified instead of re-created")
+    parser.add_argument('--check-release', action='store_true', help='verify the latest release tag carries a complete, well-formed GitHub release (read-only; the detection half of the --resume recovery story) and stop')
     return parser.parse_args(argv)
 
 def main(argv=None):
@@ -474,6 +502,9 @@ def main(argv=None):
     args = parse_args(argv)
     tag = args.tag or datetime.date.today().strftime('%Y_%m_%d')
     try:
+        if args.check_release:
+            check_release()  # read-only: no preflight, no build, no release
+            return 0
         state = preflight(tag, args)
         if args.release:
             preflight_release(state, args)

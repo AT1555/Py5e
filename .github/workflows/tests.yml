@@ -78,3 +78,27 @@ jobs:
         # --no-test: the pytest job already ran the suite. --smoke launches the built
         # exe for a few seconds (the update worker touches the network there)
         run: python scripts/build.py --no-test --smoke
+
+  release-check:
+    # every push/PR: two gh API calls - the detection half of the --resume story.
+    # A --release run that dies after pushing its tag leaves the latest tag without
+    # a published release, and the next push goes red within minutes instead of the
+    # gap staying silent until someone notices it.
+    runs-on: windows-latest
+    timeout-minutes: 10  # two API calls; this is a hang guard
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the check resolves the latest tag with git describe; a shallow clone lacks the tagged ancestors
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: pip install -r requirements.txt # build.py imports update.py, which needs the runtime stack
+      - name: Verify the latest release is complete
+        # gh authenticates with the workflow's GITHUB_TOKEN; contents: read covers
+        # release reads (the same contract verify_release enforces after --release)
+        run: python scripts/build.py --check-release

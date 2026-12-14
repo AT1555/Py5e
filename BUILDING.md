@@ -41,6 +41,7 @@ the reference for both humans and the agents that work on this repository. Run
 | `python scripts/build.py --release` | Build/reuse, confirm, tag, push, publish | pushes `main` (if ahead), pushes the tag, creates the release |
 | `python scripts/build.py --release --yes` | Same without the prompt (required for non-interactive runs) | same |
 | `python scripts/build.py --release --resume` | Recover a half-published release: the tag gates stand down, an existing local tag is reused, and an existing release is verified instead of re-created | same as `--release`, minus the steps already done |
+| `python scripts/build.py --check-release` | Verify the latest tag's release is complete (read-only) | none |
 | `--notes "text"` / `--notes-file path` | Replace the changelog-derived release body | - |
 
 Exit codes: `0` success, `1` a reported `BuildError` (the message names the fix),
@@ -135,6 +136,11 @@ re-created - after which post-verify and cleanup run as normal. The sidecar and
 hash remain valid, so the binary you tested is still what gets published. If the
 release exists but its asset is missing or corrupt, the verify fails by design and
 names the exact `gh release upload` fix.
+
+Detection is automatic: the CI `release-check` job runs `python scripts/build.py
+--check-release` on every push - a run that died after pushing its tag leaves the
+next push red within minutes instead of the gap staying silent. The same command
+reports the state on demand, locally.
 
 ## The release contract (why each rule exists)
 

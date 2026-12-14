@@ -278,7 +278,7 @@ def test_parse_args_full():
 
 # ---------------- preflight: the gates every build passes ----------------
 
-def _fake_git(tag_list='', status='', head='a' * 40, ls_remote='', behind='0', ahead='0'):
+def _fake_git(tag_list='', status='', head='a' * 40, ls_remote='', behind='0', ahead='0', describe=''):
     # the git() seam, dispatched on the command: every preflight gate gets its
     # own answer, and an unexpected call is a test error, not a silent pass
     def fake(*args, **kwargs):
@@ -287,6 +287,7 @@ def _fake_git(tag_list='', status='', head='a' * 40, ls_remote='', behind='0', a
         if cmd[:2] == ['status', '--porcelain']: return SimpleNamespace(stdout=status)
         if cmd[:2] == ['rev-parse', 'HEAD']: return SimpleNamespace(stdout=head)
         if cmd[0] == 'ls-remote': return SimpleNamespace(stdout=ls_remote)
+        if cmd[0] == 'describe': return SimpleNamespace(stdout=describe)
         if cmd[:2] == ['rev-list', '--count']:
             return SimpleNamespace(stdout=behind if cmd[2] == 'HEAD..origin/main' else ahead)
         raise AssertionError(f'unexpected git call: {cmd}')
@@ -564,3 +565,70 @@ def test_main_resume_flag_reaches_the_gates(monkeypatch):
     seen = _main_env(monkeypatch)
     assert build.main(['--release', '--resume', '--yes', '--tag', RESUME_TAG]) == 0
     assert seen['preflight'][0][1].resume is True  # the flag flows into the gates and release()
+
+
+# ---------------- check-release: the detection half of the recovery story ----------------
+# A --release run that dies after pushing its tag leaves the latest tag without a
+# published release - invisible to clients (the updater only ever looks at the
+# latest release) and silent to the repo until something checks. --check-release
+# is that something: read-only, run by CI on every push and by hand after any
+# resume scare. The missing-release message names the recovery command; the
+# asset-shape checks are verify_release's own contract minus the hash comparison
+# (there is no local sidecar to compare against).
+
+def _check_env(monkeypatch, describe=RESUME_TAG, assets=None, view_fails=False):
+    # the git/run seams: describe resolves the latest tag; every gh release view
+    # answers from the assets payload, or fails (the missing-release case)
+    monkeypatch.setattr(build, 'git', _fake_git(describe=describe))
+    def fake_run(cmd, **kwargs):
+        if cmd[:3] == ['gh', 'release', 'view'] and view_fails:
+            raise build.BuildError('command failed (exit 1): gh release view')
+        return SimpleNamespace(stdout=json.dumps({'assets': assets if assets is not None else _valid_assets(), 'url': 'u'}), returncode=0)
+    monkeypatch.setattr(build, 'run', fake_run)
+
+def test_parse_args_check_release():
+    assert build.parse_args([]).check_release is False
+    assert build.parse_args(['--check-release']).check_release is True
+
+def test_check_release_passes_on_a_consistent_release(monkeypatch):
+    _check_env(monkeypatch)
+    build.check_release()  # no exception: the latest tag's release is complete
+
+def test_check_release_missing_release_names_the_resume_fix(monkeypatch):
+    # the failure mode --resume recovers from, detected: the message must name
+    # the recovery command, not just fail with gh's raw error
+    _check_env(monkeypatch, view_fails=True)
+    with pytest.raises(build.BuildError, match=r'--release --resume --tag 2026_12_13'):
+        build.check_release()
+
+def test_check_release_missing_asset(monkeypatch):
+    # the release exists but the asset does not: verify_release's own message
+    # carries the fix (gh release upload); --resume would not help here
+    _check_env(monkeypatch, assets=[])
+    with pytest.raises(build.BuildError, match='carries no Py5e_2026_12_13.exe asset'):
+        build.check_release()
+
+def test_check_release_asset_without_digest(monkeypatch):
+    _check_env(monkeypatch, assets=[{'name': 'Py5e_2026_12_13.exe'}])
+    with pytest.raises(build.BuildError, match='no sha256 digest'):
+        build.check_release()
+
+def test_check_release_without_tags(monkeypatch):
+    _check_env(monkeypatch, describe='')
+    with pytest.raises(build.BuildError, match='no release tag'):
+        build.check_release()
+
+def test_verify_release_with_no_hash_checks_shape_only(monkeypatch):
+    # --check-release has no local sidecar: the digest's presence is the
+    # contract, not its value - a mismatched hash must not fail the check
+    monkeypatch.setattr(build, 'run', lambda cmd, **k: SimpleNamespace(stdout=json.dumps({'assets': [{'name': 'Py5e_2026_12_13.exe', 'digest': 'sha256:deadbeef'}], 'url': 'u'}), returncode=0))
+    build.verify_release('2026_12_13', expected_hash=None)
+
+def test_main_check_release_short_circuits(monkeypatch):
+    # read-only: the check runs and returns 0 - no preflight, no build, no release
+    seen = _main_env(monkeypatch)
+    calls = []
+    monkeypatch.setattr(build, 'check_release', lambda: calls.append(True))
+    assert build.main(['--check-release']) == 0
+    assert calls == [True]
+    assert seen['preflight'] == [] and seen['release'] == [] and seen['smoke'] == []
