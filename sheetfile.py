@@ -72,7 +72,9 @@ starting with '%%' (the legacy parser's own activation rule). TOML-first
 matters because multiline strings let a TOML sheet's notes legitimately
 contain a line starting with '%%' - marker sniffing alone would misread such a
 sheet, and valid TOML always wins. Files that are neither format fail with
-SheetError.
+SheetError. A leading UTF-8 BOM is tolerated on every read path (the writer
+never emits one): sheets saved with a byte order mark load exactly as their
+BOM-less twins.
 
 SHEETERROR is the one error type load() raises for files that are not readable
 sheets (missing blocks, malformed values, invalid TOML); file-level problems
@@ -163,7 +165,7 @@ def sheet_colors(filepath):
     except OSError:
         return [bg, font] #missing or unreadable: keep the defaults
     try:
-        ch = tomllib.loads(raw.decode('utf-8')).get('character')
+        ch = tomllib.loads(raw.decode('utf-8-sig')).get('character') #BOM-tolerant, the same reader rule as _load_toml
         if isinstance(ch, dict):
             bg = normalize_color(ch.get('color', bg), bg)
             font = normalize_color(ch.get('fontcolor', font), font)
@@ -171,7 +173,7 @@ def sheet_colors(filepath):
     except (UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError, TypeError):
         pass #not TOML: fall through to the legacy scan
     if _is_legacy(raw):
-        for encoding in ['utf-8', 'cp1252']:
+        for encoding in ['utf-8-sig', 'cp1252']: #utf-8-sig: a BOM'd legacy sheet decodes without hiding its first line
             try:
                 with open(filepath, 'r', encoding=encoding) as f:
                     for line in f:
@@ -186,7 +188,7 @@ def _is_legacy(raw):
     #Only consulted when the TOML parse failed, so a TOML sheet whose notes
     #contain such a line is never misrouted
     try:
-        text = raw.decode('utf-8')
+        text = raw.decode('utf-8-sig') #utf-8-sig strips a leading BOM: it would otherwise hide the first line's %% marker and misroute the sheet
     except UnicodeDecodeError:
         try:
             text = raw.decode('cp1252')
@@ -197,7 +199,7 @@ def _is_legacy(raw):
 # --- reading TOML -----------------------------------------------------------------
 
 def _load_toml(raw):
-    doc = tomllib.loads(raw.decode('utf-8'))
+    doc = tomllib.loads(raw.decode('utf-8-sig')) #utf-8-sig strips a leading BOM: tomllib rejects the BOM character itself, so a BOM-saved sheet would otherwise fail the TOML parse
     if not isinstance(doc, dict):
         raise SheetError('not a Py5e sheet: expected a TOML table')
     ch_raw = doc.get('character')

@@ -382,3 +382,56 @@ def test_sheet_colors_malformed_or_missing_degrade_to_defaults(tmp_path):
     p.write_text('%%CHARACTER\nCOLOR=not,a,color\n',encoding='utf-8')
     assert sheet_colors(str(p))==[[236,230,220],[0,0,0]]
     assert sheet_colors(str(tmp_path/'missing.5e'))==[[236,230,220],[0,0,0]] #a missing sheet keeps the standard colors, exactly as the old scan did
+
+# --- BOM tolerance -------------------------------------------------------------------
+
+BOM=b'\xef\xbb\xbf' #the leading UTF-8 byte order mark editors add (Notepad's "UTF-8 with BOM", PowerShell redirects)
+
+def test_toml_sheet_with_bom_loads(tmp_path):
+    #tomllib rejects a leading BOM character, so a BOM-saved sheet used to fail the TOML
+    #parse, miss the legacy check, and die as "not a readable Py5e sheet"; every read path
+    #now strips the BOM, and the sheet loads exactly as its BOM-less twin
+    out=str(tmp_path/'plain.5e')
+    sheetfile.save(out,_doc(notes='bom tolerance'))
+    bommed=str(tmp_path/'bommed.5e')
+    with open(out,'rb') as f: raw=f.read()
+    with open(bommed,'wb') as f: f.write(BOM+raw)
+    loaded=sheetfile.load(bommed)
+    assert loaded['format']==1
+    assert loaded['notes']=='bom tolerance'
+    assert loaded['character']['name']=='Test'
+
+def test_legacy_sheet_with_bom_loads(tmp_path):
+    #the legacy reader hid the first line's %% marker behind the BOM: this fixture's first
+    #line is %%CHARACTER, so the whole character block was lost (KeyError -> SheetError).
+    #With the BOM stripped, the sheet loads to the identical canonical document
+    plain=str(Path(__file__).resolve().parent/'TestCharacter_legacy.5e')
+    with open(plain,'rb') as f: raw=f.read()
+    bommed=str(tmp_path/'bommed_legacy.5e')
+    with open(bommed,'wb') as f: f.write(BOM+raw)
+    assert sheetfile.load(bommed)==sheetfile.load(plain)
+
+def test_sheet_colors_reads_a_bommed_toml_sheet(tmp_path):
+    #the select screen's color scan runs the same readers: a BOM'd sheet used to fall
+    #through to the legacy scan and come back with the default colors
+    p=tmp_path/'c.5e'
+    p.write_bytes(BOM+b'[character]\ncolor = [1, 2, 3]\nfontcolor = [4, 5, 6]\n')
+    assert sheet_colors(str(p))==[[1,2,3],[4,5,6]]
+
+def test_sheet_colors_bommed_legacy_is_unchanged(tmp_path):
+    #characterization pin: a BOM'd legacy sheet's colors were already readable before BOM
+    #tolerance (the COLOR lines are never on the BOM'd first line), and the fix must not
+    #disturb that path - the scan returns the same colors for both copies
+    plain=str(Path(__file__).resolve().parent/'TestCharacter_legacy.5e')
+    with open(plain,'rb') as f: raw=f.read()
+    bommed=str(tmp_path/'bommed_legacy.5e')
+    with open(bommed,'wb') as f: f.write(BOM+raw)
+    assert sheet_colors(bommed)==sheet_colors(plain)
+
+def test_save_never_writes_a_bom(tmp_path):
+    #the reader tolerates a BOM; the writer never emits one: the canonical bytes of a
+    #saved sheet start with its first key, not the byte order mark
+    out=str(tmp_path/'nobom.5e')
+    sheetfile.save(out,_doc(notes='x'))
+    with open(out,'rb') as f: data=f.read()
+    assert not data.startswith(BOM)

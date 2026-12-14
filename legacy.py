@@ -150,7 +150,7 @@ def _read(filepath):
     attributes maps entity type (ABILITY, EQUIP, SPELL, FEATURE) to the list of
     KEY=VALUE dicts parsed from its %TYPE sub-blocks.
     """
-    for encoding in ['utf-8','cp1252']:
+    for encoding in ['utf-8-sig','cp1252']: #utf-8-sig strips a leading BOM at the file-open layer: plain utf-8 would leave it on the first line and hide its %% marker (encoding tolerance, not a parsing-looseness change - the tolerant parsing below is untouched)
         try:
             with open(filepath,'r',encoding=encoding) as file: lines=file.readlines()
             break
