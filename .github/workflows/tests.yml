@@ -55,3 +55,26 @@ jobs:
         # must be present and parse, and at least one file must exist
         run: python -c "import json; from pathlib import Path; d = Path('5etools_spells'); files = sorted(d.glob('spells-*.json')); assert files, 'spell data missing - the fetch step above failed'; [json.loads((d / n).read_text(encoding='utf-8')) for n in ('spells-phb.json', 'spells-xphb.json')]; print(len(files), 'spell files present; phb and xphb parse')"
       - run: python -m pytest -q
+
+  exe-build:
+    # manual only (Actions tab -> Run workflow): a PyInstaller build takes minutes,
+    # and development here pauses for weeks at a time - a schedule would burn runner
+    # minutes for little signal. Pushes and PRs are covered by lint + pytest above;
+    # this job catches a PyInstaller or dependency change breaking the shipped exe.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30  # the build takes a few minutes; this is a hang guard
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: pip install -r requirements-dev.txt # PyInstaller comes pinned from the dev file
+      - name: Build the exe and launch-check it
+        # --no-test: the pytest job already ran the suite. --smoke launches the built
+        # exe for a few seconds (the update worker touches the network there)
+        run: python scripts/build.py --no-test --smoke
