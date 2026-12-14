@@ -199,7 +199,7 @@ class SpellDialog(QDialog5e):
                 self.lookup.insertItem(0,oldSpell.lookup)
             self.lookup.setCurrentText(oldSpell.lookup)
             self.level.setValue(oldSpell.level) #pre-fill the level: for custom spells (no lookup) the dialog's level is what gets saved, so a blank field would reset the spell to a cantrip on every edit
-            self.description.setText(oldSpell.text) #real newlines: no decoding needed
+            self.description.setPlainText(oldSpell.text) #setPlainText, not setText: literal text, never rich text (markup would be reinterpreted and written back by get_data). real newlines: no decoding needed
     def verify_data(self):
         if not self.validate_name('No display name provided.'): return
         self.accept()

@@ -129,7 +129,7 @@ class MainWindow(QMainWindow5e):
         if len(self.c.spellbookdict['0'])>0: self.spellsPage.spellLVLLayouts['0'].addWidget(QLabel('Cantrips',alignment=Qt.AlignmentFlag.AlignCenter)) #only when the character actually has cantrips
         for level in self.c.spellbookdict: 
             for spell in self.c.spellbookdict[level]: spell.show()
-        self.notesPage.notes.setText(self.c.notes) #setText fires textChanged -> on_notes_changed, which syncs the model to the widget's normalized text (keeps saves byte-stable)
+        self.notesPage.notes.setPlainText(self.c.notes) #setPlainText fires textChanged -> on_notes_changed, which syncs the model back: notes are literal text, and setText would reinterpret any markup (stripping tags, decoding &lt;/&gt;) and the sync would persist the damage
     def update(self):
         if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
         self.mainPage.displayNameClass.setText(f"{self.c.name}\n{self.c.class_name}")

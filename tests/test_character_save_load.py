@@ -46,6 +46,26 @@ def test_save_load_roundtrip(loaded_character, tmp_path, qapp):
     qapp.processEvents()
 
 
+def test_notes_with_markup_survive_the_display_sync(loaded_character, tmp_path, qapp):
+    #notes are literal text, but the Notes widget is a QTextEdit and its setText()
+    #prefill reinterprets HTML-like markup (tags stripped, &lt;/&gt; decoded) - and
+    #the textChanged sync wrote the reinterpreted toPlainText() back into the model,
+    #so the next save persisted the damage. The widget must be filled with
+    #setPlainText: the display sync is then a true no-op on the model for any
+    #content, and the text shows exactly as saved.
+    import sheetfile
+    c = loaded_character
+    notes = '<b>Danger</b> &lt;trap&gt;\nline two\n'
+    c.notes = notes
+    c.gui.show_content() #the production path: the Notes widget is prefilled from the model
+    qapp.processEvents()
+    assert c.notes == notes #the model is untouched by the sync
+    assert c.gui.notesPage.notes.toPlainText() == notes #shown literally, not rendered
+    out = str(tmp_path / 'resaved.5e')
+    c.save(out)
+    assert sheetfile.load(out)['notes'] == notes #the save persists the original
+
+
 def test_saved_file_has_version_marker(loaded_character, tmp_path):
     #TOML sheets carry the format marker and the version stamp as first-class keys;
     #the old %%VERSION block's line-positioning hazard cannot occur (notes is one

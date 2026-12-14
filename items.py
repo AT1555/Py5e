@@ -76,7 +76,7 @@ class ItemDialog(QDialog5e):
         if oldItem is not None:
             self.name.setText(oldItem.name)
             self.number.setValue(oldItem.quantity)
-            self.text.setText(oldItem.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit
+            self.text.setPlainText(oldItem.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit; setPlainText, not setText: literal text, never rich text (markup would be reinterpreted and written back by get_data)
     def verify_data(self):
         if not self.validate_name(): return
         self.accept()

@@ -192,7 +192,7 @@ class AbilityDialog(QDialog5e):
             self.name.setText(oldAbility.name)
             self.maxuse.setText(str(oldAbility.maxnumraw)) #str() because maxnumraw is an int for legacy abilities saved without a MAX line
             self.resttype.setCurrentIndex(self.resttype.findData(oldAbility.resttype))
-            self.description.setText(oldAbility.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit
+            self.description.setPlainText(oldAbility.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit; setPlainText, not setText: literal text, never rich text (markup would be reinterpreted and written back by get_data)
             if oldAbility.spellslot: self.spellslot.setChecked(True)
     def verify_data(self):
         if not self.validate_name(): return

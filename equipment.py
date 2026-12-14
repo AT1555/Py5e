@@ -199,7 +199,7 @@ class EquipDialog(QDialog5e):
                     self.scaling.insertItem(0,oldEquip.scaling)
                 self.scaling.setCurrentText(oldEquip.scaling)
             if oldEquip.prof: self.prof.setChecked(True)
-            self.description.setText(oldEquip.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit
+            self.description.setPlainText(oldEquip.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit; setPlainText, not setText: literal text, never rich text (markup would be reinterpreted and written back by get_data)
     def verify_data(self):
         if not self.validate_name(): return
         if len(self.bonuses.text().strip())>0:

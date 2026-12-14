@@ -223,6 +223,42 @@ def test_item_dialog_prefills_the_saved_text_not_the_placeholder(character):
     assert dialog.text.toPlainText() == '50 feet'
     assert dialog.get_data()['text'] == '50 feet'
 
+# --- regression: HTML-like markup in a description was reinterpreted by the dialogs'
+# --- setText() prefills (tags stripped, &lt;/&gt; decoded), so accepting ANY edit -
+# --- even one that never touches the field - wrote the reinterpreted text back through
+# --- get_data() and corrupted the saved description. The prefills are now setPlainText:
+# --- descriptions round-trip literally, exactly as the file layer stores them.
+
+def test_ability_dialog_prefill_preserves_markup_text(character):
+    ability = Ability({'name': 'Luck', 'max': 3, 'text': '<b>lucky</b> &lt;reroll&gt;'}, character)
+    dialog = AbilityDialog(character, ability)
+    assert dialog.description.toPlainText() == '<b>lucky</b> &lt;reroll&gt;'
+    assert dialog.get_data()['text'] == '<b>lucky</b> &lt;reroll&gt;'
+
+def test_equip_dialog_prefill_preserves_markup_text(character):
+    equip = Equipment({'name': 'Axe', 'text': '<b>heavy</b> &lt;swing&gt;'}, character)
+    dialog = EquipDialog(character, equip)
+    assert dialog.description.toPlainText() == '<b>heavy</b> &lt;swing&gt;'
+    assert dialog.get_data()['text'] == '<b>heavy</b> &lt;swing&gt;'
+
+def test_feature_dialog_prefill_preserves_markup_text(character):
+    feat = Feature({'name': 'Lucky', 'text': '<b>fortune</b> &lt;favor&gt;'}, character)
+    dialog = FeatureDialog(character, feat)
+    assert dialog.description.toPlainText() == '<b>fortune</b> &lt;favor&gt;'
+    assert dialog.get_data()['text'] == '<b>fortune</b> &lt;favor&gt;'
+
+def test_item_dialog_prefill_preserves_markup_text(character):
+    item = Item({'name': 'Rope', 'quantity': 10, 'text': '<b>hemp</b> &lt;coil&gt;'}, character)
+    dialog = ItemDialog(item)
+    assert dialog.text.toPlainText() == '<b>hemp</b> &lt;coil&gt;'
+    assert dialog.get_data()['text'] == '<b>hemp</b> &lt;coil&gt;'
+
+def test_spell_dialog_prefill_preserves_markup_text(character):
+    spell = Spell({'name': 'Custom', 'lookup': '0', 'level': 3, 'text': '<b>fire</b> &lt;bolt&gt;'}, character)
+    dialog = SpellDialog({}, spell) #empty database, no lookup: the saved text is the whole description
+    assert dialog.description.toPlainText() == '<b>fire</b> &lt;bolt&gt;'
+    assert dialog.get_data()['text'] == '<b>fire</b> &lt;bolt&gt;'
+
 # --- the Edit Character dialog: expertise requires proficiency (5e). Checking
 # --- Expert also checks Proficient, and unchecking Proficient clears Expert, so
 # --- the dialog cannot produce the pairing the model rule refuses to reward.

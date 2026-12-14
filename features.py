@@ -89,7 +89,7 @@ class FeatureDialog(QDialog5e):
         if oldFeature is not None:
             self.name.setText(oldFeature.name)
             if len(oldFeature.mods)>0: self.bonuses.setText(', '.join([f'{i[0]}:{i[1]:+d}' for i in oldFeature.mods]))
-            self.description.setText(oldFeature.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit
+            self.description.setPlainText(oldFeature.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit; setPlainText, not setText: literal text, never rich text (markup would be reinterpreted and written back by get_data)
     def verify_data(self):
         if not self.validate_name(): return
         if len(self.bonuses.text().strip())>0:
