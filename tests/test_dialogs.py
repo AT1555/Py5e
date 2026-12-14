@@ -129,6 +129,27 @@ def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
     assert dialog.lookup.currentText() == name
     assert dialog.get_data()['lookup'] == name
 
+# --- regression: a hand-written REST value the combo does not offer (Ability.load
+# --- keeps unknown rest types exactly as written; the file layer types REST as str)
+# --- used to prefill as "nothing selected" (findData -> -1), so get_data returned
+# --- rest: None: the next rest crashed on None.upper() and the save handed None to
+# --- tomli_w (TOML has no null). The value is now inserted and kept selected -
+# --- the treatment EquipDialog gives an unknown scaling.
+
+def test_ability_dialog_preserves_unknown_rest_type(character):
+    ability = Ability({'name': 'Luck', 'max': 3, 'rest': 'Perennial'}, character)
+    assert ability.resttype == 'Perennial'  # load keeps the raw value: the bug's precondition
+    dialog = AbilityDialog(character, ability)
+    assert dialog.resttype.currentText() == 'Perennial'  # listed AND selected
+    assert dialog.get_data()['rest'] == 'Perennial'
+
+def test_ability_dialog_known_rest_types_round_trip(character):
+    #characterization: the four offered values prefill to themselves
+    for value in ('', 'SR', 'LR', 'Day'):
+        ability = Ability({'name': 'Luck', 'max': 3, 'rest': value}, character)
+        dialog = AbilityDialog(character, ability)
+        assert dialog.get_data()['rest'] == value
+
 # --- regression: the '(No Description)' placeholder leaked into saved data ---
 # every edit dialog prefilled its Description field from the entity's .description,
 # the popup's display field, which falls back to the placeholder when the saved text

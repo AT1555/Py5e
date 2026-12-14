@@ -7,7 +7,7 @@ from character import Character
 from spells import load_spells
 from gui.common import QMainWindow5e, plain_label
 from update import UpdateWorker, UpdateWindow
-from crashlog import install_excepthook, write_crash
+from crashlog import install_excepthook, write_crash, crash_details
 from utilities import rgb2hex, basename, app_dir
 from sheetfile import sheet_colors
 from version import get_version
@@ -107,6 +107,6 @@ if __name__=="__main__":
         c=open_character(version, window.chosen)
     except Exception as exc: #a sheet we cannot open must not kill the session unexplained
         path=write_crash('opening the character sheet failed', version, exc)
-        QMessageBox.critical(None,'Py5e',f'That character could not be opened.\nDetails were written to: {path}')
+        QMessageBox.critical(None,'Py5e',f'That character could not be opened.\n{crash_details(path)}')
         sys.exit()
     app.exec() #phase 2: the character session

@@ -12,7 +12,7 @@ from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QHBoxLayout, QPushButton, QWidget, QLabel
 
 from gui.common import QMainWindow5e
-from crashlog import write_crash
+from crashlog import write_crash, crash_details
 from utilities import app_dir
 from spells import valid_spell_database
 
@@ -146,7 +146,7 @@ class UpdateWorker(QThread):
         except Exception as exc:
             self._remove_part()
             path = write_crash(f'update worker - {self._step}', self.version, exc)
-            result = self._result('error', f'Error when checking for updates ({exc}). Details: {path}', latest=self._latest, crashlog=str(path))
+            result = self._result('error', f'Error when checking for updates ({exc}). {crash_details(path)}', latest=self._latest, crashlog=str(path) if path is not None else None)
         self.done.emit(result)
 
     def _fetch_release(self):

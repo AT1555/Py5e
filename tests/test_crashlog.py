@@ -2,7 +2,9 @@
 
 write_crash must never raise (every caller is a safety net - the excepthook,
 the spell-data fallbacks, dropped MODS keys, failed saves, the update worker),
-must always return the intended path, and must record a timestamped, contexted
+must return the log path on a successful write and None when the write failed
+(callers phrase the failure through crash_details, which never sends the user
+to a file that was never written), and must record a timestamped, contexted
 section. A log over MAX_SIZE is rotated to .old (one generation) and a fresh
 log starts; a failed rotation is swallowed and the write still lands.
 install_excepthook routes uncaught exceptions to write_crash, shows the dialog
@@ -113,13 +115,41 @@ def test_rotation_failure_is_swallowed(isolated_log, monkeypatch):
 def test_write_crash_never_raises_when_the_log_path_is_a_directory(isolated_log):
     isolated_log.mkdir()  # open() on a directory fails
     result = crashlog.write_crash('hostile', None)
-    assert result == isolated_log  # the intended location is still reported
+    assert result is None  # a failed write reports None: callers must not send the user to a file that was never written
 
 def test_write_crash_never_raises_when_the_parent_dir_is_missing(tmp_path, monkeypatch):
     missing = tmp_path / 'no_such_dir' / crashlog.LOG_NAME
     monkeypatch.setattr(crashlog, 'logpath', lambda: missing)
     result = crashlog.write_crash('hostile', None)  # open() raises FileNotFoundError
-    assert result == missing
+    assert result is None
+
+# ---------------- crash_details: the one phrasing, and caller honesty ----------------
+
+def test_crash_details_phrasing(tmp_path):
+    # the single phrasing for "where are the details", embedded verbatim in the
+    # app's error dialogs: a written log names the file; a failed write says so
+    # plainly instead of pointing at a file that does not exist
+    path = tmp_path / crashlog.LOG_NAME
+    assert crashlog.crash_details(path) == f'Details were written to: {path}'
+    assert crashlog.crash_details(None) == 'The error details could not be written to the crashlog.'
+
+def test_save_failure_with_an_unwritable_crashlog_says_so(loaded_character, monkeypatch):
+    # caller honesty, end to end: when write_crash itself fails (returns None),
+    # the Save Failed dialog must not claim the details were written somewhere -
+    # it says the details could not be written and names no file
+    import gui.main_window as main_window_module
+    c = loaded_character
+    c.spellbookdict['0'][0].toggle()  # dirty the sheet
+    critical=[]
+    monkeypatch.setattr(main_window_module.QMessageBox, 'critical', lambda *a: critical.append(a))
+    monkeypatch.setattr(main_window_module, 'write_crash', lambda *a, **k: None)  # the log write failed
+    def boom(*args):
+        raise OSError('disk full')
+    monkeypatch.setattr(c, 'save', boom)
+    c.gui.save()
+    assert len(critical)==1 and critical[0][1]=='Save Failed'
+    assert crashlog.crash_details(None) in critical[0][2]
+    assert 'written to:' not in critical[0][2]  # no file is named
 
 # ---------------- excepthook ----------------
 

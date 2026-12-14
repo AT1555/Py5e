@@ -18,7 +18,7 @@ from gui.stats_dialog import StatsDialog
 from gui.glyphs import glyph_paths
 from gui.palette import build_palette, build_stylesheet, readable_text
 from utilities import statmod, basename, rgb2hex, app_dir, ABILITY_SCORES
-from crashlog import write_crash
+from crashlog import write_crash, crash_details
 
 def apply_theme(c):
     #build the session theme from the sheet's two colors and apply it app-wide:
@@ -212,7 +212,7 @@ class MainWindow(QMainWindow5e):
         try: self.c.save(filepath)
         except Exception as exc:
             path=write_crash('save failed', self.c.app_version, exc)
-            QMessageBox.critical(self,'Save Failed',f'The sheet could not be saved. Details were written to: {path}')
+            QMessageBox.critical(self,'Save Failed',f'The sheet could not be saved.\n{crash_details(path)}')
     def save_and_quit(self):
         self.save()
         if self.is_clean: self.close() #close only if the save completed: a failed write (or a canceled Save As) keeps the window open, matching the quit prompt's rule
@@ -227,10 +227,16 @@ class MainWindow(QMainWindow5e):
             return self.is_clean
         return reply==QMessageBox.Discard
     def closeEvent(self,event): #intercept close events to prompt to exit unless save_and_quit has been called
-        if self.is_clean: event.accept()
-        else:
-            if self.ask_to_quit(): event.accept()
-            else: event.ignore()
+        closing=self.is_clean or self.ask_to_quit() #prompt only when dirty: a clean sheet closes without asking
+        if closing:
+            #window-owned popups close with the window: a parentless popup would
+            #survive as a visible top-level window and quitOnLastWindowClosed would
+            #keep the process alive on the orphan - and parenting alone does not
+            #hide a child dialog when the parent closes (verified), so the sweep
+            #is explicit
+            for dialog in self.findChildren(PopupDialog): dialog.close()
+            event.accept()
+        else: event.ignore()
 
     def new_feature(self):
         dialog=FeatureDialog(self.c)
@@ -287,7 +293,7 @@ class MainWindow(QMainWindow5e):
     def edit_remove(self):
         #the text is static: one popup is created on the first click and re-shown
         #thereafter, instead of a new copy stacking up per click
-        if self.removedialog is None: self.removedialog=PopupDialog('Remove...','To remove an Ability, Equipment, Feature, Item, or Spell, simply Right-Click that object and select "Delete" from the drop-down menu.')
+        if self.removedialog is None: self.removedialog=PopupDialog('Remove...','To remove an Ability, Equipment, Feature, Item, or Spell, simply Right-Click that object and select "Delete" from the drop-down menu.',self)
         self.removedialog.show()
 
 class ColorDialog(QDialog5e):

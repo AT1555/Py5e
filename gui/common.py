@@ -68,7 +68,9 @@ class ContextWidget(QWidget):
         #popup instead of stacking a copy (the old window used to stay open,
         #parentless, until every copy was closed by hand)
         if self.dialog is not None: self.dialog.close()
-        self.dialog=PopupDialog(self.entity.name,self.entity.description) #descriptions carry real newlines now: no decoding needed
+        #parented to this widget: the popup dies with the entity it describes, and
+        #is a window descendant, so closing the sheet can find and close it
+        self.dialog=PopupDialog(self.entity.name,self.entity.description,self) #descriptions carry real newlines now: no decoding needed
         self.dialog.show()
     def move_list(self):
         #the list this widget's entity lives in, resolved at call time: a Spell's
@@ -126,8 +128,11 @@ class NoWheelSpinBox(QSpinBox):
     def wheelEvent(self, event): event.ignore()
 
 class QDialog5e(QDialog):
-    def __init__(self):
-        super().__init__()
+    #parent is a pass-through for the subclass's callers: the modal entity dialogs
+    #stay parentless (exec() blocks, so they can never orphan), while PopupDialog
+    #takes a parent so its popups belong to the window (see MainWindow.closeEvent)
+    def __init__(self,parent=None):
+        super().__init__(parent)
         icon=QIcon(get_logo())
         self.setWindowIcon(icon)
     def validate_name(self,message='No name provided.'):
@@ -165,8 +170,8 @@ class PopupDialog(QDialog5e):
     #popup bounded and fully readable; the cap is screen-relative so small
     #displays are never forced to scroll, and short texts stay compact: the
     #dialog opens at its size hint, never beyond the cap.
-    def __init__(self,title,text):
-        super().__init__()
+    def __init__(self,title,text,parent=None):
+        super().__init__(parent)
         self.setWindowTitle(title)
         layout=QVBoxLayout(self)
         label=plain_label(text,alignment=Qt.AlignmentFlag.AlignCenter)

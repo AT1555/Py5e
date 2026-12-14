@@ -191,7 +191,18 @@ class AbilityDialog(QDialog5e):
         if oldAbility is not None:
             self.name.setText(oldAbility.name)
             self.maxuse.setText(str(oldAbility.maxnumraw)) #str() because maxnumraw is an int for legacy abilities saved without a MAX line
-            self.resttype.setCurrentIndex(self.resttype.findData(oldAbility.resttype))
+            idx=self.resttype.findData(oldAbility.resttype)
+            if idx==-1:
+                #a hand-written REST value the combo does not offer (Ability.load
+                #keeps unknown rest types exactly as written): keep it listed and
+                #selected, so accepting an unrelated edit cannot silently drop it -
+                #the treatment EquipDialog gives an unknown scaling and SpellDialog
+                #an orphaned lookup. Without this, findData's -1 selects nothing,
+                #get_data returns rest: None, and the next rest crashes on
+                #None.upper() (and the save hands None to tomli_w - TOML has no null)
+                self.resttype.insertItem(0,oldAbility.resttype,oldAbility.resttype)
+                idx=0
+            self.resttype.setCurrentIndex(idx)
             self.description.setPlainText(oldAbility.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit; setPlainText, not setText: literal text, never rich text (markup would be reinterpreted and written back by get_data)
             if oldAbility.spellslot: self.spellslot.setChecked(True)
     def verify_data(self):

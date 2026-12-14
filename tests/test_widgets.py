@@ -216,6 +216,34 @@ def test_edit_remove_reuses_one_popup(loaded_character):
     assert c.gui.removedialog is first
     first.close()
 
+def test_info_popup_is_owned_by_its_widget(loaded_character):
+    # the info popup is parented to the widget it describes: deleting the entity
+    # takes its popup with it (the parentless popup used to linger as a
+    # top-level orphan), and the popup is a window descendant, so closing the
+    # sheet can find it
+    ability = loaded_character.abilitylist[0]
+    ability.gui.show_info()
+    assert ability.gui.dialog.parent() is ability.gui
+    ability.gui.dialog.close()
+
+def test_closing_the_sheet_closes_its_popups(loaded_character):
+    # popups are window-owned: closing a clean sheet closes the info popup and
+    # the Remove popup with it. The parentless popups used to survive as visible
+    # top-level windows, and quitOnLastWindowClosed kept the process alive on
+    # them; parenting alone does not fix it either - a child dialog stays
+    # visible after its parent closes (verified), so closeEvent closes them
+    c = loaded_character
+    ability = c.abilitylist[0]
+    ability.gui.show_info()
+    c.gui.edit_remove()
+    info = ability.gui.dialog
+    remove = c.gui.removedialog
+    assert info.isVisible() and remove.isVisible()
+    assert c.gui.is_clean  # a clean sheet closes without a prompt
+    c.gui.close()
+    assert info.isHidden()
+    assert remove.isHidden()
+
 
 # ---------------- plain-text display: sheet text never renders as markup ----------------
 
