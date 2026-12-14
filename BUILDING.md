@@ -40,6 +40,7 @@ the reference for both humans and the agents that work on this repository. Run
 | `python scripts/build.py --no-test` | Skip the test-suite preflight | none |
 | `python scripts/build.py --release` | Build/reuse, confirm, tag, push, publish | pushes `main` (if ahead), pushes the tag, creates the release |
 | `python scripts/build.py --release --yes` | Same without the prompt (required for non-interactive runs) | same |
+| `python scripts/build.py --release --resume` | Recover a half-published release: the tag gates stand down, an existing local tag is reused, and an existing release is verified instead of re-created | same as `--release`, minus the steps already done |
 | `--notes "text"` / `--notes-file path` | Replace the changelog-derived release body | - |
 
 Exit codes: `0` success, `1` a reported `BuildError` (the message names the fix),
@@ -48,7 +49,8 @@ Exit codes: `0` success, `1` a reported `BuildError` (the message names the fix)
 ## What the build does - and what it never does
 
 **Preflight (every mode):** the tag matches `update.validate_tag`'s contract
-(`YYYY_MM_DD`); the tag does not already exist locally; the working tree is clean;
+(`YYYY_MM_DD`); the tag does not already exist locally (with `--resume` this gate
+stands down for recovery); the working tree is clean;
 PyInstaller is importable; and the test suite passes (~25 s; `--no-test` skips it -
 CI runs the suite on every push anyway).
 
@@ -105,7 +107,8 @@ the `app-version` key. It is resolved once, inside the `__main__` block of `Py5e
 ## Deploying (`--release`)
 
 Additional preflight: `gh` installed and authenticated; the tag does not exist on
-origin; `HEAD` is not behind `origin/main` (if `main` is ahead, the script pushes it
+origin (with `--resume` the gate stands down and the release steps become
+idempotent); `HEAD` is not behind `origin/main` (if `main` is ahead, the script pushes it
 after confirmation); and release notes resolve - by default the `CHANGELOG.md` entries
 for the tag's date (both the `**YYYY-MM-DD**` and older `**YYYY/MM/DD**` formats),
 overridable with `--notes` / `--notes-file`.
@@ -122,8 +125,16 @@ and `dist/` are cleaned up automatically (see
 [What the build does](#what-the-build-does--and-what-it-never-does)).
 
 If a step fails mid-deploy, the script stops and names the recovered state (for
-example: the tag may already be pushed while `gh release create` failed - re-run
-`--release` or create the release manually; the sidecar and hash remain valid).
+example: the tag may already be pushed while `gh release create` failed). A plain
+`--release` re-run is blocked by the tag-exists gates - they prevent double-publishing,
+but they also block the very re-run that would finish the job. That is what `--resume`
+is for: `--release --resume` (plus the original `--tag` if the date rolled over)
+stands the gates down, reuses an existing local tag, and makes the publish step
+idempotent - a missing release is created, an existing one is verified instead of
+re-created - after which post-verify and cleanup run as normal. The sidecar and
+hash remain valid, so the binary you tested is still what gets published. If the
+release exists but its asset is missing or corrupt, the verify fails by design and
+names the exact `gh release upload` fix.
 
 ## The release contract (why each rule exists)
 

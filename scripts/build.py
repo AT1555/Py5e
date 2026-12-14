@@ -93,7 +93,12 @@ def preflight(tag, args):
     if err is not None:
         raise BuildError(f'{err}. Pass --tag YYYY_MM_DD (today would be {datetime.date.today():%Y_%m_%d}).')
     if git('tag', '--list', tag).stdout.strip():
-        raise BuildError(f'tag {tag} already exists locally - pick another date, or delete it with: git tag -d {tag}')
+        # --resume: a previous --release run got as far as tagging; the gate that
+        # prevents double-publishing would also block the re-run that finishes the
+        # job, so the resume flag stands it down (release() reuses the tag)
+        if not args.resume:
+            raise BuildError(f'tag {tag} already exists locally - pick another date, or delete it with: git tag -d {tag}')
+        print(f'Tag {tag} already exists locally - resuming: a previous run got as far as tagging.')
     status = git('status', '--porcelain').stdout.strip()
     if status:
         raise BuildError('the working tree is not clean - commit or stash first, so every exe is traceable to a commit:\n' + status)
@@ -115,7 +120,13 @@ def preflight_release(state, args):
         raise BuildError('the GitHub CLI is not authenticated - run: gh auth login')
     tag = state['tag']
     if git('ls-remote', '--tags', 'origin', f'refs/tags/{tag}').stdout.strip():
-        raise BuildError(f'tag {tag} already exists on origin - the release may already be published.')
+        # --resume: the tag is already on origin (a previous run pushed it); the
+        # published-release guard would block the recovery re-run, so it stands
+        # down and release() decides: an existing release is verified, a missing
+        # one is created
+        if not args.resume:
+            raise BuildError(f'tag {tag} already exists on origin - the release may already be published.')
+        print(f'Tag {tag} exists on origin - resuming: the release steps are idempotent (an existing release is verified, a missing one is created).')
     behind = git('rev-list', '--count', 'HEAD..origin/main').stdout.strip()
     ahead = git('rev-list', '--count', 'origin/main..HEAD').stdout.strip()
     if behind != '0':
@@ -283,6 +294,18 @@ def smoke_test(exe):
 
 # ---------------------------------------------------------------- release
 
+def release_exists(tag):
+    """True when the tag's GitHub release already exists (the resume probe).
+
+    gh release view exits non-zero for a missing release; run() turns that into
+    a BuildError, which is exactly the probe's "no" answer.
+    """
+    try:
+        run(['gh', 'release', 'view', tag], capture_output=True, text=True)
+        return True
+    except BuildError:
+        return False
+
 def release(state, exe, sidecar, args):
     """Tag, push, and publish - the only function that changes anything remote."""
     tag = state['tag']
@@ -304,21 +327,32 @@ def release(state, exe, sidecar, args):
     if state['ahead'] != '0':
         print(f'Pushing main ({state["ahead"]} commit(s) ahead of origin)...')
         run(['git', 'push', 'origin', 'main'])
-    print(f'Tagging {state["head"][:7]} as {tag}...')
-    run(['git', 'tag', tag])
+    if git('tag', '--list', tag).stdout.strip():
+        # a previous run got as far as tagging (the normal path cannot reach
+        # here: preflight rejects an existing local tag): reuse it instead of
+        # failing on `git tag`
+        print(f'Tag {tag} already exists locally - resuming: reusing it.')
+    else:
+        print(f'Tagging {state["head"][:7]} as {tag}...')
+        run(['git', 'tag', tag])
     print(f'Pushing tag {tag}...')
     run(['git', 'push', 'origin', f'refs/tags/{tag}'])
-    with tempfile.NamedTemporaryFile('w', suffix='.md', delete=False, encoding='utf-8') as handle:
-        handle.write(notes)
-        notes_path = handle.name
-    try:
-        print('Creating the GitHub release...')
-        # --title is passed explicitly: gh does not infer the release name from
-        # the tag when --notes-file is used, and the project's releases are named
-        # after their tag (see BUILDING.md).
-        run(['gh', 'release', 'create', tag, str(exe), '--title', tag, '--notes-file', notes_path])
-    finally:
-        Path(notes_path).unlink(missing_ok=True)
+    if args.resume and release_exists(tag):
+        # the release (or a failed upload's partial) already exists: verifying it
+        # is the recovery; re-creating would fail with "release already exists"
+        print(f'Release {tag} already exists - resuming: verifying the published asset instead of creating it.')
+    else:
+        with tempfile.NamedTemporaryFile('w', suffix='.md', delete=False, encoding='utf-8') as handle:
+            handle.write(notes)
+            notes_path = handle.name
+        try:
+            print('Creating the GitHub release...')
+            # --title is passed explicitly: gh does not infer the release name from
+            # the tag when --notes-file is used, and the project's releases are named
+            # after their tag (see BUILDING.md).
+            run(['gh', 'release', 'create', tag, str(exe), '--title', tag, '--notes-file', notes_path])
+        finally:
+            Path(notes_path).unlink(missing_ok=True)
     verify_release(tag, sidecar['sha256'])
     cleanup(state)  # only after the release is published AND verified
 
@@ -405,6 +439,14 @@ workflow (build -> manual test -> deploy):
                                          Pass the original --tag if the date
                                          rolled over since the build.
 
+recovery:
+  python scripts/build.py --release --resume
+                                         continue a half-published release:
+                                         the tag-exists gates stand down, an
+                                         existing local tag is reused, and an
+                                         existing release is verified instead
+                                         of re-created
+
 version handling:
   the tag is generated into _version.py at build time and embedded in the exe;
   the source tree never contains a version constant (see version.py).
@@ -424,6 +466,7 @@ def parse_args(argv=None):
     parser.add_argument('--smoke', action='store_true', help='launch the built exe for a few seconds to check it starts cleanly (best effort; the update worker touches the network)')
     parser.add_argument('--notes', help="release notes text (default: the CHANGELOG.md entries for the tag's date)")
     parser.add_argument('--notes-file', help='read the release notes from a UTF-8 file instead')
+    parser.add_argument('--resume', action='store_true', help="continue a half-published release (with --release): the tag-exists gates stand down, an existing local tag is reused, and an existing release is verified instead of re-created")
     return parser.parse_args(argv)
 
 def main(argv=None):

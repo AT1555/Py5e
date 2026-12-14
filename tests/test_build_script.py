@@ -301,7 +301,7 @@ def test_preflight_rejects_a_bad_tag(monkeypatch):
 def test_preflight_rejects_an_existing_local_tag(monkeypatch):
     monkeypatch.setattr(build, 'git', _fake_git(tag_list='2026_12_13'))
     with pytest.raises(build.BuildError, match='already exists locally'):
-        build.preflight('2026_12_13', argparse.Namespace(no_test=True))
+        build.preflight('2026_12_13', argparse.Namespace(no_test=True, resume=False))
 
 def test_preflight_rejects_a_dirty_tree(monkeypatch):
     # every exe is traceable to a commit: an uncommitted tree blocks the build
@@ -349,7 +349,7 @@ def test_preflight_release_rejects_an_origin_tag(monkeypatch):
     _gh_env(monkeypatch)
     monkeypatch.setattr(build, 'git', _fake_git(ls_remote='abc\trefs/tags/2026_12_13'))
     with pytest.raises(build.BuildError, match='already exists on origin'):
-        build.preflight_release({'tag': '2026_12_13'}, argparse.Namespace(notes=None, notes_file=None))
+        build.preflight_release({'tag': '2026_12_13'}, argparse.Namespace(notes=None, notes_file=None, resume=False))
 
 def test_preflight_release_rejects_a_behind_main(monkeypatch):
     _gh_env(monkeypatch)
@@ -473,3 +473,94 @@ def test_main_smoke_flag_launches_the_exe(monkeypatch):
     seen = _main_env(monkeypatch)
     assert build.main(['--smoke', '--tag', '2026_12_13']) == 0
     assert seen['smoke'] == [Path('dist') / 'Py5e_2026_12_13.exe']  # the resolved binary is what gets launched
+
+
+# ---------------- resume: continuing a half-published release ----------------
+# A --release run can die mid-deploy (the tag pushed while gh release create
+# failed), and the tag-exists gates then block the very re-run that would finish
+# the job. --resume stands those gates down and makes the two side-effecting
+# steps idempotent: an existing local tag is reused, and an existing release is
+# verified instead of re-created. The probe is resume-gated - the normal path
+# adds no extra API call.
+
+RESUME_TAG = '2026_12_13'
+RESUME_EXE = Path('dist') / 'Py5e_2026_12_13.exe'
+RESUME_HASH = 'abc123'
+
+def _resume_state():
+    return {'tag': RESUME_TAG, 'head': 'a' * 40, 'notes': 'Body\n', 'ahead': '0'}
+
+def _resume_sidecar():
+    return {'size': 8, 'sha256': RESUME_HASH}
+
+def _resume_args(resume):
+    return argparse.Namespace(yes=True, resume=resume)
+
+def _valid_assets():
+    # the post-verify's view: the correctly-named asset with the matching digest
+    return [{'name': f'Py5e_{RESUME_TAG}.exe', 'digest': f'sha256:{RESUME_HASH}'}]
+
+def _release_env(tmp_path, monkeypatch, *, local_tag='', assets=None, view_fails_first=False):
+    # the run()/git() seams for release(): every command is recorded; gh release
+    # view answers from the assets payload, optionally failing its FIRST call -
+    # the resume probe - to simulate a release that does not exist yet
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    runs = []
+    views = []
+    def fake_run(cmd, **kwargs):
+        cmd = [str(c) for c in cmd]
+        runs.append(cmd)
+        if cmd[:3] == ['gh', 'release', 'view']:
+            views.append(cmd)
+            if view_fails_first and len(views) == 1:
+                raise build.BuildError('release not found')
+            return SimpleNamespace(stdout=json.dumps({'assets': assets if assets is not None else [], 'url': 'u'}), returncode=0)
+        return SimpleNamespace(returncode=0, stdout='')
+    monkeypatch.setattr(build, 'run', fake_run)
+    monkeypatch.setattr(build, 'git', _fake_git(tag_list=local_tag))
+    return runs, views
+
+def test_parse_args_resume():
+    assert build.parse_args([]).resume is False
+    assert build.parse_args(['--resume']).resume is True
+
+def test_preflight_resume_skips_the_local_tag_gate(monkeypatch):
+    monkeypatch.setattr(build, 'git', _fake_git(tag_list=RESUME_TAG))
+    monkeypatch.setattr(build.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0, stdout='6'))
+    monkeypatch.setattr(build, 'run', lambda cmd, **k: None)
+    state = build.preflight(RESUME_TAG, argparse.Namespace(no_test=True, resume=True))
+    assert state['tag'] == RESUME_TAG  # the gate stood down; the rest of preflight still ran
+
+def test_preflight_release_resume_skips_the_origin_tag_gate(monkeypatch):
+    _gh_env(monkeypatch)
+    monkeypatch.setattr(build, 'git', _fake_git(ls_remote='abc\trefs/tags/' + RESUME_TAG, behind='0', ahead='3'))
+    state = {'tag': RESUME_TAG}
+    build.preflight_release(state, argparse.Namespace(notes='Body', notes_file=None, resume=True))
+    assert state['ahead'] == '3' and state['notes'] == 'Body\n'  # proceeded past the gate
+
+def test_release_normal_path_tags_and_creates(tmp_path, monkeypatch):
+    # characterization of the untouched path: fresh tag, create, one view (the post-verify)
+    runs, views = _release_env(tmp_path, monkeypatch, assets=_valid_assets())
+    build.release(_resume_state(), RESUME_EXE, _resume_sidecar(), _resume_args(False))
+    assert [c for c in runs if c[:2] == ['git', 'tag']] == [['git', 'tag', RESUME_TAG]]
+    assert len([c for c in runs if c[:3] == ['gh', 'release', 'create']]) == 1
+    assert len(views) == 1  # no resume probe on the normal path: the verify is the only view
+
+def test_release_resume_reuses_the_local_tag_and_creates_a_missing_release(tmp_path, monkeypatch):
+    runs, views = _release_env(tmp_path, monkeypatch, local_tag=RESUME_TAG, assets=_valid_assets(), view_fails_first=True)
+    build.release(_resume_state(), RESUME_EXE, _resume_sidecar(), _resume_args(True))
+    assert [c for c in runs if c[:2] == ['git', 'tag']] == []  # the existing tag is reused, not re-created
+    assert len([c for c in runs if c[:3] == ['gh', 'release', 'create']]) == 1  # the missing release is created
+    assert len(views) == 2  # the probe (failed) + the post-verify
+
+def test_release_resume_verifies_an_existing_release(tmp_path, monkeypatch):
+    runs, views = _release_env(tmp_path, monkeypatch, local_tag=RESUME_TAG, assets=_valid_assets())
+    build.release(_resume_state(), RESUME_EXE, _resume_sidecar(), _resume_args(True))
+    assert [c for c in runs if c[:2] == ['git', 'tag']] == []
+    assert [c for c in runs if c[:3] == ['gh', 'release', 'create']] == []  # exists: verify instead of re-create
+    assert len(views) == 2  # the probe (succeeded) + the verify
+
+def test_main_resume_flag_reaches_the_gates(monkeypatch):
+    seen = _main_env(monkeypatch)
+    assert build.main(['--release', '--resume', '--yes', '--tag', RESUME_TAG]) == 0
+    assert seen['preflight'][0][1].resume is True  # the flag flows into the gates and release()
