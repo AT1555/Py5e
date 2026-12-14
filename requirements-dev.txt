@@ -6,3 +6,4 @@
 pytest==9.2.0        # the test suite
 ruff==0.17.7         # lint (configuration lives in pyproject.toml)
 pyinstaller==6.22.3  # build-time only: scripts/build.py and the CI exe-build job
+pyyaml==6.0.4        # parses the CI workflow files in the test suite (tests/test_ci_config.py)
