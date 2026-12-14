@@ -2,7 +2,9 @@
 
 The pure-logic surface first: run/git error handling, notes resolution (flags and
 changelog), sidecar reading, the reuse proof, release verification, and argument
-parsing. Then the cleanup step.
+parsing. Then the preflight gates, the build lifecycle (the _version.py
+generate-and-always-delete contract), and main()'s exit codes. Then the cleanup
+step.
 
 A fully successful release removes the local build artifacts: everything inside
 build/ (spec, work directory, sidecar) and dist/ (the uploaded exe), because the
@@ -12,6 +14,7 @@ and its ROOT is redirected at a sandbox directory, so the real build/ and dist/
 are never touched.
 """
 import argparse
+import datetime
 import hashlib
 import json
 import sys
@@ -271,3 +274,202 @@ def test_parse_args_full():
     assert args.tag == '2026_12_13'
     assert args.release and args.yes and args.no_test and args.smoke
     assert args.notes == 'Body' and args.notes_file == 'n.md'
+
+
+# ---------------- preflight: the gates every build passes ----------------
+
+def _fake_git(tag_list='', status='', head='a' * 40, ls_remote='', behind='0', ahead='0'):
+    # the git() seam, dispatched on the command: every preflight gate gets its
+    # own answer, and an unexpected call is a test error, not a silent pass
+    def fake(*args, **kwargs):
+        cmd = list(args)
+        if cmd[:2] == ['tag', '--list']: return SimpleNamespace(stdout=tag_list)
+        if cmd[:2] == ['status', '--porcelain']: return SimpleNamespace(stdout=status)
+        if cmd[:2] == ['rev-parse', 'HEAD']: return SimpleNamespace(stdout=head)
+        if cmd[0] == 'ls-remote': return SimpleNamespace(stdout=ls_remote)
+        if cmd[:2] == ['rev-list', '--count']:
+            return SimpleNamespace(stdout=behind if cmd[2] == 'HEAD..origin/main' else ahead)
+        raise AssertionError(f'unexpected git call: {cmd}')
+    return fake
+
+def test_preflight_rejects_a_bad_tag(monkeypatch):
+    # validate_tag is the app's own contract (update.py), reused here: a wrong
+    # shape fails before any git call, and the message teaches the right form
+    with pytest.raises(build.BuildError, match=r'Pass --tag YYYY_MM_DD'):
+        build.preflight('2026-12-13', argparse.Namespace(no_test=True))
+
+def test_preflight_rejects_an_existing_local_tag(monkeypatch):
+    monkeypatch.setattr(build, 'git', _fake_git(tag_list='2026_12_13'))
+    with pytest.raises(build.BuildError, match='already exists locally'):
+        build.preflight('2026_12_13', argparse.Namespace(no_test=True))
+
+def test_preflight_rejects_a_dirty_tree(monkeypatch):
+    # every exe is traceable to a commit: an uncommitted tree blocks the build
+    monkeypatch.setattr(build, 'git', _fake_git(status=' M sheet.5e'))
+    with pytest.raises(build.BuildError, match='not clean'):
+        build.preflight('2026_12_13', argparse.Namespace(no_test=True))
+
+def test_preflight_requires_pyinstaller(monkeypatch):
+    monkeypatch.setattr(build, 'git', _fake_git())
+    monkeypatch.setattr(build.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=1, stdout=''))
+    with pytest.raises(build.BuildError, match='PyInstaller is not available'):
+        build.preflight('2026_12_13', argparse.Namespace(no_test=True))
+
+def test_preflight_runs_the_suite_and_returns_state(monkeypatch):
+    monkeypatch.setattr(build, 'git', _fake_git(head='b' * 40))
+    monkeypatch.setattr(build.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0, stdout='6.22.3\n'))
+    runs = []
+    monkeypatch.setattr(build, 'run', lambda cmd, **k: runs.append(list(cmd)))
+    state = build.preflight('2026_12_13', argparse.Namespace(no_test=False))
+    assert state == {'tag': '2026_12_13', 'head': 'b' * 40, 'pyinstaller': '6.22.3'}
+    assert runs == [[sys.executable, '-m', 'pytest', '-q']]  # the suite is the last gate
+
+def test_preflight_no_test_skips_the_suite(monkeypatch):
+    monkeypatch.setattr(build, 'git', _fake_git())
+    monkeypatch.setattr(build.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0, stdout='6'))
+    runs = []
+    monkeypatch.setattr(build, 'run', lambda cmd, **k: runs.append(list(cmd)))
+    build.preflight('2026_12_13', argparse.Namespace(no_test=True))
+    assert runs == []
+
+
+# ---------------- preflight_release: the gates --release adds ----------------
+
+def _gh_env(monkeypatch, auth_returncode=0):
+    monkeypatch.setattr(build, 'run', lambda *a, **k: None)  # gh --version succeeds
+    monkeypatch.setattr(build.subprocess, 'run',
+                        lambda *a, **k: SimpleNamespace(returncode=auth_returncode, stdout='', stderr=''))
+
+def test_preflight_release_requires_gh_auth(monkeypatch):
+    _gh_env(monkeypatch, auth_returncode=1)
+    with pytest.raises(build.BuildError, match='not authenticated'):
+        build.preflight_release({'tag': '2026_12_13'}, argparse.Namespace(notes=None, notes_file=None))
+
+def test_preflight_release_rejects_an_origin_tag(monkeypatch):
+    _gh_env(monkeypatch)
+    monkeypatch.setattr(build, 'git', _fake_git(ls_remote='abc\trefs/tags/2026_12_13'))
+    with pytest.raises(build.BuildError, match='already exists on origin'):
+        build.preflight_release({'tag': '2026_12_13'}, argparse.Namespace(notes=None, notes_file=None))
+
+def test_preflight_release_rejects_a_behind_main(monkeypatch):
+    _gh_env(monkeypatch)
+    monkeypatch.setattr(build, 'git', _fake_git(behind='2', ahead='5'))
+    with pytest.raises(build.BuildError, match='has 2 commit'):
+        build.preflight_release({'tag': '2026_12_13'}, argparse.Namespace(notes=None, notes_file=None))
+
+def test_preflight_release_records_ahead_and_notes(monkeypatch, tmp_path):
+    _gh_env(monkeypatch)
+    monkeypatch.setattr(build, 'git', _fake_git(behind='0', ahead='5'))
+    (tmp_path / 'CHANGELOG.md').write_text('- **2026-12-13** - Dev: entry\n', encoding='utf-8')
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    state = {'tag': '2026_12_13'}
+    build.preflight_release(state, argparse.Namespace(notes=None, notes_file=None))
+    assert state['ahead'] == '5'
+    assert state['notes'] == '- **2026-12-13** - Dev: entry\n'  # the changelog fallback, resolved eagerly
+
+
+# ---------------- build: the _version.py lifecycle and the sidecar ----------------
+
+def test_build_refuses_when_version_file_exists(tmp_path, monkeypatch):
+    # a leftover _version.py means an earlier build did not clean up: refuse
+    # rather than overwrite evidence or embed a stale version
+    sentinel = tmp_path / '_version.py'
+    sentinel.write_text('# leftover\n', encoding='utf-8')
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    with pytest.raises(build.BuildError, match='already exists'):
+        build.build({'tag': '2026_12_13', 'head': 'a' * 40, 'pyinstaller': '6'})
+    assert sentinel.read_text(encoding='utf-8') == '# leftover\n'  # untouched: the refusal comes first
+
+def test_build_generates_the_version_file_and_the_sidecar(tmp_path, monkeypatch):
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    state = {'tag': '2026_12_13', 'head': 'a' * 40, 'pyinstaller': '6.22.3'}
+    recorded = []
+    during = []
+    def fake_run(cmd, **kwargs):
+        recorded.append([str(c) for c in cmd])
+        during.append((tmp_path / '_version.py').read_text(encoding='utf-8'))  # the file exists while PyInstaller runs
+        exe = build.exe_path(state['tag'])
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_bytes(b'fake-exe')  # stand in for PyInstaller's output
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(build, 'run', fake_run)
+    exe, sidecar = build.build(state)
+    assert recorded[0][:8] == [sys.executable, '-m', 'PyInstaller', '--noconfirm', '-F', '-w', '--name', 'Py5e_2026_12_13']
+    assert "VERSION = '2026_12_13'" in during[0]  # the tag is embedded for the frozen build
+    assert not (tmp_path / '_version.py').exists()  # ...and deleted: the tree never keeps a generated version
+    assert exe.exists()
+    assert sidecar['tag'] == '2026_12_13'
+    assert sidecar['commit'] == 'a' * 40
+    assert sidecar['sha256'] == hashlib.sha256(b'fake-exe').hexdigest()  # the proof of what was built
+    assert sidecar['size'] == len(b'fake-exe')
+    assert sidecar['pyinstaller'] == '6.22.3'
+    assert sidecar['python'] == sys.version.split()[0]
+    assert json.loads(build.sidecar_path('2026_12_13').read_text(encoding='utf-8')) == sidecar  # on disk too
+
+def test_build_removes_the_version_file_even_when_pyinstaller_fails(tmp_path, monkeypatch):
+    # the safety-critical pin: the finally-cleanup runs on the failure path too,
+    # so a failed build never leaves a generated version file in the tree
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    def failing_run(cmd, **kwargs):
+        raise build.BuildError('command failed (exit 1): pyinstaller')
+    monkeypatch.setattr(build, 'run', failing_run)
+    with pytest.raises(build.BuildError, match='command failed'):
+        build.build({'tag': '2026_12_13', 'head': 'a' * 40, 'pyinstaller': '6'})
+    assert not (tmp_path / '_version.py').exists()
+
+def test_build_fails_when_the_exe_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    monkeypatch.setattr(build, 'run', lambda cmd, **k: SimpleNamespace(returncode=0))  # PyInstaller "succeeds", produces nothing
+    with pytest.raises(build.BuildError, match='is missing'):
+        build.build({'tag': '2026_12_13', 'head': 'a' * 40, 'pyinstaller': '6'})
+    assert not (tmp_path / '_version.py').exists()  # the cleanup still ran
+
+
+# ---------------- main: the exit codes and the flow ----------------
+
+def _main_env(monkeypatch, tag='2026_12_13'):
+    # the seams main() drives: everything past preflight is recorded, never run
+    seen = {'preflight': [], 'release_preflight': [], 'resolve': [], 'release': [], 'smoke': []}
+    monkeypatch.setattr(build, 'preflight', lambda t, a: seen['preflight'].append((t, a)) or {'tag': t, 'head': 'a' * 40, 'pyinstaller': '6'})
+    monkeypatch.setattr(build, 'preflight_release', lambda s, a: seen['release_preflight'].append(s['tag']))
+    monkeypatch.setattr(build, 'resolve_binary', lambda s: seen['resolve'].append(s['tag']) or (Path('dist') / f'Py5e_{s["tag"]}.exe', {'sha256': 'abc', 'size': 1000}))
+    monkeypatch.setattr(build, 'release', lambda s, e, side, a: seen['release'].append((s['tag'], a.yes)))
+    monkeypatch.setattr(build, 'smoke_test', lambda e: seen['smoke'].append(e))
+    return seen
+
+def test_main_build_error_exits_1(monkeypatch, capfd):
+    def boom(tag, args): raise build.BuildError('disk on fire')
+    monkeypatch.setattr(build, 'preflight', boom)
+    assert build.main([]) == 1  # a reportable failure: exit 1, the message on stderr
+    assert 'disk on fire' in capfd.readouterr().err
+
+def test_main_keyboard_interrupt_exits_130(monkeypatch, capfd):
+    def abort(tag, args): raise KeyboardInterrupt
+    monkeypatch.setattr(build, 'preflight', abort)
+    assert build.main([]) == 130  # the conventional interrupted-exit code
+    assert 'aborted.' in capfd.readouterr().err
+
+def test_main_build_only_flow(monkeypatch, capfd):
+    seen = _main_env(monkeypatch)
+    assert build.main(['--tag', '2026_12_13']) == 0
+    out = capfd.readouterr().out
+    assert seen['preflight'] and seen['resolve'] == ['2026_12_13']
+    assert seen['release_preflight'] == [] and seen['release'] == []  # build-only touches nothing remote
+    assert 'nothing was tagged' in out
+    assert 'python scripts/build.py --tag 2026_12_13 --release' in out  # the deploy hint names the exact command
+    assert seen['smoke'] == []  # no --smoke: the exe is never launched
+    # the default tag is today, computed the same way the script computes it
+    seen['preflight'].clear()
+    build.main([])
+    assert seen['preflight'][0][0] == datetime.date.today().strftime('%Y_%m_%d')
+
+def test_main_release_flow(monkeypatch):
+    seen = _main_env(monkeypatch)
+    assert build.main(['--release', '--yes', '--tag', '2026_12_13']) == 0
+    assert seen['release_preflight'] == ['2026_12_13']  # the release gates run before anything is built
+    assert seen['release'] == [('2026_12_13', True)]  # --yes reaches the publish confirmation
+
+def test_main_smoke_flag_launches_the_exe(monkeypatch):
+    seen = _main_env(monkeypatch)
+    assert build.main(['--smoke', '--tag', '2026_12_13']) == 0
+    assert seen['smoke'] == [Path('dist') / 'Py5e_2026_12_13.exe']  # the resolved binary is what gets launched
