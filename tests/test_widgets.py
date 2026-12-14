@@ -6,9 +6,10 @@ widgets / dialogs). They assert behavior that must be preserved.
 """
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QTimer
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu
 from abilities import AbilityWidget
+from gui.common import PopupDialog
 from spells import SpellWidget
 from equipment import EquipWidget
 from features import FeatureWidget
@@ -215,6 +216,37 @@ def test_edit_remove_reuses_one_popup(loaded_character):
     assert c.gui.removedialog is first
     first.close()
 
+
+# ---------------- plain-text display: sheet text never renders as markup ----------------
+
+def test_plain_label_factory():
+    #the one factory for labels showing file- or user-derived sheet text: QLabel
+    #defaults to AutoText, which renders markup-like text as rich text (<b>x</b>
+    #would display as bold 'x' instead of the literal text). plain_label pins the
+    #PlainText format at construction; the format survives setText, so widgets
+    #updated later stay plain.
+    from gui.common import plain_label
+    label = plain_label('<b>x</b>', alignment=Qt.AlignmentFlag.AlignCenter)
+    assert label.text() == '<b>x</b>'
+    assert label.textFormat() == Qt.TextFormat.PlainText
+
+def test_sheet_text_labels_never_interpret_markup(loaded_character):
+    #every label showing sheet text is built by plain_label: the name/class
+    #display, the languages and proficiencies labels, and the info popup's text
+    #(entity descriptions and spell TEXT are user-typed and can contain markup).
+    #QPushButton renders its text literally and needs no such handling.
+    c = loaded_character
+    assert c.gui.mainPage.displayNameClass.textFormat() == Qt.TextFormat.PlainText
+    for layout, values in ((c.gui.mainPage.langLayout, c.langs), (c.gui.mainPage.profLayout, c.profs)):
+        assert values #the fixture carries data labels: the pin must not be vacuous
+        for value in values:
+            matches = [w for w in widget_order(layout, QLabel) if w.text() == value]
+            assert len(matches) == 1
+            assert matches[0].textFormat() == Qt.TextFormat.PlainText
+    popup = PopupDialog('Test', '<b>x</b>')
+    label = popup.findChild(QLabel)
+    assert label.textFormat() == Qt.TextFormat.PlainText
+    assert label.text() == '<b>x</b>'
 
 # ---------------- move() with non-itemlist widgets in the layout ----------------
 

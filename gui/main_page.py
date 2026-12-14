@@ -2,6 +2,7 @@ from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWi
 from PySide6.QtCore import Qt
 
 from utilities import ABILITY_SCORES
+from gui.common import plain_label
 
 class MainPage(QWidget):
     def __init__(self,c):
@@ -12,7 +13,7 @@ class MainPage(QWidget):
         
         self.titleBar=QHBoxLayout()
         self.cLayout.addLayout(self.titleBar)
-        self.displayNameClass=QLabel("Name and Class Go Here",alignment=Qt.AlignmentFlag.AlignCenter|Qt.AlignmentFlag.AlignTop)
+        self.displayNameClass=plain_label("Name and Class Go Here",alignment=Qt.AlignmentFlag.AlignCenter|Qt.AlignmentFlag.AlignTop)
         self.titleBar.addWidget(self.displayNameClass)
         self.displayHP=QPushButton('HP: ?/?',clicked=self.damage)
         self.titleBar.addWidget(self.displayHP)
@@ -76,11 +77,11 @@ class MainPage(QWidget):
         self.featurecolumnLayout.addLayout(self.langLayout)
         self.featurecolumnLayout.addWidget(QFrame(frameShape=QFrame.HLine))
         self.langLayout.addWidget(QLabel('Languages:',alignment=Qt.AlignmentFlag.AlignCenter))
-        for lang in self.c.langs: self.langLayout.addWidget(QLabel(lang))
+        for lang in self.c.langs: self.langLayout.addWidget(plain_label(lang))
         self.profLayout=QVBoxLayout()
         self.featurecolumnLayout.addLayout(self.profLayout)
         self.profLayout.addWidget(QLabel('Proficiencies:',alignment=Qt.AlignmentFlag.AlignCenter))
-        for prof in self.c.profs: self.profLayout.addWidget(QLabel(prof))
+        for prof in self.c.profs: self.profLayout.addWidget(plain_label(prof))
         self.profLayout.addStretch()
         self.featurecolumnLayout.addStretch()
     def damage(self):

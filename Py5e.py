@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt
 
 from character import Character
 from spells import load_spells
-from gui.common import QMainWindow5e
+from gui.common import QMainWindow5e, plain_label
 from update import UpdateWorker, UpdateWindow
 from crashlog import install_excepthook, write_crash
 from utilities import rgb2hex, basename, app_dir
@@ -25,7 +25,7 @@ class CharacterSelectWindow(QMainWindow5e):
         # PENDING state: no spells loaded, no Character buttons yet (the worker finishes that);
         # _build_content swaps this whole panel out for the finished content
         self.titleLabel=QLabel('Select a Character')
-        self.statusLabel=QLabel('Checking for updates & preparing spell data...')
+        self.statusLabel=plain_label('Checking for updates & preparing spell data...')
         self.statusLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.statusLabel.setWordWrap(True)
         layout=QVBoxLayout()

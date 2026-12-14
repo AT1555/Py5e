@@ -11,6 +11,17 @@ def get_logo():
     else: base_path = Path(__file__).parent.parent
     return str(base_path / 'data/logo.png')
 
+def plain_label(text, **kwargs):
+    #the one factory for labels showing file- or user-derived sheet text: QLabel
+    #defaults to AutoText, which renders markup-like text as rich text (<b>x</b>
+    #would display as bold 'x' instead of the literal text). Sheet text is literal;
+    #QPushButton renders its text literally and needs no such handling, so only
+    #labels go through here. The format survives setText, so widgets updated after
+    #construction (the name display, the rebuilt lang/prof labels) stay plain.
+    label=QLabel(text,**kwargs)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    return label
+
 class ContextWidget(QWidget):
     def __init__(self,movable=False):
         super().__init__()
@@ -158,7 +169,7 @@ class PopupDialog(QDialog5e):
         super().__init__()
         self.setWindowTitle(title)
         layout=QVBoxLayout(self)
-        label=QLabel(text,alignment=Qt.AlignmentFlag.AlignCenter)
+        label=plain_label(text,alignment=Qt.AlignmentFlag.AlignCenter)
         label.setWordWrap(True)
         scroll=QScrollArea()
         scroll.setWidget(label)

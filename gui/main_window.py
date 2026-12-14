@@ -9,7 +9,7 @@ from features import Feature, FeatureDialog
 from abilities import Ability, AbilityDialog
 from equipment import Equipment, EquipDialog
 from spells import Spell, SpellDialog
-from gui.common import QMainWindow5e, QDialog5e, PopupDialog
+from gui.common import QMainWindow5e, QDialog5e, PopupDialog, plain_label
 from gui.spells_page import SpellsPage
 from gui.inventory import InventoryPage
 from gui.notes_page import NotesPage
@@ -40,7 +40,7 @@ class MainWindow(QMainWindow5e):
         apply_theme(c) #theme the session from the sheet's color/fontcolor fields (see apply_theme)
         self.resize(int(700*(c.fontsize/9)),int(800*(c.fontsize/9))) #700 is a guess for width, 800 perfectly fits all skills
         self.setWindowTitle('Py5e')
-        self.is_clean=False #the unsaved-changes flag, this window's to own: new (never-saved) sheets must confirm on close; character.load() marks the sheet clean via mark_clean(), so an unmodified loaded sheet closes without a prompt. Writers: mark_dirty() (False + '*' title), mark_clean() (True), show_content()'s defensive reset (False)
+        self.is_clean=False #the unsaved-changes flag, this window's to own: new (never-saved) sheets must confirm on close; character.load() marks the sheet clean via mark_clean(), so an unmodified loaded sheet closes without a prompt. Writers: this __init__ (False), update() (False - the cascade's terminal dirty mark), mark_dirty() (False + '*' title), mark_clean() (True)
         self.removedialog=None #the Edit > Remove... popup: created on first use, re-shown thereafter (static text)
 
         saveShortcut=QShortcut(QKeySequence("Ctrl+S"), self)
@@ -163,13 +163,13 @@ class MainWindow(QMainWindow5e):
             widget=item.widget()
             if widget is not None: widget.deleteLater()
         self.mainPage.langLayout.addWidget(QLabel('Languages:',alignment=Qt.AlignmentFlag.AlignCenter))
-        for lang in self.c.langs: self.mainPage.langLayout.addWidget(QLabel(lang))
+        for lang in self.c.langs: self.mainPage.langLayout.addWidget(plain_label(lang))
         while self.mainPage.profLayout.count():
             item=self.mainPage.profLayout.takeAt(0)
             widget=item.widget()
             if widget is not None: widget.deleteLater()
         self.mainPage.profLayout.addWidget(QLabel('Proficiencies:',alignment=Qt.AlignmentFlag.AlignCenter))
-        for prof in self.c.profs: self.mainPage.profLayout.addWidget(QLabel(prof))
+        for prof in self.c.profs: self.mainPage.profLayout.addWidget(plain_label(prof))
         self.mainPage.profLayout.addStretch()
         self.is_clean=False
     def mark_dirty(self):
