@@ -296,16 +296,22 @@ def smoke_test(exe):
 # ---------------------------------------------------------------- release
 
 def release_exists(tag):
-    """True when the tag's GitHub release already exists (the resume probe).
+    """True when the tag's GitHub release exists; False only when gh says so.
 
-    gh release view exits non-zero for a missing release; run() turns that into
-    a BuildError, which is exactly the probe's "no" answer.
+    gh release view exits non-zero both for a missing release ("release not
+    found") and for any failure to determine - no token, a rejected one, a
+    network error, missing gh. The old version answered False to all of them,
+    which read a CI auth problem as "no release" and turned every push red with
+    misleading resume guidance; only gh's not-found wording is a False, and
+    anything else propagates as the BuildError it is.
     """
     try:
         run(['gh', 'release', 'view', tag], capture_output=True, text=True)
         return True
-    except BuildError:
-        return False
+    except BuildError as exc:
+        if 'release not found' in str(exc).lower():
+            return False
+        raise
 
 def release(state, exe, sidecar, args):
     """Tag, push, and publish - the only function that changes anything remote."""

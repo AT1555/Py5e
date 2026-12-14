@@ -582,7 +582,9 @@ def _check_env(monkeypatch, describe=RESUME_TAG, assets=None, view_fails=False):
     monkeypatch.setattr(build, 'git', _fake_git(describe=describe))
     def fake_run(cmd, **kwargs):
         if cmd[:3] == ['gh', 'release', 'view'] and view_fails:
-            raise build.BuildError('command failed (exit 1): gh release view')
+            # the real gh shape: run()'s BuildError carries the stderr tail, and
+            # the probe keys on the not-found wording inside it
+            raise build.BuildError('command failed (exit 1): gh release view 2026_12_13\nrelease not found')
         return SimpleNamespace(stdout=json.dumps({'assets': assets if assets is not None else _valid_assets(), 'url': 'u'}), returncode=0)
     monkeypatch.setattr(build, 'run', fake_run)
 
@@ -632,3 +634,35 @@ def test_main_check_release_short_circuits(monkeypatch):
     assert build.main(['--check-release']) == 0
     assert calls == [True]
     assert seen['preflight'] == [] and seen['release'] == [] and seen['smoke'] == []
+
+
+# the false alarm's two halves, pinned: gh's exit code cannot tell a missing
+# release from a failure to determine, so the probe matches gh's real not-found
+# wording ("release not found" - verified by running gh against a nonexistent
+# tag) and lets every other failure propagate. The first CI run of the check
+# read an unauthenticated gh's auth failure as "no published release" and turned
+# the push red with misleading resume guidance.
+
+def test_release_exists_answers_false_only_for_gh_s_not_found(monkeypatch):
+    def failing(message):
+        def fake(cmd, **kwargs):
+            raise build.BuildError(message)
+        return fake
+    monkeypatch.setattr(build, 'run', failing('command failed (exit 1): gh release view 2026_12_13\nrelease not found'))
+    assert build.release_exists('2026_12_13') is False
+    monkeypatch.setattr(build, 'run', failing('command failed (exit 1): gh release view 2026_12_13\ngh: Bad credentials (HTTP 401)'))
+    with pytest.raises(build.BuildError, match='Bad credentials'):
+        build.release_exists('2026_12_13')
+    monkeypatch.setattr(build, 'run', failing('command failed (exit 1): gh release view 2026_12_13\nauthentication required'))
+    with pytest.raises(build.BuildError, match='authentication required'):
+        build.release_exists('2026_12_13')
+
+def test_check_release_indeterminate_does_not_claim_missing(monkeypatch):
+    # the honest answer when the probe cannot determine: the underlying error -
+    # not "no published release", and not resume guidance
+    monkeypatch.setattr(build, 'git', _fake_git(describe=RESUME_TAG))
+    def failing(cmd, **kwargs):
+        raise build.BuildError('command failed (exit 1): gh release view 2026_12_13\nauthentication required')
+    monkeypatch.setattr(build, 'run', failing)
+    with pytest.raises(build.BuildError, match='authentication required'):
+        build.check_release()

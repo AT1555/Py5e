@@ -87,6 +87,10 @@ jobs:
     # gap staying silent until someone notices it.
     runs-on: windows-latest
     timeout-minutes: 10  # two API calls; this is a hang guard
+    env:
+      # gh inherits no token from the runner: without this it is unauthenticated,
+      # and its auth failure read as "no release" (the false alarm of the first run)
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
         with:
