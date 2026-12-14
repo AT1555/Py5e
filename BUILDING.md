@@ -23,8 +23,9 @@ the reference for both humans and the agents that work on this repository. Run
 
 - **Windows** - the artifact is a Windows one-file executable and the build passes the
   Windows `--add-data` separator (`data;data`). Building from another OS is out of scope.
-- **Python 3.15** with the project dependencies: `pip install -r requirements.txt`.
-- **PyInstaller** - a dev dependency, not in requirements.txt: `pip install pyinstaller`.
+- **Python 3.15** with the project dependencies: `pip install -r requirements-dev.txt`
+  (the runtime pins from requirements.txt plus the dev tools - pytest, ruff, and
+  PyInstaller - all pinned in the same file).
 - **git** on PATH (every mode uses it for the clean-tree check and the tag).
 - **GitHub CLI (`gh`), authenticated** - only for `--release` (`gh auth login`).
 - Build-only runs work offline (the remote checks happen exclusively under `--release`).

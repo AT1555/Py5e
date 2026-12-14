@@ -14,7 +14,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.15'
-      - run: python -m pip install ruff==0.17.7 # pinned: a ruff upgrade must be a deliberate change
+          cache: 'pip' # keyed on the dependency files; the dev-file install is otherwise a heavy PySide6 pull just for ruff
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt # the pins live in the file: no inline version to drift
       - run: python -m ruff check . # configuration lives in pyproject.toml
 
   pytest:
@@ -24,8 +28,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.15'
-          cache: 'pip' # keyed on requirements.txt; saves re-downloading the large PySide6 wheel
-      - run: pip install -r requirements.txt
+          cache: 'pip' # saves re-downloading the large PySide6 wheel
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
       - name: Fetch 5e.tools spell data (non-fatal)
         continue-on-error: true
         run: python -c "from update import download_spells; print(download_spells(force=True))"

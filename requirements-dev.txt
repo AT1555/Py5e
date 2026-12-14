@@ -1,0 +1,8 @@
+# Development / testing / build-time dependencies, layered on the runtime pins.
+# CI installs this file.
+
+-r requirements.txt
+
+pytest==9.2.0        # the test suite
+ruff==0.17.7         # lint (configuration lives in pyproject.toml)
+pyinstaller==6.22.3  # build-time only: scripts/build.py and the CI exe-build job

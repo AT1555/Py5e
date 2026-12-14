@@ -1,6 +1,7 @@
 # Development tool configuration only: Py5e is an application, not a package,
-# so there is no packaging metadata here and requirements.txt remains the
-# dependency source of truth.
+# so there is no packaging metadata here. The dependency source of truth is
+# requirements.txt (runtime) plus requirements-dev.txt (the dev tools layered
+# on it) - every pin lives in exactly one of those files.
 
 [tool.ruff]
 target-version = "py315" # matches the CI Python version
