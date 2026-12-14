@@ -8,7 +8,8 @@ on:
 
 # The token is read-only: nothing in this workflow writes to the repository
 # (the tests are hermetic, and the spell fetch hits the 5e.tools CDN, not the GH API)
-permissions: contents: read
+permissions:
+  contents: read
 
 # A new push to the same ref supersedes the queued/running one: on a solo repo a
 # rapid follow-up push should not burn runner minutes on a commit it already replaces
