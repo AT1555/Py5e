@@ -210,6 +210,120 @@ def test_cancel_midstream_propagates_without_a_crashlog(monkeypatch, tmp_path):
     assert crashlog == []
 
 
+# --- download validation: a file enters the cache only if the app can consume it,
+# --- and an index entry may only name a plain file inside the cache directory. A
+# --- poisoned download (a proxy error page, a truncated body, a JSON error payload)
+# --- is a download failure - crashlogged, partial cleaned up, the remaining files
+# --- continue - and never a permanent cache poisoning: the exists() guard would
+# --- otherwise keep the bad file forever (crashlogged and skipped on every launch),
+# --- and a crafted index entry ('..\evil.json') could write outside the cache.
+
+class _PoisonSession:
+    #fake session serving an index plus one streamed body per spell file name;
+    #a name without a served body 404s (raise_for_status fires inside the loop)
+    def __init__(self, index, bodies):
+        self._index = index
+        self._bodies = bodies
+    def get(self, url, timeout=None, stream=False):
+        if url.endswith('index.json'):
+            return _FakeResponse(self._index)
+        name = url[len(update.SPELL_BASE):]
+        if name not in self._bodies:
+            return _FakeResponse('<html>Not Found</html>', status=404)
+        body = self._bodies[name]
+        if isinstance(body, str):
+            body = body.encode('utf-8')
+        class _Stream:
+            status_code = 200
+            def raise_for_status(self):
+                pass
+            def iter_content(self, chunk_size=None):
+                yield body
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+        return _Stream()
+
+@pytest.mark.parametrize('poison', [
+    '<html><body>proxy error</body></html>', #an HTTP-200 error page: not JSON at all
+    '{"spell": [',                            #a truncated body: JSONDecodeError
+    '{"message": "Not Found"}',               #valid JSON, but not a spell database
+])
+def test_spell_download_rejects_a_poisoned_body(monkeypatch, tmp_path, poison):
+    #the poisoned file must not land (the exists() guard would keep it in the cache
+    #forever), the healthy sibling must still download (one bad file does not abort
+    #the rest), and the failure is recorded once with the file named
+    app = tmp_path / 'app'
+    monkeypatch.setattr(update, 'app_dir', lambda: app)
+    crashlog = []
+    monkeypatch.setattr(update, 'write_crash', lambda *args: crashlog.append(args))
+    index = json.dumps({'phb': 'spells-phb.json', 'xphb': 'spells-xphb.json'})
+    session = _PoisonSession(index, {'spells-phb.json': poison, 'spells-xphb.json': '{"spell": []}'})
+    message = download_spells(session=session)
+    speldir = app / '5etools_spells'
+    assert not (speldir / 'spells-phb.json').exists() #the poison never lands
+    assert (speldir / 'spells-xphb.json').exists()    #the healthy file still downloads
+    assert not list(app.rglob('*.part'))              #no partial survives
+    assert len(crashlog) == 1                         #one bad file: one crashlog entry
+    assert 'spells-phb.json' in str(crashlog[0])
+    assert message == '1 5e.tools spells repositories downloaded. '
+
+def test_spell_download_skips_index_entries_that_are_not_plain_filenames(monkeypatch, tmp_path):
+    #'..\evil.json' is served a valid body so the pre-fix code actually performs the
+    #escape (speldir / '..\evil.json' resolves to the app dir, one level above the
+    #cache); post-fix every malformed entry is crashlogged and skipped before any
+    #request, and nothing is written outside the cache directory
+    app = tmp_path / 'app'
+    monkeypatch.setattr(update, 'app_dir', lambda: app)
+    crashlog = []
+    monkeypatch.setattr(update, 'write_crash', lambda *args: crashlog.append(args))
+    index = json.dumps({'phb': 'spells-phb.json', 'evil': '..\\evil.json', 'nested': 'sub\\dir.json'})
+    session = _PoisonSession(index, {'spells-phb.json': '{"spell": []}', '..\\evil.json': '{"spell": []}', 'sub\\dir.json': '{"spell": []}'})
+    download_spells(session=session)
+    speldir = app / '5etools_spells'
+    assert (speldir / 'spells-phb.json').exists() #the healthy entry still downloads
+    assert not (app / 'evil.json').exists()       #no escape: nothing lands outside the cache
+    assert not (app / 'sub').exists()             #no subdirectory is created either
+    assert not list(app.rglob('*.part'))
+    contexts = ' '.join(str(entry) for entry in crashlog)
+    assert 'evil.json' in contexts and 'dir.json' in contexts #both bad entries are recorded
+
+@pytest.mark.parametrize('name,expected', [
+    ('spells-phb.json', True),
+    ('spells-xphb.json', True),
+    ('', False),               #empty: not a filename
+    (None, False),             #not a string
+    (5, False),                #not a string
+    ('..', False),             #the parent directory itself
+    ('..\\evil.json', False),  #traversal, Windows separator
+    ('../evil.json', False),   #traversal, POSIX separator
+    ('sub/dir.json', False),   #a directory component (the loop never mkdirs one)
+    ('sub\\dir.json', False),
+    ('C:evil.json', False),    #Windows drive-relative: the join discards the cache prefix
+    ('/abs.json', False),      #absolute: the join discards the cache prefix
+])
+def test_valid_spell_filename(name, expected):
+    #the dangerous shapes are pinned directly, never given to the filesystem
+    assert update._valid_spell_filename(name) is expected
+
+@pytest.mark.parametrize('data,expected', [
+    ({'spell': []}, True),
+    ({'spell': [{'name': 'Fire Bolt'}]}, True),
+    ({'message': 'Not Found'}, False), #a JSON error payload: valid JSON, wrong shape
+    ({'spell': {}}, False),            #'spell' must be a list
+    ({'spell': 'x'}, False),
+    ([], False),                       #not an object
+    ('text', False),
+    (None, False),
+])
+def test_valid_spell_database(data, expected):
+    #the consumer contract (spells.py owns it): a file failing this is a file
+    #load_spells would only crashlog and skip
+    from spells import valid_spell_database
+    assert valid_spell_database(data) is expected
+
+
 # --- UpdateWorker / UpdateWindow contracts: the code that downloads and verifies an
 # --- executable. All tests inject a fake session (update.py's seam): the suite makes
 # --- no network request - the conftest _no_network guard makes that impossible, not

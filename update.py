@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QVBoxLayout, QHBoxLayout, QPushButto
 from gui.common import QMainWindow5e
 from crashlog import write_crash
 from utilities import app_dir
+from spells import valid_spell_database
 
 TIMEOUT = (5, 30)            # (connect, read) seconds, per request
 TOTAL_BUDGET = 30            # seconds, whole worker run
@@ -61,6 +62,16 @@ def _new_part_path(target):
     fd, path = tempfile.mkstemp(prefix=target.name + '.', suffix='.part', dir=str(target.parent))
     os.close(fd)
     return Path(path)
+
+def _valid_spell_filename(name):
+    #A spell index entry must name a plain file inside the cache directory: a
+    #non-empty string with no separator in either style, no drive colon (a Windows
+    #drive-relative join discards the cache prefix), and no '..' component. The
+    #index comes from the network, so a crafted entry must never be able to write
+    #outside speldir. (Pinned directly by tests - the dangerous shapes are never
+    #given to the filesystem.)
+    if not isinstance(name, str) or not name: return False
+    return not any(c in name for c in '/\\:') and '..' not in name
 
 class UpdateWindow(QMainWindow5e):
     closed = Signal()
@@ -210,10 +221,14 @@ def download_spells(force=False, session=None, budget=None, cancel=None, progres
     resp=session.get(SPELL_INDEX, timeout=TIMEOUT)
     resp.raise_for_status() #an HTTP error page is not JSON: fail with the status instead of a confusing JSONDecodeError in the crashlog
     sources=json.loads(resp.text)
+    if not isinstance(sources, dict): raise UpdateError('the spell index is not a JSON object') #a crafted or broken index fails with a named error instead of an AttributeError from .values()
     names=sorted(sources.values())
     total=len(names)
     for i, name in enumerate(names):
         check_limits()
+        if not _valid_spell_filename(name):
+            write_crash(f'update worker - spell index ({name!r})', None, UpdateError('index entry is not a plain filename; skipped'))
+            continue #one bad index entry does not abort the remaining downloads, same as one bad file
         if progress is not None: progress.emit(f'Downloading spells ({i+1}/{total})...')
         target = speldir / name
         if target.exists() and not force: continue
@@ -225,6 +240,16 @@ def download_spells(force=False, session=None, budget=None, cancel=None, progres
                     for chunk in resp.iter_content(chunk_size=CHUNK_SIZE):
                         check_limits()
                         if chunk: f.write(chunk)
+            #validate before the rename into the cache: a proxy/CDN error page or a
+            #truncated body is a complete HTTP-200 download but not a spell database,
+            #and the exists() guard above would keep it there forever (crashlogged and
+            #skipped on every launch). A validation failure is a download failure: the
+            #per-file handler below crashlogs it, the finally-clause removes the partial,
+            #and the remaining files continue.
+            with open(part, encoding='utf-8') as f:
+                data = json.load(f)
+            if not valid_spell_database(data):
+                raise UpdateError(f'{name} is not a 5e.tools spell database (no "spell" list)')
             os.replace(part, target) #no corrupt-partial files on interruption
             download_count+=1
         except (_Canceled, _DeadlineExceeded): raise #control-flow exits, not failures: stop cleanly, no crashlog

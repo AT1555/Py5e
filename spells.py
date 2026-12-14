@@ -22,6 +22,15 @@ def _source_code(spellfile):
     if name.startswith('spells-') and name.endswith('.json'): return name[len('spells-'):-len('.json')]
     return name
 
+def valid_spell_database(data):
+    #The shape a 5e.tools spell file must have to be worth caching: a JSON object
+    #with a 'spell' list - exactly what load_spells indexes below. Defined here, in
+    #the module that owns the consumption contract, so the download boundary
+    #(update.download_spells) can validate a file before it lands in the cache and
+    #the two can never drift apart: a file failing this check is a file load_spells
+    #would only crashlog and skip.
+    return isinstance(data, dict) and isinstance(data.get('spell'), list)
+
 def load_spells():
     global _spells_cache
     if _spells_cache is not None: return _spells_cache
