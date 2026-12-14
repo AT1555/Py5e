@@ -89,7 +89,10 @@ def open_character(version, chosen):
     else: c.load(chosen)
     return c
 
-if __name__=="__main__":
+def main():
+    #the whole startup, extracted from the __main__ block verbatim so the wiring
+    #is testable (tests/test_main_flow.py runs it against a fake worker and a
+    #patched exec): behavior unchanged
     version=get_version() #frozen: embedded by scripts/build.py; source: latest release tag (see version.py)
     install_excepthook(version) #before any QApplication, so every phase is covered
     app=QApplication()
@@ -104,9 +107,12 @@ if __name__=="__main__":
     window.stop_worker(10000) #safety net so the process never exits on a live QThread
     if window.chosen is None: sys.exit() #closed without choosing a sheet
     try:
-        c=open_character(version, window.chosen)
+        open_character(version, window.chosen) #no local kept: the session is anchored for phase 2's whole run by the connected worker/window references (the bound methods hold the window, which holds the Character)
     except Exception as exc: #a sheet we cannot open must not kill the session unexplained
         path=write_crash('opening the character sheet failed', version, exc)
         QMessageBox.critical(None,'Py5e',f'That character could not be opened.\n{crash_details(path)}')
         sys.exit()
     app.exec() #phase 2: the character session
+
+if __name__=="__main__":
+    main()
