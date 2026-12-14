@@ -36,7 +36,7 @@ class Character():
         self.allskills=sorted([['Investigation (P)','INT'],['Insight (P)','WIS'],['Perception (P)','WIS'],['Initiative', 'DEX'],['Athletics','STR'],['Acrobatics','DEX'],['Sleight of Hand','DEX'],['Stealth','DEX'],['Arcana','INT'],['History','INT'],['Investigation','INT'],['Nature','INT'],['Religion','INT'],['Animal Handling','WIS'],['Insight','WIS'],['Medicine','WIS'],['Perception','WIS'],['Survival','WIS'],['Deception','CHA'],['Intimidation','CHA'],['Performance','CHA'],['Persuasion','CHA']])
         self.cstats={i:self.stats[i] for i in self.stats if i not in ('HP','TEMPHP')} #make dictionary of current stats that can be modified by items etc; HP/TEMPHP are excluded - stats-only values, see the modKeys comment
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
-        self.cstats['DC'],self.cstats['SAB']=0,0 #flat bonuses to Save DC and Spell Attack, folded into every header entry by MainWindow.update
+        self.cstats['DC'],self.cstats['SAB']=0,0 #flat bonuses to Save DC and Spell Attack, folded into every header entry by MainWindow.refresh_displays
         for skill in self.allskills: 
             self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
             self.cstats[skill[0]+'bonus']=0 #store the actual bonus with ability scores, skills, and expertises (and Jack of All Trades) for easy lookup
@@ -107,7 +107,7 @@ class Character():
     #   edits, ability use/edit, the font size, new non-stat entities
     #3. construction applies silently: constructors/load apply their mods without
     #   cascading; the caller settles (load ends with the one update() below)
-    #a cascade always ends dirty-marking the sheet (gui.update): derived-state
+    #a cascade always ends dirty-marking the sheet (gui.refresh_displays): derived-state
     #changes always come with saved-data changes, so the two never diverge
     def update(self):
         if self.stats['HP']>self.cstats['MAXHP']: self.stats['HP']=self.cstats['MAXHP']
@@ -119,7 +119,7 @@ class Character():
         #that merely start with "Jack" ("Jackal Ambusher") or are missing one of the
         #words ("Jack of All") do not. Computed once per update, not once per skill.
         hasjack=any(all(word in feat.name.upper() for word in ('JACK','OF','ALL','TRADES')) for feat in self.featurelist)
-        for skill in self.allskills: #computed here, the single computation site; MainWindow.update only displays the results
+        for skill in self.allskills: #computed here, the single computation site; MainWindow.refresh_displays only displays the results
             training=''
             bonus=self.cstats[skill[0]]
             if '(P)' in skill[0]: bonus+=self.cstats[skill[0].replace(' (P)','')]
@@ -145,7 +145,7 @@ class Character():
             if ability.maxnum!=oldmax and ability.gui is not None: ability.refresh_display()
         for equip in self.equiplist: #equipment to-hit/damage text derives from cstats (the scaling stat and PRO), so refresh every item's display on every update - the same derivation principle as AC above. refresh_display() is display-only (never calls back into the character) and no-ops while the widget doesn't exist yet (mid-load)
             equip.refresh_display()
-        if self.gui is not None: self.gui.update()
+        if self.gui is not None: self.gui.refresh_displays()
     def apply_mods(self, mods, sign):
         #the one site where a MODS list is added to / subtracted from cstats
         #(Equipment/Feature enable/disable): AC mods are never applied here -
@@ -191,7 +191,7 @@ class Character():
         #path already settles or dirty-marks, so this cascade is redundant today - but
         #save is where the model is observed (written), and the defensive settle is
         #cheap insurance against a future unsettled mutation. (It dirty-marks via
-        #gui.update(); the successful write below cleans the sheet again.)
+        #gui.refresh_displays(); the successful write below cleans the sheet again.)
         self.update()
         #the sheet is written as TOML by sheetfile.save() (atomic: temp file, fsync,
         #rename - see that function for why). The document is the canonical shape both

@@ -80,10 +80,10 @@ class ContextWidget(QWidget):
         #raises rather than guessing
         raise NotImplementedError
     def move_up(self):
-        if self.move(self.entity,self.move_list(),self.guiLocation,up=True): self.entity.c.mark_dirty()
+        if self.move_item(self.entity,self.move_list(),self.guiLocation,up=True): self.entity.c.mark_dirty()
     def move_down(self):
-        if self.move(self.entity,self.move_list(),self.guiLocation,up=False): self.entity.c.mark_dirty()
-    def move(self,item,itemlist,layout,up=True):
+        if self.move_item(self.entity,self.move_list(),self.guiLocation,up=False): self.entity.c.mark_dirty()
+    def move_item(self,item,itemlist,layout,up=True):
         #returns True when the item actually moved, False on a boundary no-op, so the
         #callers can skip the refresh and dirty mark a no-op doesn't need. A real move
         #reorders saved data and rebuilds the layout (rebuild_layout below); nothing

@@ -503,7 +503,7 @@ def test_boundary_moves_do_not_refresh_or_dirty(loaded_character):
 
 def test_successful_moves_dirty_without_cascading(loaded_character, monkeypatch):
     # a successful move reorders saved data (the order is what gets saved) and its
-    # widget is re-laid-out by ContextWidget.move itself - nothing derived from
+    # widget is re-laid-out by ContextWidget.move_item itself - nothing derived from
     # cstats changes - yet every move used to end with a full cascade just to set
     # the dirty flag. Moves now end with the dirty mark: zero cascades, sheet
     # modified, for all five entity types.

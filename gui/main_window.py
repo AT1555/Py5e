@@ -40,7 +40,7 @@ class MainWindow(QMainWindow5e):
         apply_theme(c) #theme the session from the sheet's color/fontcolor fields (see apply_theme)
         self.resize(int(700*(c.fontsize/9)),int(800*(c.fontsize/9))) #700 is a guess for width, 800 perfectly fits all skills
         self.setWindowTitle('Py5e')
-        self.is_clean=False #the unsaved-changes flag, this window's to own: new (never-saved) sheets must confirm on close; character.load() marks the sheet clean via mark_clean(), so an unmodified loaded sheet closes without a prompt. Writers: this __init__ (False), update() (False - the cascade's terminal dirty mark), mark_dirty() (False + '*' title), mark_clean() (True)
+        self.is_clean=False #the unsaved-changes flag, this window's to own: new (never-saved) sheets must confirm on close; character.load() marks the sheet clean via mark_clean(), so an unmodified loaded sheet closes without a prompt. Writers: this __init__ (False), refresh_displays() (False - the cascade's terminal dirty mark), mark_dirty() (False + '*' title), mark_clean() (True)
         self.removedialog=None #the Edit > Remove... popup: created on first use, re-shown thereafter (static text)
 
         saveShortcut=QShortcut(QKeySequence("Ctrl+S"), self)
@@ -130,7 +130,7 @@ class MainWindow(QMainWindow5e):
         for level in self.c.spellbookdict: 
             for spell in self.c.spellbookdict[level]: spell.show()
         self.notesPage.notes.setPlainText(self.c.notes) #setPlainText fires textChanged -> on_notes_changed, which syncs the model back: notes are literal text, and setText would reinterpret any markup (stripping tags, decoding &lt;/&gt;) and the sync would persist the damage
-    def update(self):
+    def refresh_displays(self):
         if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
         self.mainPage.displayNameClass.setText(f"{self.c.name}\n{self.c.class_name}")
         self.mainPage.displayHP.setText(f"HP: {self.c.stats['HP']}/{self.c.cstats['MAXHP']}") #denominator is the current (modified) max
@@ -173,7 +173,7 @@ class MainWindow(QMainWindow5e):
         self.mainPage.profLayout.addStretch()
         self.is_clean=False
     def mark_dirty(self):
-        #lightweight version of update()'s modified marker: set the unsaved flag and the '*' title, without rebuilding any displays
+        #lightweight version of refresh_displays()'s modified marker: set the unsaved flag and the '*' title, without rebuilding any displays
         self.is_clean=False
         if self.c.filepath is not None: self.setWindowTitle('*'+basename(self.c.filepath))
     def mark_clean(self):

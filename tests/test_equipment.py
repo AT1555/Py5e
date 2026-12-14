@@ -345,7 +345,7 @@ def test_equipment_construction_applies_mods_without_cascading(character, monkey
 # --- stat change from anywhere - character edit, feature add/edit, equip toggle -
 # --- can never leave a weapon's to-hit stale. Previously only equipment's own
 # --- enable/disable/edit refreshed the displays (the upc/upe flags), and nothing in
-# --- Character.update() or MainWindow.update() touched them at all.
+# --- Character.update() or MainWindow.refresh_displays() touched them at all.
 
 def _stub_equip_dialog(monkeypatch, result, data):
     """Replace equipment.EquipDialog with a stub so EquipWidget.edit() can be
@@ -369,7 +369,7 @@ def _make_weapon(c):
 
 def test_stat_edit_refreshes_weapon_display(character):
     #regression (H2): editing STR/PRO through the Edit Character dialog used to leave
-    #every weapon's to-hit/damage text stale - MainWindow.update() never touched the
+    #every weapon's to-hit/damage text stale - MainWindow.refresh_displays() never touched the
     #equipment widgets - and the wrong numbers persisted until the next equip toggle.
     c = character
     c.show()
