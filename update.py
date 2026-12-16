@@ -25,6 +25,7 @@ TIMEOUT = (5, 30)            # (connect, read) seconds, per request
 TOTAL_BUDGET = 300
 CHUNK_SIZE = 1 << 20         # 1 MB stream chunks
 RELEASE_API = 'https://api.github.com/repos/AT1555/Py5e/releases/latest'
+MANUAL_FALLBACK = 'https://github.com/AT1555/Py5e/releases'  # where to get the exe by hand when the updater cannot
 SPELL_INDEX = 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/refs/heads/main/data/spells/index.json'
 SPELL_BASE = 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/refs/heads/main/data/spells/'
 TAG_RE = re.compile(r'\d{4}_\d{2}_\d{2}')
@@ -140,6 +141,29 @@ class UpdateWorker(QThread):
         result.update(overrides)
         return result
 
+    def _failure_message(self, exc, path):
+        #name the step that failed and classify the cause, so a slow or unreachable
+        #network reads as what it is. The old message said "checking for updates" for
+        #every failure - including ones where the check had succeeded and the download
+        #was well underway, which is exactly what made a budget timeout look like a
+        #connectivity problem. requests' exception types already distinguish the cases.
+        step_action = {'release check': 'checking for updates', 'exe download': 'downloading the update',
+                       'checksum verify': 'verifying the update', 'spell download': 'downloading spell data'}
+        action = step_action.get(self._step, 'checking for updates')
+        if isinstance(exc, _DeadlineExceeded):
+            cause = f'the {TOTAL_BUDGET}-second deadline was reached - the connection may be too slow right now'
+        elif isinstance(exc, requests.exceptions.ConnectionError):  # DNS failure and connect timeouts land here too
+            cause = 'could not reach GitHub - check your network or VPN'
+        elif isinstance(exc, requests.exceptions.Timeout):          # read timeout: the connection stalled mid-transfer
+            cause = 'GitHub did not respond in time'
+        elif isinstance(exc, requests.exceptions.HTTPError):
+            resp = getattr(exc, 'response', None)  # not every HTTPError carries one
+            code = resp.status_code if resp is not None else 'unknown'
+            cause = 'GitHub is rate-limiting this network (HTTP 429)' if code == 429 else f'GitHub returned HTTP {code}'
+        else:
+            cause = str(exc)  # UpdateError and anything unexpected already carry their own precise wording
+        return f'Error while {action}: {cause}. If the problem persists, you can download the update manually from {MANUAL_FALLBACK}. {crash_details(path)}'
+
     def run(self):
         # NEVER raises: every exception becomes an error result with a crashlog.
         try:
@@ -151,7 +175,7 @@ class UpdateWorker(QThread):
         except Exception as exc:
             self._remove_part()
             path = write_crash(f'update worker - {self._step}', self.version, exc)
-            result = self._result('error', f'Error when checking for updates ({exc}). {crash_details(path)}', latest=self._latest, crashlog=str(path) if path is not None else None)
+            result = self._result('error', self._failure_message(exc, path), latest=self._latest, crashlog=str(path) if path is not None else None)
         self.done.emit(result)
 
     def _fetch_release(self):
@@ -208,6 +232,11 @@ class UpdateWorker(QThread):
             message = download_spells(force=False, session=self._session, budget=self._deadline, cancel=self._cancel, progress=self.progress)
             return self._result('up_to_date', f'Py5e is up to date ({self.version}).\n' + message, latest=tag)
         asset = next((a for a in (data.get('assets') or []) if a.get('name') == f'Py5e_{tag}.exe'), None)
+        #the check succeeded and a newer version exists: say so before the long download
+        #begins, so "GitHub is reachable" and the size are known before the first byte arrives
+        size = (asset or {}).get('size')
+        size_str = f' ({size / 1e6:.1f} MB)' if isinstance(size, (int, float)) and size else ''
+        self.progress.emit(f'GitHub is reachable - Py5e_{tag}.exe{size_str} available.')
         final = self._download_exe(tag, asset)
         # step 3: force a fresh spell download after an update
         self._step = 'spell download'

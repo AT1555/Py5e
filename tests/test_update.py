@@ -481,6 +481,82 @@ def test_slow_but_progressing_download_completes_under_the_real_budget(worker_en
     assert crashlog == []
 
 
+# --- failure feedback: the step that failed is named and the cause is classified, so a
+# --- slow or unreachable network reads as what it is. The old message said "checking for
+# --- updates" for every failure - including a download that died mid-transfer, which is
+# --- exactly what made a budget timeout look like a connectivity problem.
+
+class _RaisingSession:
+    # raises a configured exception on the first request (the release check): pins the
+    # error classification without a network
+    def __init__(self, exc):
+        self._exc = exc
+        self.calls = []
+    def get(self, url, timeout=None, stream=False):
+        self.calls.append(url)
+        raise self._exc
+
+def _http_error(status):
+    exc = requests.exceptions.HTTPError(f'{status} error')
+    exc.response = requests.Response()
+    exc.response.status_code = status
+    return exc
+
+def test_connection_error_reads_as_unreachable(worker_env):
+    app, crashlog = worker_env
+    result, _ = _run_worker(_RaisingSession(requests.exceptions.ConnectionError('DNS lookup failed')))
+    assert result['status'] == 'error'
+    assert 'could not reach GitHub' in result['detail']
+    assert 'checking for updates' in result['detail']
+    assert update.MANUAL_FALLBACK in result['detail']  # always a way out
+
+def test_read_timeout_reads_as_a_stalled_connection(worker_env):
+    app, crashlog = worker_env
+    result, _ = _run_worker(_RaisingSession(requests.exceptions.ReadTimeout('read timed out')))
+    assert 'did not respond in time' in result['detail']
+
+def test_http_429_reads_as_rate_limiting(worker_env):
+    app, crashlog = worker_env
+    result, _ = _run_worker(_RaisingSession(_http_error(429)))
+    assert 'rate-limiting' in result['detail'] and '429' in result['detail']
+
+def test_other_http_error_reads_as_the_status(worker_env):
+    app, crashlog = worker_env
+    result, _ = _run_worker(_RaisingSession(_http_error(500)))
+    assert 'HTTP 500' in result['detail']
+
+def test_download_phase_failure_is_not_reported_as_a_check_failure(worker_env):
+    # the regression that confused users: a download dying mid-transfer was reported as
+    # "Error when checking for updates". The check has succeeded here, so the step named
+    # must be the download, and the message must not claim a check failure.
+    app, crashlog = worker_env
+    class _DownloadFails:
+        def get(self, url, timeout=None, stream=False):
+            if url == update.RELEASE_API:
+                asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': GOOD_DIGEST}
+                return _FakeJsonResponse({'tag_name': '2026_12_13', 'assets': [asset]})
+            raise requests.exceptions.ConnectionError('connection dropped')
+    result, _ = _run_worker(_DownloadFails())
+    assert result['status'] == 'error'
+    assert 'downloading the update' in result['detail']
+    assert 'checking for updates' not in result['detail']
+
+def test_reachability_message_reports_the_size_before_downloading(worker_env):
+    # the check succeeded and a newer version exists: the user is told GitHub is reachable
+    # and how big the update is, before the first byte arrives
+    app, crashlog = worker_env
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': GOOD_DIGEST, 'size': 52317925}
+    session = _FakeWorkerSession(release=_release([asset]), files={EXE_URL: EXE_CONTENT})
+    worker = update.UpdateWorker('2020_01_01', session=session)
+    progress = []
+    worker.progress.connect(progress.append)
+    results = []
+    worker.done.connect(results.append)
+    worker.run()
+    assert any('GitHub is reachable' in p and '52.3 MB' in p for p in progress)
+    assert results[0]['status'] == 'updated'
+
+
 def test_worker_bad_tag_is_an_error_result(worker_env):
     #a malformed release tag is an expected, reportable failure - no download starts
     app, crashlog = worker_env
