@@ -17,7 +17,12 @@ from utilities import app_dir
 from spells import valid_spell_database
 
 TIMEOUT = (5, 30)            # (connect, read) seconds, per request
-TOTAL_BUDGET = 30            # seconds, whole worker run
+# seconds for the whole worker run. Sized for the ~52 MB exe download, which on a
+# congested connection takes far longer than the old 30 s allowed (300 s covers it
+# down to ~175 KB/s sustained). A progressing download is never cut off early; a dead
+# connection is still caught by the (5, 30) read timeout above, and closing the select
+# window cancels the run at any point.
+TOTAL_BUDGET = 300
 CHUNK_SIZE = 1 << 20         # 1 MB stream chunks
 RELEASE_API = 'https://api.github.com/repos/AT1555/Py5e/releases/latest'
 SPELL_INDEX = 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/refs/heads/main/data/spells/index.json'

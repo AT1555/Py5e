@@ -457,6 +457,30 @@ def test_worker_deadline_overrun_becomes_an_error_result(worker_env, monkeypatch
     assert len(crashlog) == 1
 
 
+def test_slow_but_progressing_download_completes_under_the_real_budget(worker_env, monkeypatch):
+    #regression: the old 30 s total budget killed a ~52 MB download mid-stream on a
+    #congested connection - the transfer was working, the budget was not. A download
+    #that keeps making progress must complete under the real TOTAL_BUDGET: the fake
+    #clock spends ~100 s across two chunks (far beyond the old 30, well inside the
+    #new 300), and the run still ends 'updated'. Fails against the old 30 - the
+    #deadline fires on the second chunk - which is the mutation check for this fix.
+    app, crashlog = worker_env
+    clock = [0.0]
+    monkeypatch.setattr(update.time, 'monotonic', lambda: clock[0])
+    class _SlowStream(_FakeStreamResponse):
+        def iter_content(self, chunk_size=None):
+            yield b'PY5E-'
+            clock[0] += 50.0   # half the old budget gone on the first chunk alone
+            yield b'EXE'
+            clock[0] += 50.0   # ~100 s total: > 30 (old), < 300 (new)
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': GOOD_DIGEST}
+    session = _FakeWorkerSession(release=_release([asset]), files={EXE_URL: _SlowStream()})
+    result, _ = _run_worker(session)
+    assert result['status'] == 'updated'
+    assert (app / 'Py5e_2026_12_13.exe').read_bytes() == EXE_CONTENT
+    assert crashlog == []
+
+
 def test_worker_bad_tag_is_an_error_result(worker_env):
     #a malformed release tag is an expected, reportable failure - no download starts
     app, crashlog = worker_env
