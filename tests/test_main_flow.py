@@ -75,6 +75,7 @@ class _FakeWorker(QObject):
     # thread, no network. Records the lifecycle calls stop_worker/closeEvent make.
     progress = Signal(str)
     done = Signal(dict)
+    download_progress = Signal(int, int, float, float)
     def __init__(self, version):
         super().__init__()
         self.version=version
@@ -232,3 +233,32 @@ def test_on_update_done_updated_branch_defers_to_the_update_window(qapp, tmp_pat
     assert window.statusLabel.text().startswith('Installed.')
     window.updateWindow.close()
     window.close()
+
+def test_set_download_progress_shows_the_bar_with_rate_and_eta(qapp):
+    #the stretch goal's whole point: a slow download shows motion, a rate, and a time
+    #remaining instead of a stalled label
+    window = CharacterSelectWindow('2026_12_13')
+    window.set_download_progress(23500000, 52317925, 2.1e6, 14.0)
+    assert window.downloadBar.maximum() == 52317925
+    assert window.downloadBar.value() == 23500000
+    text = window.statusLabel.text()
+    assert '23.5 of 52.3 MB' in text and '2.1 MB/s' in text and 'about 14 s left' in text
+    window.close()
+
+def test_set_download_progress_unknown_size_is_indeterminate(qapp):
+    window = CharacterSelectWindow('2026_12_13')
+    window.set_download_progress(23500000, 0, 2.1e6, -1.0)
+    assert window.downloadBar.maximum() == 0   #range (0, 0): the indeterminate busy mode
+    text = window.statusLabel.text()
+    assert '23.5 MB' in text and '2.1 MB/s' in text
+    assert 'left' not in text   #no ETA without a known total
+    window.close()
+
+def test_main_phase1_wires_download_progress_to_window(main_env):
+    main_env.run()  #no choice: exits after phase 1
+    window = main_env.new_windows(main_env.before)[0]
+    worker = main_env.workers[0]
+    worker.download_progress.emit(23500000, 52317925, 2.1e6, 14.0)
+    assert window.downloadBar.value() == 23500000  #set_download_progress connected
+    assert window.downloadBar.maximum() == 52317925
+    assert 'MB/s' in window.statusLabel.text()

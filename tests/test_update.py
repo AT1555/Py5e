@@ -556,6 +556,52 @@ def test_reachability_message_reports_the_size_before_downloading(worker_env):
     assert any('GitHub is reachable' in p and '52.3 MB' in p for p in progress)
     assert results[0]['status'] == 'updated'
 
+def test_download_progress_emits_done_total_speed_and_eta(worker_env, monkeypatch):
+    #the worker drives the GUI's progress bar: every chunk received emits
+    #(bytes done, total, bytes/sec, seconds left). With a fake clock the numbers are exact.
+    app, crashlog = worker_env
+    clock = [1000.0]
+    monkeypatch.setattr(update.time, 'monotonic', lambda: clock[0])
+    content = b'A' * 500 + b'B' * 500
+    class _Stream(_FakeStreamResponse):
+        def iter_content(self, chunk_size=None):
+            yield b'A' * 500
+            clock[0] += 1.0   #one second between the two chunks
+            yield b'B' * 500
+    digest = 'sha256:' + hashlib.sha256(content).hexdigest()
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': digest, 'size': 1000}
+    session = _FakeWorkerSession(release=_release([asset]), files={EXE_URL: _Stream()})
+    worker = update.UpdateWorker('2020_01_01', session=session)
+    emissions = []
+    worker.download_progress.connect(lambda d, t, s, e: emissions.append((d, t, s, e)))
+    results = []
+    worker.done.connect(results.append)
+    worker.run()
+    assert results[0]['status'] == 'updated'
+    assert emissions[0][:2] == (500, 1000)    #first chunk: 500 of 1000 bytes done
+    assert emissions[-1][:2] == (1000, 1000)  #last chunk: complete
+    assert emissions[-1][2] == 1000.0         #1000 bytes over 1.0 s
+    assert emissions[-1][3] == 0.0            #nothing left
+
+def test_download_progress_unknown_size_is_indeterminate(worker_env):
+    #an asset without a size emits total 0 and eta -1, so the GUI renders a busy bar
+    app, crashlog = worker_env
+    content = b'A' * 100
+    class _Stream(_FakeStreamResponse):
+        def iter_content(self, chunk_size=None):
+            yield content
+    digest = 'sha256:' + hashlib.sha256(content).hexdigest()
+    asset = {'name': 'Py5e_2026_12_13.exe', 'browser_download_url': EXE_URL, 'digest': digest}  #no size
+    session = _FakeWorkerSession(release=_release([asset]), files={EXE_URL: _Stream()})
+    worker = update.UpdateWorker('2020_01_01', session=session)
+    emissions = []
+    worker.download_progress.connect(lambda d, t, s, e: emissions.append((d, t, s, e)))
+    results = []
+    worker.done.connect(results.append)
+    worker.run()
+    assert results[0]['status'] == 'updated'
+    assert emissions and all(t == 0 and e == -1.0 for (_, t, _, e) in emissions)
+
 
 def test_worker_bad_tag_is_an_error_result(worker_env):
     #a malformed release tag is an expected, reportable failure - no download starts

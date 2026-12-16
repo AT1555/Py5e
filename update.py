@@ -108,6 +108,7 @@ class UpdateWindow(QMainWindow5e):
 class UpdateWorker(QThread):
     progress = Signal(str)    # status text for the select window's label
     done = Signal(object)     # result dict (see _result)
+    download_progress = Signal(int, int, float, float)  # (bytes done, total, bytes/sec, seconds left); total 0 = unknown, eta -1 = unknown
 
     def __init__(self, version, session=None):
         super().__init__()
@@ -206,14 +207,23 @@ class UpdateWorker(QThread):
         self._part = _new_part_path(final)  #unique per download: a second instance's rename or cleanup cannot collide with this file's open handle
         self.progress.emit(f'Downloading Py5e_{tag}.exe...')
         hashobj = hashlib.sha256()
+        size = asset.get('size')  # GitHub publishes the asset's byte size; 0 = unknown (indeterminate bar)
+        total = size if isinstance(size, (int, float)) else 0
         with self._session.get(asset['browser_download_url'], timeout=TIMEOUT, stream=True) as dl:
             dl.raise_for_status()
+            start = time.monotonic()  # transfer start: connection time is excluded from the speed/ETA
+            done = 0
             with open(self._part, 'wb') as f:
                 for chunk in dl.iter_content(chunk_size=CHUNK_SIZE):
                     self._check_limits()
                     if chunk:
                         f.write(chunk)
                         hashobj.update(chunk)
+                        done += len(chunk)
+                        elapsed = time.monotonic() - start
+                        speed = done / elapsed if elapsed > 0 else 0.0
+                        eta = (total - done) / speed if (total > 0 and speed > 0) else -1.0
+                        self.download_progress.emit(done, total, speed, eta)
         self._step = 'checksum verify'
         self._check_limits()
         self.progress.emit('Verifying download...')

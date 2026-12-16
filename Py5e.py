@@ -1,6 +1,6 @@
 import sys
 
-from PySide6.QtWidgets import QApplication, QVBoxLayout, QLabel, QPushButton, QWidget, QMessageBox
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QLabel, QPushButton, QWidget, QMessageBox, QProgressBar
 from PySide6.QtCore import Qt
 
 from character import Character
@@ -11,6 +11,16 @@ from crashlog import install_excepthook, write_crash, crash_details
 from utilities import rgb2hex, basename, app_dir
 from sheetfile import sheet_colors
 from version import get_version
+
+def _human_duration(seconds):
+    #a compact "14 s" / "3 m 5 s" / "1 h 2 m" for the download ETA line
+    seconds=int(seconds)
+    if seconds<60: return f'{seconds} s'
+    if seconds<3600:
+        m,s=divmod(seconds,60)
+        return f'{m} m {s} s'
+    h,rem=divmod(seconds,3600)
+    return f'{h} h {rem//60} m'
 
 class CharacterSelectWindow(QMainWindow5e):
     def __init__(self, version):
@@ -28,9 +38,12 @@ class CharacterSelectWindow(QMainWindow5e):
         self.statusLabel=plain_label('Checking for updates & preparing spell data...')
         self.statusLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.statusLabel.setWordWrap(True)
+        self.downloadBar=QProgressBar()   #hidden until the update exe starts downloading
+        self.downloadBar.setVisible(False)
         layout=QVBoxLayout()
         layout.addWidget(self.titleLabel)
         layout.addWidget(self.statusLabel)
+        layout.addWidget(self.downloadBar)
         layout.addWidget(QPushButton('Close', clicked=self.close))
         layout.addStretch()
         panel=QWidget()
@@ -38,6 +51,19 @@ class CharacterSelectWindow(QMainWindow5e):
         self.setCentralWidget(panel)
     def set_update_status(self, text):
         self.statusLabel.setText(text)
+    def set_download_progress(self, done, total, speed, eta):
+        #drive the bar and the status line while the update exe streams down, so even a
+        #slow connection shows motion, a rate, and a time remaining instead of a stalled label
+        if total>0:
+            self.downloadBar.setRange(0,total)
+            self.downloadBar.setValue(done)
+        else:
+            self.downloadBar.setRange(0,0)   #indeterminate: the total is unknown
+        self.downloadBar.setVisible(True)
+        parts=[f'{done/1e6:.1f} of {total/1e6:.1f} MB' if total>0 else f'{done/1e6:.1f} MB']
+        if speed>0: parts.append(f'{speed/1e6:.1f} MB/s')
+        if eta>=0: parts.append(f'about {_human_duration(eta)} left')
+        self.statusLabel.setText('Downloading update - '+', '.join(parts))
     def on_update_done(self, result):
         if result['status']=='updated':
             # same top-level window as before; "Exit" quits the app, "Launch Old Version" returns here
@@ -99,6 +125,7 @@ def main():
     window=CharacterSelectWindow(version)
     worker=UpdateWorker(version)
     worker.progress.connect(window.set_update_status)
+    worker.download_progress.connect(window.set_download_progress)
     worker.done.connect(window.on_update_done)
     window.worker=worker
     window.show()
