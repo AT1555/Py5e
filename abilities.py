@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
-from gui.common import ContextWidget, QDialog5e
+from gui.common import ContextWidget, QDialog5e, pin_width_to_height
 from utilities import statmod, ABILITY_SCORES, NO_DESCRIPTION
 
 class Ability():
@@ -122,7 +122,7 @@ class AbilityWidget(ContextWidget):
         super().__init__(movable=not spellslot)
         self.entity=entity
         self.unuseButton=QPushButton(text='+',clicked=self.entity.unuse)
-        self.unuseButton.setFixedWidth(self.unuseButton.sizeHint().height())
+        pin_width_to_height(self.unuseButton) #square icon button: stays square across font-size changes
         self.layout.addWidget(self.unuseButton)
         if spellslot: 
             self.useButton=QPushButton(text='?',clicked=self.entity.use)
@@ -131,7 +131,7 @@ class AbilityWidget(ContextWidget):
             self.guiLocation.insertWidget(0,self)
         else: 
             self.useButton=QPushButton(text='-',clicked=self.entity.use)
-            self.useButton.setFixedWidth(self.unuseButton.sizeHint().height())
+            pin_width_to_height(self.useButton) #square icon button, matched to its '+' sibling
             self.infoButton=QPushButton(text='?',clicked=self.show_info)
             self.layout.addWidget(self.useButton)
             self.layout.addWidget(self.infoButton)

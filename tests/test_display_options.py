@@ -1,15 +1,15 @@
-"""Tests for the Display menu and the ability/skills display options.
+"""Tests for the Display menu and the Display Options dialog.
 
-Covers the menu reorganization (Font.../Colors... moved out of Edit into the new
-Display menu), the two display modes - 'flat' (every skill in one list, each
-line naming the ability score that drives it) and 'grouped' (each skill filed
-under its ability score's own line) - the Display Options dialog that switches
-between them, and the per-sheet persistence of the choice.
+Covers the menu reorganization (Colors... moved out of Edit into the new Display
+menu), the two skill display modes - 'flat' (every skill in one list, each line
+naming the ability score that drives it) and 'grouped' (each skill filed under
+its ability score's own line) - the font size the dialog also carries, and the
+per-sheet persistence of both choices.
 """
 from unittest import mock
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QFrame
+from PySide6.QtWidgets import QApplication, QDialog, QFrame
 
 from character import Character
 from gui.main_window import DisplayDialog
@@ -32,14 +32,15 @@ def _action(window, text):
 # --- menu organization --------------------------------------------------------
 
 def test_font_and_colors_live_in_the_display_menu(character, qapp):
-    # the move: Font... and Colors... left the Edit menu for the new Display
-    # menu; Edit keeps only the character-level entries
+    # the move: Colors... left the Edit menu for the new Display menu (the font
+    # size moved further still, into the Display Options dialog); Edit keeps
+    # only the character-level entries
     c = character
     c.show()
     qapp.processEvents()
     menus = {a.menu().title(): [x.text() for x in a.menu().actions()]
              for a in c.gui.menuBar().actions()}
-    assert menus['Display'] == ['Font...', 'Colors...', 'Display Options...']
+    assert menus['Display'] == ['Colors...', 'Display Options...']
     assert menus['Edit'] == ['Character...', 'Remove...']
 
 
@@ -209,6 +210,134 @@ def test_switching_modes_paints_the_column_immediately(loaded_character, qapp):
     qapp.processEvents()
     for key, widget in c.gui.mainPage.displayStats.items():
         assert '?' not in widget.text(), f'{key} was left unpainted'
+
+
+# --- the font size in the dialog ------------------------------------------------
+
+def test_display_dialog_prefills_the_font_size(loaded_character, qapp):
+    c = loaded_character
+    dialog = DisplayDialog(c)
+    assert dialog.fontsize.value() == c.fontsize
+
+
+def test_display_dialog_font_change_applies_and_dirty_marks(loaded_character, qapp):
+    c = loaded_character
+    old_font = QApplication.font()  # app-wide mutation: restore it so later tests see the default metrics
+    try:
+        dialog = DisplayDialog(c)
+        dialog.fontsize.setValue(18)
+        dialog.get_data()
+        assert QApplication.font().pointSize() == 18  # the app-wide font followed the sheet
+        assert c.fontsize == 18
+        assert not c.gui.is_clean  # fontsize is saved data: the sheet is dirty now
+    finally:
+        QApplication.setFont(old_font)
+
+
+def test_display_dialog_font_only_change_leaves_the_mode_alone(loaded_character, qapp):
+    # the two fields apply independently: a font-only change must not touch the
+    # display mode (or rebuild the column)
+    c = loaded_character
+    c.skill_display = 'grouped'
+    old_font = QApplication.font()
+    try:
+        dialog = DisplayDialog(c)  # prefills grouped
+        dialog.fontsize.setValue(18)
+        with mock.patch.object(c.gui.mainPage, 'rebuild_stats_display') as rebuild:
+            dialog.get_data()
+        assert c.skill_display == 'grouped'
+        rebuild.assert_not_called()
+    finally:
+        QApplication.setFont(old_font)
+
+
+# --- the top bar and the square buttons follow a font change -------------------
+
+def test_set_font_leaves_the_top_bar_at_the_new_font(loaded_character, qapp):
+    # regression: the themed stylesheet pins an explicit font on every widget it
+    # polishes - the menu bar, its dropdowns, and the tab bar included - so
+    # QApplication.setFont does not reach them: they keep rendering the previous
+    # size until some later full re-polish happens. set_font now sets them
+    # explicitly; this pins the contract with no theme re-application to mask
+    # the gap (the font-change dialog applies the theme afterwards, but the top
+    # bar must not depend on that)
+    c = loaded_character
+    old_font = QApplication.font()
+    try:
+        c.gui.set_font(18)
+        assert c.gui.menuBar().font().pointSize() == 18
+        for action in c.gui.menuBar().actions():
+            menu = action.menu()
+            if menu is not None:
+                assert menu.font().pointSize() == 18, 'a dropdown kept the old font'
+        assert c.gui.tabs.tabBar().font().pointSize() == 18
+    finally:
+        QApplication.setFont(old_font)
+
+
+def test_dialog_font_change_leaves_the_menu_bar_at_the_new_font(loaded_character, qapp):
+    # regression: set_font applies the new font to the menu bar, but the dialog
+    # then re-applies the theme, and that re-polish resets the menu bar's font
+    # to its construction-time size - QStyleSheetStyle re-resolves the menu bar
+    # from the style while the dropdowns and the tab bar keep the explicit font.
+    # The titles would stay at the old size (the dropdowns, opened fresh, would
+    # not). The dialog must re-apply the top-bar font after the rescale
+    c = loaded_character
+    old_font = QApplication.font()
+    try:
+        dialog = DisplayDialog(c)
+        dialog.fontsize.setValue(18)
+        dialog.get_data()
+        assert c.gui.menuBar().font().pointSize() == 18, 'the theme rescale reset the menu bar font'
+        for action in c.gui.menuBar().actions():
+            menu = action.menu()
+            if menu is not None:
+                assert menu.font().pointSize() == 18, 'a dropdown kept the old font'
+        assert c.gui.tabs.tabBar().font().pointSize() == 18
+    finally:
+        QApplication.setFont(old_font)
+
+
+def test_menu_bar_keeps_a_fusion_base_style(loaded_character, qapp):
+    # the Windows default style paints menu bar titles frozen at the font the
+    # app started with - a fresh bar with the app font at 20pt still paints 10pt
+    # titles (probe-verified on real hardware) - and only the base style's text
+    # path fixes it, so the bar carries a Fusion style: it draws the titles from
+    # the live font while the themed palette keeps the colors. setStyle takes no
+    # ownership of what it is given, so the window must hold the style instance:
+    # a collected style leaves the bar painting through a freed style
+    c = loaded_character
+    assert c.gui.menuBar().testAttribute(Qt.WidgetAttribute.WA_SetStyle), \
+        'the menu bar has no style of its own'
+    assert c.gui._menu_bar_style.objectName() == 'fusion'
+
+
+def test_font_change_keeps_the_icon_buttons_square(loaded_character, qapp):
+    # the square icon buttons carry a fixed pixel width - their height at
+    # creation - so a font-size change that grows their height leaves them
+    # un-square unless the widths are recomputed against the final heights
+    # (after the theme rescale: the stylesheet's scaled paddings are part of
+    # the height they are measured against). The backpack's quantity field is
+    # width-pinned the same way, at five times the height
+    c = loaded_character
+    old_font = QApplication.font()
+    try:
+        dialog = DisplayDialog(c)
+        dialog.fontsize.setValue(20)
+        dialog.get_data()
+        qapp.processEvents()
+        squares = [e.gui.toggleButton for e in c.equiplist]
+        squares += [a.gui.unuseButton for a in c.abilitylist]
+        squares += [a.gui.useButton for a in c.abilitylist if not a.spellslot]
+        squares += [s.gui.toggleButton for level in c.spellbookdict for s in c.spellbookdict[level]]
+        assert squares  # the fixture sheet must actually carry the buttons
+        for button in squares:
+            assert button.width() == button.sizeHint().height(), 'an icon button went un-square'
+        for item in c.inventorylist:
+            assert item.gui.quantity.width() == item.gui.quantity.sizeHint().height() * 5, \
+                'the quantity field lost its width proportion'
+    finally:
+        QApplication.setFont(old_font)
 
 
 # --- persistence: the choice travels with the sheet ---------------------------

@@ -9,7 +9,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QFrame, QPushButton, QSpinBox
 
 from gui.glyphs import glyph_paths
-from gui.main_window import ColorDialog, apply_theme
+from gui.main_window import ColorDialog, DisplayDialog, apply_theme
 from gui.palette import build_palette, build_stylesheet
 from utilities import rgb2hex
 
@@ -71,9 +71,9 @@ def test_color_dialog_keeps_picks_until_accepted(loaded_character):
 
 
 def test_display_menu_has_colors_action(loaded_character):
-    # the Colors action lives in the Display menu (moved out of Edit together
-    # with Font...); the scan covers every menu, so the test keeps pinning its
-    # presence wherever it lives
+    # the Colors action lives in the Display menu (moved out of Edit; Font...
+    # went further still, into the Display Options dialog); the scan covers
+    # every menu, so the test keeps pinning its presence wherever it lives
     gui = loaded_character.gui
     actions = [a for menu in gui.menuBar().actions() for a in menu.menu().actions()]
     assert any(a.text() == 'Colors...' for a in actions)
@@ -252,16 +252,18 @@ def test_scale_grows_the_fixed_dimensions(qapp):
         assert os.path.isfile(path)
 
 
-def test_font_change_rescales_the_session_theme(loaded_character, qapp, monkeypatch):
-    # regression: Edit > Font... changed the sheet's fontsize but never re-applied
-    # the theme, so the theme's fixed pixel dimensions (all tracking fontsize/9)
-    # kept the old scale until relaunch. The Colors dialog already re-applied;
-    # edit_font must do the same
+def test_font_change_rescales_the_session_theme(loaded_character, qapp):
+    # regression: changing the sheet's fontsize must re-apply the theme, so the
+    # theme's fixed pixel dimensions (all tracking fontsize/9) keep the new
+    # scale instead of the old one until relaunch. The font size now lives in
+    # the Display Options dialog; the Colors dialog already re-applied, the font
+    # path must do the same
     c = loaded_character
     old_font = QApplication.font()  # set_font changes the app-wide font: restore it so later tests see the default metrics
-    monkeypatch.setattr('gui.main_window.QInputDialog.getInt', lambda *args, **kwargs: (27, True))
     try:
-        c.gui.edit_font()
+        dialog = DisplayDialog(c)
+        dialog.fontsize.setValue(27)
+        dialog.get_data()
     finally:
         QApplication.setFont(old_font)
     assert c.fontsize == 27
@@ -279,7 +281,6 @@ def test_font_edit_marks_dirty_without_cascading(loaded_character, monkeypatch):
     # set the flag (fontsize is saved data)
     c = loaded_character
     old_font = QApplication.font()  # set_font changes the app-wide font: restore it afterwards
-    monkeypatch.setattr('gui.main_window.QInputDialog.getInt', lambda *args, **kwargs: (12, True))
     calls = []
     real_update = c.update
     def counting_update():
@@ -288,7 +289,9 @@ def test_font_edit_marks_dirty_without_cascading(loaded_character, monkeypatch):
     monkeypatch.setattr(c, 'update', counting_update)
     c.gui.is_clean = True
     try:
-        c.gui.edit_font()
+        dialog = DisplayDialog(c)
+        dialog.fontsize.setValue(12)
+        dialog.get_data()
     finally:
         QApplication.setFont(old_font)
     assert len(calls) == 0  # no cascade: nothing derived changed

@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QDialog, QTextEdit, QFormLayout, QLineEdit
-from gui.common import ContextWidget, NoWheelSpinBox, QDialog5e
+from gui.common import ContextWidget, NoWheelSpinBox, QDialog5e, pin_width_to_height
 from utilities import NO_DESCRIPTION
 
 class Item():
@@ -37,7 +37,7 @@ class ItemWidget(ContextWidget):
         #"fix" this by clamping to zero
         self.quantity=NoWheelSpinBox(minimum=-2147483648,maximum=2147483647,value=self.entity.quantity)
         self.quantity.valueChanged.connect(self.change_value)
-        self.quantity.setFixedWidth(self.quantity.sizeHint().height()*5)
+        pin_width_to_height(self.quantity,5) #five heights wide, same proportion across font-size changes
         self.layout.addWidget(self.quantity)
         self.button=QPushButton(self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.button)

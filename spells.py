@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
+from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox, pin_width_to_height
 from utilities import numsuffix, valid_spell_level, app_dir
 from spelltext import render_entries, level_school_to_full, time_to_full, range_to_full, components_to_full, duration_to_full
 from crashlog import write_crash
@@ -153,7 +153,7 @@ class SpellWidget(ContextWidget):
         super().__init__(movable=True)
         self.entity=entity
         self.toggleButton=QPushButton(text='[?]',clicked=self.toggle)
-        self.toggleButton.setFixedWidth(self.toggleButton.sizeHint().height())
+        pin_width_to_height(self.toggleButton) #square icon button: stays square across font-size changes
         self.layout.addWidget(self.toggleButton)
         self.infoButton=QPushButton(text=self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.infoButton)

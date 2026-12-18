@@ -127,6 +127,23 @@ class ContextWidget(QWidget):
 class NoWheelSpinBox(QSpinBox):
     def wheelEvent(self, event): event.ignore()
 
+#the property tagging a widget whose fixed width is pinned to a multiple of its
+#height: the square icon buttons (factor 1: width == height) and the backpack's
+#quantity field (factor 5). The fixed pixel width would otherwise stay at
+#whatever the widget's height was when it was created, so a font-size change -
+#which grows the heights, the font and the theme's scaled paddings all included
+ #- leaves them out of proportion. MainWindow.refresh_fixed_widths walks the
+#session's widgets by this property and recomputes each width against the
+#widget's current sizeHint.
+WIDTH_HEIGHT_FACTOR='widthHeightFactor'
+
+def pin_width_to_height(widget, factor=1):
+    #pin widget's fixed width to factor x its current height and tag it so a
+    #later font-size change keeps the proportion: call once, at creation, once
+    #the widget's font and the session theme are in place
+    widget.setProperty(WIDTH_HEIGHT_FACTOR, factor)
+    widget.setFixedWidth(widget.sizeHint().height() * factor)
+
 class QDialog5e(QDialog):
     #parent is a pass-through for the subclass's callers: the modal entity dialogs
     #stay parentless (exec() blocks, so they can never orphan), while PopupDialog

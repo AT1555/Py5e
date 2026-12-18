@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
-from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox
+from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox, pin_width_to_height
 from utilities import statmod, parse_mods, format_mods, parse_mod_entry, ABILITY_SCORES, NO_DESCRIPTION
 
 class Equipment():
@@ -122,7 +122,7 @@ class EquipWidget(ContextWidget):
         super().__init__(movable=True)
         self.entity=entity
         self.toggleButton=QPushButton(text='[?]',clicked=self.entity.toggle)
-        self.toggleButton.setFixedWidth(self.toggleButton.sizeHint().height())
+        pin_width_to_height(self.toggleButton) #square icon button: stays square across font-size changes
         self.layout.addWidget(self.toggleButton)
         self.infoButton=QPushButton(text=self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.infoButton)

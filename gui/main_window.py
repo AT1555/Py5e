@@ -1,7 +1,7 @@
 import os
 
 from PySide6.QtGui import QAction, QKeySequence, QShortcut, QColor
-from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QTabWidget, QLabel, QFileDialog, QMessageBox, QDialog, QInputDialog, QColorDialog, QPushButton, QFormLayout, QComboBox
+from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QTabWidget, QLabel, QFileDialog, QMessageBox, QDialog, QColorDialog, QPushButton, QFormLayout, QComboBox, QStyleFactory
 from PySide6.QtCore import Qt
 
 from items import Item, ItemDialog
@@ -9,7 +9,7 @@ from features import Feature, FeatureDialog
 from abilities import Ability, AbilityDialog
 from equipment import Equipment, EquipDialog
 from spells import Spell, SpellDialog
-from gui.common import QMainWindow5e, QDialog5e, PopupDialog, plain_label
+from gui.common import QMainWindow5e, QDialog5e, PopupDialog, plain_label, NoWheelSpinBox, WIDTH_HEIGHT_FACTOR
 from gui.spells_page import SpellsPage
 from gui.inventory import InventoryPage
 from gui.notes_page import NotesPage
@@ -31,6 +31,14 @@ def apply_theme(c):
     palette=build_palette(c.color,c.fontcolor)
     scale=c.fontsize/9
     QApplication.instance().setStyleSheet(build_stylesheet(palette,glyph_paths(palette['text'],scale),scale))
+    #the re-polish this triggers re-resolves the menu bar's font from the style,
+    #resetting it to the size the bar was constructed with (QStyleSheetStyle
+    #caches it), while the dropdowns and the tab bar keep an explicitly set
+    #font. Re-apply the top-bar font so the menu titles track the current app
+    #font after every theme application. Guarded: apply_theme also runs from
+    #MainWindow.__init__, before c.gui is assigned - there the menu bar's
+    #construction-time font already is the sheet's fontsize, so nothing to redo
+    if c.gui is not None: c.gui.adopt_font_on_top_bar()
 
 class MainWindow(QMainWindow5e):
     def __init__(self,c):
@@ -47,6 +55,17 @@ class MainWindow(QMainWindow5e):
         saveShortcut.activated.connect(self.save)
 
         menu_bar=self.menuBar()
+        #the Windows default style paints menu bar titles frozen at the font the
+        #app started with: a fresh bar with the app font at 20pt still paints 10pt
+        #titles (probe-verified), and no font, repaint, or re-polish lever reaches
+        #it - only the base style's text path. Fusion draws the titles from the
+        #live font while the palette (themed by apply_theme) keeps the colors, and
+        #the app-level stylesheet still wraps this for the QMenuBar rules. Hold
+        #the reference: setStyle takes no ownership, and a collected style leaves
+        #the bar painting through a freed style (use-after-free, intermittent
+        #access violations)
+        self._menu_bar_style=QStyleFactory.create('Fusion')
+        menu_bar.setStyle(self._menu_bar_style)
         file_menu=menu_bar.addMenu("File")
         save_action=QAction("Save",self)
         save_action.triggered.connect(self.save)
@@ -87,9 +106,6 @@ class MainWindow(QMainWindow5e):
         editMenu.addAction(editRemoveAction)
 
         displayMenu=menu_bar.addMenu("Display")
-        editFontAction=QAction("Font...",self)
-        editFontAction.triggered.connect(self.edit_font)
-        displayMenu.addAction(editFontAction)
         editColorsAction=QAction("Colors...",self)
         editColorsAction.triggered.connect(self.edit_colors)
         displayMenu.addAction(editColorsAction)
@@ -283,17 +299,44 @@ class MainWindow(QMainWindow5e):
     def edit_character(self):
         dialog=StatsDialog(self.c)
         if dialog.exec()==QDialog.Accepted: dialog.get_data()
-    def edit_font(self):
-        fontSize,ok=QInputDialog.getInt(self,"Set Font Size",'Enter Font Size',value=QApplication.font().pointSize(),minValue=1,maxValue=200)
-        if ok: 
-            self.set_font(fontSize)
-            self.c.fontsize=fontSize
-            apply_theme(self.c) #rescale the session theme with the new font size: the theme's fixed pixel dimensions (spin buttons, scrollbars, indicators) track fontsize/9 (see apply_theme), and without this they keep the old scale until relaunch - the same re-application the Colors dialog does
-            self.c.mark_dirty() #fontsize is saved data: mark modified. The font change itself repaints every label through QApplication.setFont and the theme rescale - nothing derived from cstats changed, so no cascade
     def set_font(self,fontsize):
         font=QApplication.font()
         font.setPointSize(fontsize)
         QApplication.setFont(font)
+        self.adopt_font_on_top_bar()
+    def adopt_font_on_top_bar(self):
+        #the themed stylesheet pins an explicit font on every widget it polishes
+        #(QStyleSheetStyle): the menu bar, its dropdowns, and the tab bar keep
+        #their previous font after QApplication.setFont alone. The theme
+        #re-application (apply_theme) re-polishes and resets the menu bar's font
+        #to its construction-time size, so apply_theme calls this again after the
+        #re-polish. Guarded: set_font also runs mid-__init__, before the tabs exist
+        font=QApplication.font()
+        menu_bar=self.menuBar()
+        menu_bar.setFont(font)
+        for action in menu_bar.actions():
+            menu=action.menu()
+            if menu is not None: menu.setFont(font)
+        #a font change under the themed stylesheet does not schedule the repaint
+        #- or the re-layout the taller titles need - that it normally would, so
+        #the titles keep the previous size on screen until a hover repaints them.
+        #Invalidate the geometry and repaint the whole bar so the new size shows
+        #immediately. (Deliberately no unpolish/polish here: QStyleSheetStyle's
+        #unpolish resets the bar's font to its construction-time size, which
+        #re-caches the old size in the titles - the opposite of what we want)
+        menu_bar.updateGeometry()
+        menu_bar.update()
+        if hasattr(self,'tabs'): self.tabs.tabBar().setFont(font)
+    def refresh_fixed_widths(self):
+        #recompute the width-pinned widgets (the square icon buttons and the
+        #backpack's quantity field, tagged in gui/common.py) against their
+        #current heights - call after a font-size change has landed its final
+        #geometry (app font + theme rescale), or the pins keep the heights
+        #measured at creation and the buttons go un-square
+        for widget in self.findChildren(QWidget):
+            factor=widget.property(WIDTH_HEIGHT_FACTOR)
+            if factor is not None:
+                widget.setFixedWidth(widget.sizeHint().height()*factor)
     def edit_colors(self):
         dialog=ColorDialog(self.c)
         if dialog.exec()==QDialog.Accepted: dialog.get_data()
@@ -351,10 +394,10 @@ class ColorDialog(QDialog5e):
 
 class DisplayDialog(QDialog5e):
     #edit the sheet's display options (Display > Display Options...). The skill
-    #display mode is held here and only reaches the character in get_data(), so
-    #Canceling changes nothing - the ColorDialog contract. An OK that changes
-    #nothing is a no-op too: no rebuild, no dirty mark for a mode the sheet
-    #already had.
+    #display mode and the font size are held here and only reach the character
+    #in get_data(), so Canceling changes nothing - the ColorDialog contract. An
+    #OK that changes nothing is a no-op too: no rebuild, no theme re-application,
+    #no dirty mark for choices the sheet already had.
     def __init__(self,c):
         super().__init__()
         self.c=c
@@ -368,21 +411,35 @@ class DisplayDialog(QDialog5e):
         #validates it, and get_data only ever writes those two values), so the
         #combo's entry always matches; the conditional prefill is total regardless
         self.mode.setCurrentIndex(1 if c.skill_display=='grouped' else 0)
+        #the font size the sheet renders at: prefilled from the sheet's own
+        #fontsize (the value the session actually paints with), not the current
+        #app font - a loaded sheet may differ from the app default until it is
+        #shown, and the dialog must round-trip what the sheet carries
+        self.fontsize=NoWheelSpinBox(minimum=1,maximum=200)
+        self.fontsize.setValue(c.fontsize)
         formLayout=QFormLayout()
         formLayout.addRow('Skill display:',self.mode)
+        formLayout.addRow('Font size:',self.fontsize)
         mainLayout.addLayout(formLayout)
         self.add_button_box(mainLayout)
     def verify_data(self):
         self.accept()
     def get_data(self):
         mode=self.mode.currentData()
-        if mode==self.c.skill_display: return #nothing changed: no rebuild, no dirty mark
-        self.c.skill_display=mode
-        self.c.gui.mainPage.rebuild_stats_display() #the column's labels are rebuilt from scratch...
-        #...so they come up as '?' placeholders and must be repainted here: the
-        #refresh (the cascade's terminal step, safe to run on its own - nothing
-        #derived from cstats changed, so there is nothing to recompute) fills them
-        #from the current model state. No cascade (the font-size ending); the
-        #refresh marks the sheet dirty itself, so the mode is saved with the next
-        #save
-        self.c.gui.refresh_displays()
+        if mode!=self.c.skill_display:
+            self.c.skill_display=mode
+            self.c.gui.mainPage.rebuild_stats_display() #the column's labels are rebuilt from scratch...
+            #...so they come up as '?' placeholders and must be repainted here: the
+            #refresh (the cascade's terminal step, safe to run on its own - nothing
+            #derived from cstats changed, so there is nothing to recompute) fills them
+            #from the current model state. No cascade (the font-size ending); the
+            #refresh marks the sheet dirty itself, so the mode is saved with the next
+            #save
+            self.c.gui.refresh_displays()
+        fontsize=self.fontsize.value()
+        if fontsize==self.c.fontsize: return #nothing changed: no theme work, no dirty mark
+        self.c.gui.set_font(fontsize)
+        self.c.fontsize=fontsize
+        apply_theme(self.c) #rescale the session theme with the new font size: the theme's fixed pixel dimensions (spin buttons, scrollbars, indicators) track fontsize/9 (see apply_theme), and without this they keep the old scale until relaunch - the same re-application the Colors dialog does
+        self.c.gui.refresh_fixed_widths() #the font and the theme's scaled paddings have landed the widgets' final heights: recompute the width-pinned icon buttons against them here, after the rescale, or their fixed widths stay at the heights measured at creation and the buttons go un-square
+        self.c.mark_dirty() #fontsize is saved data: mark modified. The font change itself repaints every label through QApplication.setFont and the theme rescale - nothing derived from cstats changed, so no cascade

@@ -8,7 +8,7 @@ from unittest import mock
 import pytest
 
 from PySide6.QtGui import QShortcut
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QDialog
 
 from character import Character
 
@@ -216,15 +216,6 @@ def test_edit_character_action_applies_the_dialog(shown_character, qapp):
     with mock.patch('gui.main_window.StatsDialog', new=_Stub):
         _action(c.gui, 'Character...').trigger()
     assert c.name == 'Renamed by the menu'
-
-
-def test_edit_font_action_sets_the_font_size(shown_character, monkeypatch, qapp):
-    c = shown_character
-    monkeypatch.setattr(QApplication, 'setFont', staticmethod(lambda font: None))  # app-wide mutation: not ours to leak between tests
-    with mock.patch('gui.main_window.QInputDialog.getInt', return_value=(12, True)):
-        _action(c.gui, 'Font...').trigger()
-    assert c.fontsize == 12
-    assert not c.gui.is_clean  # fontsize is saved data: dirty-marked
 
 
 def test_edit_colors_action_applies_the_dialog(shown_character, qapp):
