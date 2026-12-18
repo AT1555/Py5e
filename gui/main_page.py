@@ -64,7 +64,8 @@ class MainPage(QWidget):
         self.cBodyLayout.addStretch() #right side stretch
         self.featurecolumnLayout.addWidget(QFrame(frameShape=QFrame.HLine))
         self.featureLayout.addWidget(QLabel('Features:',alignment=Qt.AlignmentFlag.AlignCenter))
-        self.featureLayout.addStretch()
+        #no trailing stretch: the Languages separator follows this sub-layout, and
+        #an expanding stretch mid-column opens a hole under the last feature
         self.langLayout=QVBoxLayout()
         self.featurecolumnLayout.addLayout(self.langLayout)
         self.featurecolumnLayout.addWidget(QFrame(frameShape=QFrame.HLine))

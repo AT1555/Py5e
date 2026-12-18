@@ -53,7 +53,7 @@ class FeatureWidget(ContextWidget):
         self.button=QPushButton(text=self.entity.name,clicked=self.show_info)
         self.layout.addWidget(self.button)
         self.guiLocation=self.entity.c.gui.mainPage.featureLayout
-        self.guiLocation.insertWidget(self.guiLocation.count()-1,self) #before the trailing stretch, matching the abilities section
+        self.guiLocation.addWidget(self) #appended in sheet order: the layout ends with the widgets, no stretch to keep ahead of
     def edit(self):
         dialog=FeatureDialog(self.entity.c,self.entity)
         if dialog.exec()==QDialog.Accepted:

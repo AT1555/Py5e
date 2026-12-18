@@ -923,3 +923,26 @@ def test_context_menu_delete_action_deletes_the_entity(loaded_character, qapp):
     assert victim not in c.equiplist
     assert not c.gui.is_clean  # the deletion is saved data
 
+
+
+# ---------------- column gaps and insertion order ----------------
+
+def test_no_hole_under_the_last_feature(bundled_toml_character):
+    # regression: the features sub-layout ended with an expanding stretch while the
+    # Languages separator follows it in the column, so a window taller than the
+    # content opened a hole between the last feature and the separator (75px on the
+    # bundled sheet) - the surplus space belongs at the column's end, not mid-column
+    c = bundled_toml_character
+    page = c.gui.mainPage
+    last = widget_order(page.featureLayout, FeatureWidget)[-1]
+    separator = page.featurecolumnLayout.itemAt(1).widget()
+    gap = separator.geometry().top() - last.geometry().bottom() - 1
+    assert gap <= 8, f'{gap}px of empty space under the last feature'
+
+
+def test_features_append_in_sheet_order(bundled_toml_character):
+    # the widgets append to the layout now that its trailing stretch is gone: the
+    # insertion order must still follow the sheet's
+    c = bundled_toml_character
+    page = c.gui.mainPage
+    assert widget_order(page.featureLayout, FeatureWidget) == [f.gui for f in c.featurelist]
