@@ -70,6 +70,13 @@ def test_move_item(loaded_character):
     assert widget_order(layout, ItemWidget) == [i.gui for i in c.inventorylist]
 
 
+def test_inventory_page_has_no_title_label(loaded_character):
+    # the tab is already called 'Inventory': a second 'Inventory' label inside the
+    # page was redundant space at the top of the scroll content
+    c = loaded_character
+    assert widget_order(c.gui.inventoryPage.itemLayout, QLabel) == []
+
+
 def test_move_spell_cantrip(loaded_character):
     c = loaded_character
     layout = c.gui.spellsPage.spellLVLLayouts['0']
