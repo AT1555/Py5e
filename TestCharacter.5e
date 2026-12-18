@@ -477,6 +477,13 @@ level = 9
 prep = true
 text = "Two full turns of uncontested action. Set up the finisher."
 
+[[spell]]
+name = "Prismatic Wall"
+lookup = "Prismatic Wall"
+level = 9
+prep = true
+text = "Seven colors, seven answers: assign a countermeasure to each layer before the party commits to crossing."
+
 [[feature]]
 name = "Observant"
 mods = [

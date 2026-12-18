@@ -6,7 +6,7 @@ dialog's expertise/proficiency pairing.
 from unittest import mock
 
 import pytest
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLabel, QScrollArea
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QScrollArea
 
 from abilities import Ability, AbilityDialog
 from equipment import EquipDialog, Equipment
@@ -339,26 +339,65 @@ def test_stats_dialog_unchecking_every_score_clears_the_sets(character, qapp):
 
 # --- the info popup: bounded and scrollable for very long descriptions ---
 
-def test_popup_dialog_bounds_a_very_long_description(qapp):
-    # the longest 5e.tools spell description is ~3900 characters: the popup must
-    # stay within the screen and reach the bottom through scrolling, instead of
-    # opening taller than the display with the rest unreachable
-    text = 'word ' * 900  # ~4500 characters
-    dialog = PopupDialog('Long Description', text)
+def test_popup_spawn_bounds_a_very_long_description(qapp):
+    # the longest 5e.tools spell description is ~3900 characters: a long popup
+    # spawns at the cap - 85% of the screen for a parentless popup -
+    # with the scrollbar engaging there, while the maximum stays unbounded so
+    # the reader can drag the popup taller to read the rest
+    tall = 'A reasonably long line of spell description text here.\n' * 200
+    dialog = PopupDialog('Long Description', tall)
     screen = QApplication.primaryScreen().availableGeometry()
-    assert dialog.maximumSize().width() <= screen.width()
-    assert dialog.maximumSize().height() <= screen.height()
-    scrolls = dialog.findChildren(QScrollArea)
-    assert len(scrolls) == 1
-    assert isinstance(scrolls[0].widget(), QLabel)  # the text lives inside the scroll area
-    assert scrolls[0].widget().text() == text
-    assert scrolls[0].widgetResizable()
+    cap = int(0.85 * screen.height())
+    dialog.show()
+    for _ in range(5):
+        qapp.processEvents()
+    assert dialog.height() == cap
+    assert dialog.width() == min(dialog.sizeHint().width(), min(700, max(320, screen.width()-80)))
+    scroll = dialog.findChildren(QScrollArea)[0]
+    assert scroll.verticalScrollBar().isVisible()  # long text scrolls at the cap
+    assert dialog.maximumSize().height() > 100000  # growth is unbounded
+    assert scroll.widget().text() == tall
+
+
+def test_popup_medium_description_opens_tall_enough_to_show_it_all(qapp):
+    # medium text must not scroll: the spawn is the measured content height, and
+    # the size hint wins over the floor when it is the larger of the two
+    medium = 'A reasonably long line of spell description text here.\n' * 8
+    dialog = PopupDialog('Medium Description', medium)
+    screen = QApplication.primaryScreen().availableGeometry()
+    dialog.show()
+    for _ in range(5):
+        qapp.processEvents()
+    assert dialog.height() < int(0.85 * screen.height())
+    scroll = dialog.findChildren(QScrollArea)[0]
+    assert not scroll.verticalScrollBar().isVisible()
 
 
 def test_popup_dialog_stays_compact_for_short_text(qapp):
-    # the cap must not inflate short popups: the dialog opens at its size hint,
-    # well inside the cap, never at the cap itself
+    # the caps must not inflate short popups: the dialog opens at its size hint
     dialog = PopupDialog('Short Description', 'A short description.')
-    assert dialog.sizeHint().width() <= dialog.maximumSize().width()
-    assert dialog.sizeHint().height() <= dialog.maximumSize().height()
-    assert dialog.sizeHint().height() < dialog.maximumSize().height()
+    assert dialog.width() == dialog.sizeHint().width()
+    assert dialog.height() == dialog.sizeHint().height()
+
+
+def test_popup_spawn_height_tracks_the_sheet_window(loaded_character, qapp):
+    # the spawn height follows 85% of the sheet window's current
+    # height - evaluated when the popup opens
+    c = loaded_character
+    c.gui.resize(800, 800)
+    tall = 'A reasonably long line of spell description text here.\n' * 200
+    dialog = PopupDialog('Long Description', tall, parent=c.gui)
+    dialog.show()
+    for _ in range(5):
+        qapp.processEvents()
+    assert dialog.height() == int(0.85 * 800)
+    c.gui.resize(600, 600)
+    for _ in range(5):
+        qapp.processEvents()
+    dialog2 = PopupDialog('Long Description', tall, parent=c.gui)
+    dialog2.show()
+    for _ in range(5):
+        qapp.processEvents()
+    assert dialog2.height() == int(0.85 * 600)
+    dialog.close()
+    dialog2.close()

@@ -1,4 +1,4 @@
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QIcon, QTextDocument
 from PySide6.QtWidgets import QMainWindow, QVBoxLayout, QLabel, QWidget, QDialog, QSpinBox, QMenu, QHBoxLayout, QMessageBox, QDialogButtonBox, QScrollArea, QApplication
 from PySide6.QtCore import Qt
 import sys
@@ -183,10 +183,17 @@ class QMainWindow5e(QMainWindow):
 class PopupDialog(QDialog5e):
     #the info popup's text can be very long - the longest 5e.tools spell
     #description is ~3900 characters - and a bare label opens the dialog taller
-    #than most screens with the bottom unreachable. The scroll area keeps the
-    #popup bounded and fully readable; the cap is screen-relative so small
-    #displays are never forced to scroll, and short texts stay compact: the
-    #dialog opens at its size hint, never beyond the cap.
+    #than the sheet window itself. The scroll area keeps the popup fully readable
+    #when it must scroll, but long text gets the room first: the SPAWN height is
+    #the wrapped text's measured height, capped at 85% of the sheet window's
+    #current size (the top-level ancestor of the parent widget; a
+    #parentless popup, with no window to track, falls back to the screen), so a
+    #medium description opens exactly tall enough to show it all and a long one
+    #opens at the cap - the scrollbar only engages once the cap is reached. The
+    #spawn width is the size hint clamped by the screen-relative formula. The
+    #maximum size stays unbounded, so the reader can drag the popup larger to
+    #read the rest without scrolling. Short texts stay compact: the size hint
+    #wins over the floor, as always.
     def __init__(self,title,text,parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
@@ -199,5 +206,26 @@ class PopupDialog(QDialog5e):
         layout.addWidget(scroll)
         available=QApplication.primaryScreen().availableGeometry()
         width=min(700,max(320,available.width()-80))
-        height=min(800,max(320,available.height()-80))
-        self.setMaximumSize(width,height)
+        window=parent.window() if parent is not None else None
+        app_height=window.height() if window is not None else available.height()
+        height_cap=int(0.85*app_height)
+        #measure the wrapped text at the width the scroll area will actually give
+        #it at spawn - the dialog opens at its size hint (clamped by the width
+        #cap above), so that, not the width cap, is the wrap width - and floor
+        #the scroll area at that height so the dialog opens at the content size,
+        #capped, instead of at the word-wrap size hint, which saturates far below
+        #real content. The chrome (layout margins, scroll frame) comes from the
+        #widgets themselves: the frame eats into the viewport, so the floor covers
+        #it or a medium text would scroll by a couple of pixels
+        margins=self.layout().contentsMargins()
+        frame=scroll.frameWidth()
+        spawn_width=min(self.sizeHint().width(),width)
+        viewport_width=max(1,spawn_width-margins.left()-margins.right()-2*frame)
+        doc=QTextDocument()
+        doc.setDefaultFont(label.font())
+        doc.setPlainText(text)
+        doc.setTextWidth(viewport_width)
+        content_height=int(doc.size().height())
+        chrome=margins.top()+margins.bottom()
+        scroll.setMinimumHeight(max(0,min(content_height+2*frame,height_cap-chrome)))
+        self.resize(spawn_width,self.sizeHint().height())
