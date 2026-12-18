@@ -109,6 +109,16 @@ DEFAULT_FONTCOLOR=[0,0,0]
 #no consumer can mutate the shared value.
 ABILITY_SCORES=('STR','DEX','CON','INT','WIS','CHA')
 
+#the two layouts the ability/skills column can take (Display > Display Options...):
+#'flat' lists every skill under its own 'Skills:' header, each line naming the
+#ability score that drives it ('Athletics: +3 (STR)'); 'grouped' files each skill
+#under its ability score's own line. Defined once - utilities is the layer the
+#model, both readers, the writer, and the GUI all import - so the closed set has a
+#single definition: the file layer validates against it and the dialog offers
+#exactly it. A tuple (immutable), like ABILITY_SCORES.
+SKILL_DISPLAY_MODES=('flat','grouped')
+DEFAULT_SKILL_DISPLAY='flat'
+
 #the info popup's fallback for an entity with nothing to show. Every entity load
 #derives its display description from the saved text - the stripped text, or this
 #placeholder when empty - so the popup never comes up empty, and the placeholder

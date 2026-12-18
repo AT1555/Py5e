@@ -70,7 +70,10 @@ def test_color_dialog_keeps_picks_until_accepted(loaded_character):
     assert c.gui.is_clean is True  # loading left the sheet clean
 
 
-def test_edit_menu_has_colors_action(loaded_character):
+def test_display_menu_has_colors_action(loaded_character):
+    # the Colors action lives in the Display menu (moved out of Edit together
+    # with Font...); the scan covers every menu, so the test keeps pinning its
+    # presence wherever it lives
     gui = loaded_character.gui
     actions = [a for menu in gui.menuBar().actions() for a in menu.menu().actions()]
     assert any(a.text() == 'Colors...' for a in actions)

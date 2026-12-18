@@ -12,7 +12,8 @@ THE CANONICAL DOCUMENT - the shape load() returns and save() consumes:
     notes:         the free-text notes block ('' when absent)
     character:     {name, class, hp, maxhp, temphp, speed, str, dex, con, int,
                     wis, cha, pro, languages, profs, skills, experts,
-                    savethrows, dc_stats, sab_stats, color, fontcolor, fontsize}
+                    savethrows, dc_stats, sab_stats, color, fontcolor, fontsize,
+                    skill_display}
                    (stat keys are the sheet's own stats lowercased; gold is
                     legacy-only: legacy.py surfaces it and Character.load turns
                     it into a Gold backpack item, so the TOML writer never emits
@@ -96,7 +97,7 @@ import tomllib
 import tomli_w
 
 import legacy
-from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, valid_spell_level, DEFAULT_COLOR, DEFAULT_FONTCOLOR
+from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, valid_spell_level, DEFAULT_COLOR, DEFAULT_FONTCOLOR, SKILL_DISPLAY_MODES, DEFAULT_SKILL_DISPLAY
 
 FORMAT = 1
 
@@ -271,6 +272,11 @@ def _load_character(raw):
             except ValueError as exc: raise SheetError(str(exc)) from exc
     for key, default in (('color', DEFAULT_COLOR), ('fontcolor', DEFAULT_FONTCOLOR)):
         if key in raw: out[key] = normalize_color(raw[key], default) #validated: malformed keeps the default, the same fallback the select screen uses
+    v = _opt(raw, 'skill_display', str, 'character')
+    if v is not None:
+        if v not in SKILL_DISPLAY_MODES: #the closed-set rule, enforced loudly like dc_stats/sab_stats: a typo must be visible, not silently defaulted
+            raise SheetError(f'character.skill_display: {v!r} is not a display mode (valid: {", ".join(SKILL_DISPLAY_MODES)})')
+        out['skill_display'] = v
     return out
 
 _ABILITY_SPEC = {'name': str, 'max': 'int|str', 'remaining': int, 'rest': str, 'spellslot': bool, 'text': str}
@@ -339,11 +345,12 @@ def _validate_document(doc):
 # --- writing TOML ------------------------------------------------------------------
 
 _CHAR_TABLE_ORDER = ('name', 'class', 'hp', 'maxhp', 'temphp', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'pro',
-                     'languages', 'profs', 'skills', 'experts', 'savethrows', 'dc_stats', 'sab_stats', 'color', 'fontcolor', 'fontsize')
+                     'languages', 'profs', 'skills', 'experts', 'savethrows', 'dc_stats', 'sab_stats', 'color', 'fontcolor', 'fontsize', 'skill_display')
 _CHAR_TABLE_DEFAULTS = {'name': '', 'class': '', 'hp': 0, 'maxhp': 0, 'temphp': 0, 'speed': 30,
                         'str': 10, 'dex': 10, 'con': 10, 'int': 10, 'wis': 10, 'cha': 10, 'pro': 0,
                         'languages': [], 'profs': [], 'skills': [], 'experts': [], 'savethrows': [],
-                        'dc_stats': [], 'sab_stats': [], 'color': DEFAULT_COLOR, 'fontcolor': DEFAULT_FONTCOLOR, 'fontsize': 10}
+                        'dc_stats': [], 'sab_stats': [], 'color': DEFAULT_COLOR, 'fontcolor': DEFAULT_FONTCOLOR, 'fontsize': 10,
+                        'skill_display': DEFAULT_SKILL_DISPLAY}
 
 _ENTITY_TABLE_ORDER = {'ability': ('name', 'max', 'remaining', 'rest', 'spellslot', 'text'),
                        'equip': ('name', 'mods', 'hitdamage', 'scaling', 'prof', 'maxdex', 'equipped', 'text'),

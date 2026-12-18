@@ -104,7 +104,7 @@ def test_toml_roundtrip_preserves_the_canonical_document(tmp_path):
         character={'name':'Roundtrip','class':'Fighter 3','hp':24,'maxhp':25,'temphp':5,'speed':30,
                    'str':16,'dex':8,'con':12,'int':10,'wis':8,'cha':7,'pro':5,
                    'languages':['Common'],'profs':['Shortswords'],'skills':['Athletics'],'experts':['Perception'],
-                   'savethrows':['STR'],'dc_stats':['INT','WIS'],'sab_stats':['CHA'],'color':[210,215,220],'fontcolor':[50,0,100],'fontsize':10},
+                   'savethrows':['STR'],'dc_stats':['INT','WIS'],'sab_stats':['CHA'],'color':[210,215,220],'fontcolor':[50,0,100],'fontsize':10,'skill_display':'grouped'},
         abilities=[{'name':'1st Level Inspiration','max':'CHA','remaining':3,'rest':'SR','spellslot':True,'text':'a d6'}], #the level-digit name rule (see _validate_document) applies to spell-slot abilities: this fixture could never load in the GUI with a name like 'Inspiration'
         equips=[{'name':'Plate','mods':['AC:+3'],'hitdamage':[0,'0'],'scaling':'no','prof':False,'maxdex':None,'equipped':True,'text':'heavy'}],
         spells=[{'name':'Fire Bolt','lookup':'fire bolt','level':0,'prep':True,'text':'a d10'}],
@@ -243,6 +243,48 @@ def test_malformed_casting_stat_sets_are_rejected(tmp_path,body,fragment):
     #fails with a SheetError naming the key and the offending value, instead of crashing the
     #spells header with a KeyError later (the sets are closed, and silently dropping a name
     #would just recreate the 'accepted but ignored' trap)
+    p=tmp_path/'bad.5e'
+    p.write_text(body+'\n',encoding='utf-8')
+    with pytest.raises(SheetError) as excinfo:
+        sheetfile.load(str(p))
+    assert fragment in str(excinfo.value)
+
+# --- display option (skill_display) --------------------------------------------
+
+def test_display_mode_round_trips(tmp_path):
+    #the new key survives a save/load cycle intact
+    document=_doc(character={'name':'Grouped','skill_display':'grouped'})
+    out=str(tmp_path/'grouped.5e')
+    sheetfile.save(out,document)
+    loaded=sheetfile.load(out)
+    assert loaded['character']['skill_display']=='grouped'
+
+def test_display_mode_is_always_written(tmp_path):
+    #the always-write policy emits the key even when the document omits it, so a
+    #re-save is complete and the loaded sheet carries the default explicitly
+    document=_doc(character={'name':'No Mode'})
+    out=str(tmp_path/'default.5e')
+    sheetfile.save(out,document)
+    with open(out,encoding='utf-8') as f: text=f.read()
+    assert 'skill_display' in text
+    assert sheetfile.load(out)['character']['skill_display']=='flat'
+
+def test_absent_display_mode_is_omitted_by_the_reader(tmp_path):
+    #a minimal sheet with neither the key nor a default loads with it absent: the
+    #consumer (Character.load) defaults it, exactly as the legacy sheets always did
+    p=tmp_path/'minimal.5e'
+    p.write_text('[character]\nname = "x"\n',encoding='utf-8')
+    loaded=sheetfile.load(str(p))
+    assert 'skill_display' not in loaded['character']
+
+@pytest.mark.parametrize('body,fragment',[
+    ('[character]\nname = "x"\nskill_display = "sideways"','sideways'), #not a mode
+    ('[character]\nname = "x"\nskill_display = 5','skill_display'),     #not a string
+])
+def test_malformed_display_modes_are_rejected(tmp_path,body,fragment):
+    #the closed-set rule is enforced at the boundary: a hand-edited sheet fails with
+    #a SheetError naming the key and the offending value instead of silently
+    #defaulting (the modes are closed, and a silent fallback would hide the typo)
     p=tmp_path/'bad.5e'
     p.write_text(body+'\n',encoding='utf-8')
     with pytest.raises(SheetError) as excinfo:

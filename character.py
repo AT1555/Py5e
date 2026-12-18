@@ -5,7 +5,7 @@ from abilities import Ability
 from equipment import Equipment
 from spells import load_spells, Spell
 from gui.main_window import MainWindow
-from utilities import statmod, basename, DEFAULT_COLOR, DEFAULT_FONTCOLOR
+from utilities import statmod, basename, DEFAULT_COLOR, DEFAULT_FONTCOLOR, DEFAULT_SKILL_DISPLAY
 
 class Character():
     def __init__(self,app_version): #initialize blank character
@@ -33,6 +33,7 @@ class Character():
         self.color=list(DEFAULT_COLOR) #a fresh copy per sheet: the Colors dialog edits this list in place
         self.fontcolor=list(DEFAULT_FONTCOLOR)
         self.fontsize=10
+        self.skill_display=DEFAULT_SKILL_DISPLAY #the ability/skills column's layout ('flat'|'grouped'): see utilities.SKILL_DISPLAY_MODES and the Display Options dialog
         self.allskills=sorted([['Investigation (P)','INT'],['Insight (P)','WIS'],['Perception (P)','WIS'],['Initiative', 'DEX'],['Athletics','STR'],['Acrobatics','DEX'],['Sleight of Hand','DEX'],['Stealth','DEX'],['Arcana','INT'],['History','INT'],['Investigation','INT'],['Nature','INT'],['Religion','INT'],['Animal Handling','WIS'],['Insight','WIS'],['Medicine','WIS'],['Perception','WIS'],['Survival','WIS'],['Deception','CHA'],['Intimidation','CHA'],['Performance','CHA'],['Persuasion','CHA']])
         self.cstats={i:self.stats[i] for i in self.stats if i not in ('HP','TEMPHP')} #make dictionary of current stats that can be modified by items etc; HP/TEMPHP are excluded - stats-only values, see the modKeys comment
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
@@ -71,6 +72,7 @@ class Character():
         if 'color' in ch: self.color=ch['color'] #validated by the parser: malformed keeps the default, the same fallback the select screen uses
         if 'fontcolor' in ch: self.fontcolor=ch['fontcolor']
         if 'fontsize' in ch: self.fontsize=ch['fontsize']
+        if 'skill_display' in ch: self.skill_display=ch['skill_display'] #validated by the reader (closed set): legacy sheets never carry the key and keep the default
         if 'dc_stats' in ch: self.dc_stats=ch['dc_stats'] #validated and normalized by the readers (parse_ability_scores)
         if 'sab_stats' in ch: self.sab_stats=ch['sab_stats']
         for i in self.stats:
@@ -212,6 +214,7 @@ class Character():
                 'color': self.color,
                 'fontcolor': self.fontcolor,
                 'fontsize': self.fontsize,
+                'skill_display': self.skill_display,
             },
             'abilities': [ability.save() for ability in self.abilitylist],
             'equips': [equip.save() for equip in self.equiplist],

@@ -684,21 +684,22 @@ def test_bundled_legacy_sheet_drives_the_spells_header(loaded_character):
 def test_passive_skills_display_their_score(character):
     # a '(P)' entry renders the passive SCORE used at the table (10 + modifiers),
     # while ordinary skills keep the '+d' modifier format; the training marker is
-    # retained on both, and an untrained passive still shows its base-10 score
+    # retained on both, and an untrained passive still shows its base-10 score.
+    # The flat view names the ability driving each skill in a trailing parenthesis.
     c = character
     c.show()
     c.cstats['PRO'] = 2
     c.update()
-    assert c.gui.mainPage.displayStats['Perception'].text() == 'Perception: +0'
-    assert c.gui.mainPage.displayStats['Perception (P)'].text() == 'Perception (P): 10'  # untrained
+    assert c.gui.mainPage.displayStats['Perception'].text() == 'Perception: +0 (WIS)'
+    assert c.gui.mainPage.displayStats['Perception (P)'].text() == 'Perception (P): 10 (WIS)'  # untrained
     c.skills = ['Perception']
     c.update()
-    assert c.gui.mainPage.displayStats['Perception'].text() == '*Perception: +2'
-    assert c.gui.mainPage.displayStats['Perception (P)'].text() == '*Perception (P): 12'
+    assert c.gui.mainPage.displayStats['Perception'].text() == '*Perception: +2 (WIS)'
+    assert c.gui.mainPage.displayStats['Perception (P)'].text() == '*Perception (P): 12 (WIS)'
     c.experts = ['Perception']
     c.update()
-    assert c.gui.mainPage.displayStats['Perception'].text() == '**Perception: +4'
-    assert c.gui.mainPage.displayStats['Perception (P)'].text() == '**Perception (P): 14'
+    assert c.gui.mainPage.displayStats['Perception'].text() == '**Perception: +4 (WIS)'
+    assert c.gui.mainPage.displayStats['Perception (P)'].text() == '**Perception (P): 14 (WIS)'
 
 # ---------------- the HP buttons: damage() and add_temp_hp() ----------------
 # These two MainPage handlers are the only HP mutations outside editing and

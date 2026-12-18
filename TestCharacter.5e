@@ -72,6 +72,7 @@ fontcolor = [
     100,
 ]
 fontsize = 10
+skill_display = "flat"
 
 [[ability]]
 name = "Bardic Inspiration (d10)"

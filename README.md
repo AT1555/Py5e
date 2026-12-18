@@ -40,7 +40,8 @@ The menu bar provides:
 
 - **File** - Save, Save As..., Save and Quit, Quit
 - **Add** - Ability..., Equipment..., Feature..., Item..., Spell...
-- **Edit** - Character... (name, class, scores, skills, and other details), Font..., Colors... (the sheet's background and font colors, which theme the whole session), and Remove... (a reminder that deleting is done by right-click)
+- **Edit** - Character... (name, class, scores, skills, and other details) and Remove... (a reminder that deleting is done by right-click)
+- **Display** - Font... (the sheet's font size), Colors... (the sheet's background and font colors, which theme the whole session), and Display Options... (how the ability/skills column is laid out: a flat list in which every skill names the ability that drives it, or each skill grouped under its ability score)
 - **Rest** - Short Rest, Long Rest, Next Day
 
 Right-click any ability, piece of equipment, feature, item, or spell to **Edit**, **Delete**, or **Move Up / Move Down** it.

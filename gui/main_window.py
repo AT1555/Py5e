@@ -1,7 +1,7 @@
 import os
 
 from PySide6.QtGui import QAction, QKeySequence, QShortcut, QColor
-from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QTabWidget, QLabel, QFileDialog, QMessageBox, QDialog, QInputDialog, QColorDialog, QPushButton, QFormLayout
+from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QTabWidget, QLabel, QFileDialog, QMessageBox, QDialog, QInputDialog, QColorDialog, QPushButton, QFormLayout, QComboBox
 from PySide6.QtCore import Qt
 
 from items import Item, ItemDialog
@@ -82,15 +82,20 @@ class MainWindow(QMainWindow5e):
         editCharacterAction=QAction("Character...",self)
         editCharacterAction.triggered.connect(self.edit_character)
         editMenu.addAction(editCharacterAction)
-        editFontAction=QAction("Font...",self)
-        editFontAction.triggered.connect(self.edit_font)
-        editMenu.addAction(editFontAction)
-        editColorsAction=QAction("Colors...",self)
-        editColorsAction.triggered.connect(self.edit_colors)
-        editMenu.addAction(editColorsAction)
         editRemoveAction=QAction("Remove...",self)
         editRemoveAction.triggered.connect(self.edit_remove)
         editMenu.addAction(editRemoveAction)
+
+        displayMenu=menu_bar.addMenu("Display")
+        editFontAction=QAction("Font...",self)
+        editFontAction.triggered.connect(self.edit_font)
+        displayMenu.addAction(editFontAction)
+        editColorsAction=QAction("Colors...",self)
+        editColorsAction.triggered.connect(self.edit_colors)
+        displayMenu.addAction(editColorsAction)
+        displayOptionsAction=QAction("Display Options...",self)
+        displayOptionsAction.triggered.connect(self.edit_display_options)
+        displayMenu.addAction(displayOptionsAction)
 
         rest_menu=menu_bar.addMenu("Rest")
         short_rest=QAction("Short Rest",self)
@@ -146,7 +151,9 @@ class MainWindow(QMainWindow5e):
             bonus=self.c.cstats[skill[0]+'bonus']
             if '(P)' in skill[0]: text=f'{10+bonus:d}' #a passive renders its true score (10 + modifiers) - the number used at the table - not the modifier component an ordinary skill shows
             else: text=f'{bonus:+d}'
-            self.mainPage.displayStats[skill[0]].setText(f"{self.c.cstats[skill[0]+'mark']}{skill[0]}: {text}")
+            line=f"{self.c.cstats[skill[0]+'mark']}{skill[0]}: {text}"
+            if self.c.skill_display=='flat': line+=f" ({skill[1]})" #the flat list names the ability each skill uses; the grouped view's headers already say it
+            self.mainPage.displayStats[skill[0]].setText(line)
         #the spells header: one line carrying both casting-stat sets, each ability score in use shown as
         #its own labeled entry (Save DC and Spell Attack are independent and may each list several
         #scores). Every entry folds in proficiency and the flat DC/SAB bonuses equipment/features grant;
@@ -290,6 +297,9 @@ class MainWindow(QMainWindow5e):
     def edit_colors(self):
         dialog=ColorDialog(self.c)
         if dialog.exec()==QDialog.Accepted: dialog.get_data()
+    def edit_display_options(self):
+        dialog=DisplayDialog(self.c)
+        if dialog.exec()==QDialog.Accepted: dialog.get_data()
     def edit_remove(self):
         #the text is static: one popup is created on the first click and re-shown
         #thereafter, instead of a new copy stacking up per click
@@ -338,3 +348,41 @@ class ColorDialog(QDialog5e):
         self.c.fontcolor=list(self.fontcolor)
         apply_theme(self.c) #repaint the session with the new palette
         self.c.mark_dirty() #colors are saved data: the sheet must be saved to keep them
+
+class DisplayDialog(QDialog5e):
+    #edit the sheet's display options (Display > Display Options...). The skill
+    #display mode is held here and only reaches the character in get_data(), so
+    #Canceling changes nothing - the ColorDialog contract. An OK that changes
+    #nothing is a no-op too: no rebuild, no dirty mark for a mode the sheet
+    #already had.
+    def __init__(self,c):
+        super().__init__()
+        self.c=c
+        self.setWindowTitle('Display Options')
+        mainLayout=QVBoxLayout()
+        self.setLayout(mainLayout)
+        self.mode=QComboBox()
+        self.mode.addItem('Flat - every skill in one list, each naming its ability','flat')
+        self.mode.addItem('Grouped - each skill under the ability score it uses','grouped')
+        #the sheet's mode always comes from the closed set (the file boundary
+        #validates it, and get_data only ever writes those two values), so the
+        #combo's entry always matches; the conditional prefill is total regardless
+        self.mode.setCurrentIndex(1 if c.skill_display=='grouped' else 0)
+        formLayout=QFormLayout()
+        formLayout.addRow('Skill display:',self.mode)
+        mainLayout.addLayout(formLayout)
+        self.add_button_box(mainLayout)
+    def verify_data(self):
+        self.accept()
+    def get_data(self):
+        mode=self.mode.currentData()
+        if mode==self.c.skill_display: return #nothing changed: no rebuild, no dirty mark
+        self.c.skill_display=mode
+        self.c.gui.mainPage.rebuild_stats_display() #the column's labels are rebuilt from scratch...
+        #...so they come up as '?' placeholders and must be repainted here: the
+        #refresh (the cascade's terminal step, safe to run on its own - nothing
+        #derived from cstats changed, so there is nothing to recompute) fills them
+        #from the current model state. No cascade (the font-size ending); the
+        #refresh marks the sheet dirty itself, so the mode is saved with the next
+        #save
+        self.c.gui.refresh_displays()

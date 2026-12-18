@@ -38,15 +38,7 @@ class MainPage(QWidget):
         self.cBodyLayout.addStretch() #left side stretch
         self.cBodyLayout.addLayout(self.cStatsLayout)
         self.displayStats={}
-        for stat in ['Proficiency',*ABILITY_SCORES]:
-            self.displayStats[stat]=QLabel(f"{stat}: ?",alignment=Qt.AlignmentFlag.AlignCenter)
-            self.cStatsLayout.addWidget(self.displayStats[stat])
-        self.cStatsLayout.addWidget(QFrame(frameShape=QFrame.HLine))
-        self.cStatsLayout.addWidget(QLabel('Skills:'),alignment=Qt.AlignmentFlag.AlignCenter)
-        for stat in [i[0] for i in self.c.allskills]:
-            self.displayStats[stat]=QLabel(f"{stat}: ?",alignment=Qt.AlignmentFlag.AlignRight)
-            self.cStatsLayout.addWidget(self.displayStats[stat])
-        self.cStatsLayout.addStretch()
+        self.rebuild_stats_display() #fill the column in the sheet's current display mode
         
         self.cMiddleLayout=QVBoxLayout()
         self.cBodyLayout.addWidget(QFrame(frameShape=QFrame.VLine))
@@ -84,6 +76,59 @@ class MainPage(QWidget):
         for prof in self.c.profs: self.profLayout.addWidget(plain_label(prof))
         self.profLayout.addStretch()
         self.featurecolumnLayout.addStretch()
+    def rebuild_stats_display(self):
+        #rebuild the ability/skills column in the sheet's current display mode
+        #(c.skill_display, switched from Display > Display Options...):
+        #'flat'    - proficiency, the six ability scores, then every skill under a
+        #            'Skills:' header (the classic column);
+        #'grouped' - proficiency on top, then each ability score's line doubling as
+        #            a group header with the skills it influences nested beneath
+        #            (passives included). Each header carries a separator line
+        #            above it, and one below it when the ability drives skills;
+        #            a skill-less ability gets no bottom separator of its own -
+        #            the next header's top line is the one sitting below it, so
+        #            separators never sit adjacent.
+        #The displayStats keys are the same in both modes, so
+        #MainWindow.refresh_displays paints either layout without knowing which
+        #one it is - it only branches on the mode for the skill-line text. Called
+        #at construction and whenever the mode changes; the old widgets are torn
+        #down first.
+        while self.cStatsLayout.count():
+            item=self.cStatsLayout.takeAt(0)
+            widget=item.widget()
+            if widget is not None: widget.deleteLater() #a stretch item has no widget: dropped with the take
+        self.displayStats={}
+        grouped=self.c.skill_display=='grouped'
+        self.displayStats['Proficiency']=QLabel('Proficiency: ?',alignment=Qt.AlignmentFlag.AlignCenter)
+        self.cStatsLayout.addWidget(self.displayStats['Proficiency'])
+        for stat in ABILITY_SCORES:
+            #grouped mode sandwiches each ability header between separator
+            #lines so the group headers read as headers: one above every
+            #header, and one below it when the ability drives skills (the
+            #skills hang beneath it). A skill-less ability gets no bottom
+            #separator of its own - the next header's top line is the one
+            #sitting below it, so separators never sit adjacent
+            if grouped: self.cStatsLayout.addWidget(QFrame(frameShape=QFrame.HLine))
+            self.displayStats[stat]=QLabel(f'{stat}: ?',alignment=Qt.AlignmentFlag.AlignCenter)
+            self.cStatsLayout.addWidget(self.displayStats[stat])
+            if not grouped: continue
+            if not any(skill[1]==stat for skill in self.c.allskills): continue #no dependent skills: no bottom separator
+            self.cStatsLayout.addWidget(QFrame(frameShape=QFrame.HLine))
+            for skill in self.c.allskills: #the skills this ability drives, in the sheet's order
+                if skill[1]!=stat: continue
+                #right-aligned exactly like the flat view's skills: the separator
+                #lines carry the nesting under the centered header, not an indent
+                #setIndent would pull the text in from the right edge, breaking
+                #the flush-right the flat view shows
+                self.displayStats[skill[0]]=QLabel(f'{skill[0]}: ?',alignment=Qt.AlignmentFlag.AlignRight)
+                self.cStatsLayout.addWidget(self.displayStats[skill[0]])
+        if not grouped:
+            self.cStatsLayout.addWidget(QFrame(frameShape=QFrame.HLine))
+            self.cStatsLayout.addWidget(QLabel('Skills:'),alignment=Qt.AlignmentFlag.AlignCenter)
+            for skill in self.c.allskills:
+                self.displayStats[skill[0]]=QLabel(f'{skill[0]}: ?',alignment=Qt.AlignmentFlag.AlignRight)
+                self.cStatsLayout.addWidget(self.displayStats[skill[0]])
+        self.cStatsLayout.addStretch()
     def damage(self):
         value,ok=QInputDialog.getInt(self,'Input','Enter HP Change:')
         if not ok: return #canceling the dialog returns value=None, which would crash the comparisons below
