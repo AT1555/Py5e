@@ -536,6 +536,44 @@ def test_stats_dialog_unchecking_every_score_clears_the_sets(character, qapp):
     assert character.dc_stats == []
     assert character.sab_stats == []
 
+# --- the Edit Character dialog: the spinboxes carry every value a hand-edited sheet can
+# --- hold (the 7e1f7c3 bug class, the stats-dialog instance). The file layer accepts any
+# --- integer for the stat keys and the model gives out-of-range values real meaning, but
+# --- the spinboxes kept a 0-999999 range: a hand-edited sheet opened fine and then got the
+# --- value silently rewritten the moment ANY field was edited and accepted (get_data's
+# --- delta math applies the clamped spinbox value). Both ends of the range are pinned.
+
+def test_stats_dialog_displays_and_carries_out_of_range_stats(character, qapp):
+    # regression pin: MAXHP 2000000 and SPEED 9999999 are values the file layer accepts and
+    # the model carries (HP clamps to MAXHP, a Long Rest restores to it); the old 999999 cap
+    # displayed them as 999999 and rewrote them on any edit
+    character.stats['MAXHP'] = 2000000
+    character.cstats['MAXHP'] = 2000000
+    character.stats['SPEED'] = 9999999
+    character.cstats['SPEED'] = 9999999
+    dialog = StatsDialog(character)
+    assert dialog.maxhp.value() == 2000000  # displayed, not clamped
+    assert dialog.speed.value() == 9999999
+    dialog.get_data()  # the edit flow's apply
+    assert character.stats['MAXHP'] == 2000000 and character.cstats['MAXHP'] == 2000000
+    assert character.stats['SPEED'] == 9999999 and character.cstats['SPEED'] == 9999999
+
+def test_stats_dialog_displays_and_carries_negative_stats(character, qapp):
+    # the minimum side of the same pin: a negative score is not meaningful 5e, but the file
+    # layer accepts it, the model carries and displays it (statmod computes it,
+    # refresh_displays paints 'STR: -5 (-8)'), and the old minimum=0 silently rewrote it to
+    # 0 on any edit - the same silent-clamp shape as the top end
+    character.stats['STR'] = -5
+    character.cstats['STR'] = -5
+    character.stats['SPEED'] = -5
+    character.cstats['SPEED'] = -5
+    dialog = StatsDialog(character)
+    assert dialog.abscores['STR'].value() == -5
+    assert dialog.speed.value() == -5
+    dialog.get_data()
+    assert character.stats['STR'] == -5 and character.cstats['STR'] == -5
+    assert character.stats['SPEED'] == -5 and character.cstats['SPEED'] == -5
+
 # --- the info popup: bounded and scrollable for very long descriptions ---
 
 def test_popup_spawn_bounds_a_very_long_description(qapp):

@@ -18,9 +18,18 @@ class StatsDialog(QDialog5e):
         LRLayout.addLayout(formLayoutR)
         self.name=QLineEdit(text=self.c.name)
         self.class_name=QLineEdit(text=self.c.class_name)
-        self.maxhp=NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats['MAXHP'])
-        self.speed=NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats['SPEED'])
-        self.abscores={i:NoWheelSpinBox(minimum=0,maximum=999999,value=self.c.stats[i]) for i in [*ABILITY_SCORES,'PRO']}
+        #signed int32 range on purpose, not a generous-looking 0-999999 cap: the file layer
+        #accepts any integer for these keys, the model gives out-of-range values real meaning
+        #(HP clamps to MAXHP, a Long Rest restores to it, statmod computes negative modifiers,
+        #refresh_displays paints them), and get_data's delta math would silently rewrite a
+        #value the spinbox could not carry the moment ANY field was edited and accepted - the
+        #same silent-clamp bug class the HP dialogs (d7309d4) and the equipment dialog (7e1f7c3)
+        #were uncapped for. So the dialog displays and carries every value a hand-edited sheet
+        #can hold; Qt spinboxes are int32, so the range stops there, exactly like the quantity
+        #and equipment spinboxes.
+        self.maxhp=NoWheelSpinBox(minimum=-2147483648,maximum=2147483647,value=self.c.stats['MAXHP'])
+        self.speed=NoWheelSpinBox(minimum=-2147483648,maximum=2147483647,value=self.c.stats['SPEED'])
+        self.abscores={i:NoWheelSpinBox(minimum=-2147483648,maximum=2147483647,value=self.c.stats[i]) for i in [*ABILITY_SCORES,'PRO']}
         self.savethrows={i:QCheckBox() for i in ABILITY_SCORES}
         for i in ABILITY_SCORES:
             if i in self.c.savethrows: self.savethrows[i].setChecked(True)

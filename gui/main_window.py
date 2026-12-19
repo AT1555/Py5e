@@ -422,6 +422,14 @@ class DisplayDialog(QDialog5e):
         #fontsize (the value the session actually paints with), not the current
         #app font - a loaded sheet may differ from the app default until it is
         #shown, and the dialog must round-trip what the sheet carries
+        #the 1..200 bound is a deliberate UI sanity bound, recorded here so it is not
+        #re-flagged as a silent-clamp miss: font size is a display preference, not game data,
+        #and the stats spinboxes' uncap (7e1f7c3) does not reach it. The load path carries any
+        #int and renders a hand-edited out-of-bound fontsize as written (apply_theme and
+        #glyph_paths consume it directly), so the cap only ever binds THIS dialog - accepted
+        #residual: editing Display Options on a sheet whose hand-edited fontsize sits outside
+        #1..200 rewrites it to the bound. The cap never protected the load path from an absurd
+        #fontsize; it only ever clamped the dialog.
         self.fontsize=NoWheelSpinBox(minimum=1,maximum=200)
         self.fontsize.setValue(c.fontsize)
         formLayout=QFormLayout()
