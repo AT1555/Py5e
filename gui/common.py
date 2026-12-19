@@ -153,8 +153,11 @@ class QDialog5e(QDialog):
         icon=QIcon(get_logo())
         self.setWindowIcon(icon)
     def validate_name(self,message='No name provided.'):
-        #shared name check for the entity dialogs; returns True if the name is usable
-        if len(self.name.text())<1:
+        #shared name check for the entity dialogs; returns True if the name is usable.
+        #The check looks at the STRIPPED text because that is what get_data saves:
+        #a name of only spaces used to pass (its raw length is nonzero) and save as
+        #'' - an entity with no name at all
+        if len(self.name.text().strip())<1:
             QMessageBox.warning(self,'Invalid Name',message)
             return False
         return True

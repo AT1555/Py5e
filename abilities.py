@@ -207,7 +207,11 @@ class AbilityDialog(QDialog5e):
             if oldAbility.spellslot: self.spellslot.setChecked(True)
     def verify_data(self):
         if not self.validate_name(): return
-        if self.spellslot.isChecked() and self.name.text()[0] not in [str(i) for i in range(10)]:
+        #the first-character check looks at the STRIPPED text because that is what
+        #get_data saves: ' 3 Fire Bolt' saves as '3 Fire Bolt', a valid spell-slot
+        #name - the raw-text check rejected it (validate_name has already refused a
+        #whitespace-only name, so strip()[0] cannot index an empty string)
+        if self.spellslot.isChecked() and self.name.text().strip()[0] not in [str(i) for i in range(10)]:
             QMessageBox.warning(self,'Invalid Name','The first character of a Spell Slot name must start with [0-9] to assign an appropriate level.')
             return
         if len(self.maxuse.text().strip())>0:

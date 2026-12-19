@@ -38,6 +38,16 @@ def test_validate_name_custom_message(qapp):
     assert mock_warn.call_args[0][2] == 'No display name provided.'
 
 
+def test_validate_name_whitespace_only_returns_false(character, qapp):
+    # a name of only spaces must not pass: get_data strips every name, so a
+    # whitespace-only name would save as '' - an entity with no name at all
+    dialog = FeatureDialog(character)
+    dialog.name.setText('   ')
+    with mock.patch('gui.common.QMessageBox.warning') as mock_warn:
+        assert dialog.validate_name() is False
+    mock_warn.assert_called_once()
+
+
 def test_feature_dialog_populates_from_object(character, qapp):
     feat = Feature({'name': 'Test Feature', 'mods': ['AC:3'], 'text': 'Some description'}, character)
     dialog = FeatureDialog(character, feat)
@@ -97,6 +107,31 @@ def test_ability_dialog_accepts_zero_a_plain_count_and_a_named_maximum(character
         warn.assert_not_called()
         accept.assert_called_once()
         assert dialog.get_data()['max'] == value  # every form round-trips exactly as typed
+
+
+def test_spell_slot_name_check_looks_at_the_stripped_name(character, qapp):
+    # the saved name is the stripped one (get_data), so the first-character check
+    # must look at the stripped text too: ' 3 Fire Bolt' saves as '3 Fire Bolt',
+    # a valid spell-slot name - the raw-text check rejected it
+    dialog = AbilityDialog(character)
+    dialog.name.setText(' 3 Fire Bolt')
+    dialog.spellslot.setChecked(True)
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_not_called()
+    accept.assert_called_once()
+    assert dialog.get_data()['name'] == '3 Fire Bolt'
+
+
+def test_whitespace_only_spell_slot_name_is_rejected(character, qapp):
+    # validate_name refuses a whitespace-only name before the digit check runs
+    dialog = AbilityDialog(character)
+    dialog.name.setText('   ')
+    dialog.spellslot.setChecked(True)
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    accept.assert_not_called()
+    warn.assert_called_once()
 
 
 # --- spell lookup pre-fill (regression: a lookup renamed/removed upstream used to
