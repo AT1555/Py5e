@@ -289,7 +289,8 @@ hitdamage = [
     1,
     "1d4+1",
 ]
-scaling = "STR"
+tohit_scaling = "STR"
+damage_scaling = "STR"
 prof = true
 equipped = true
 text = "+3 AC. The spiked boss doubles as an improvised weapon: +1 to hit and 1d4+1 damage."
@@ -304,7 +305,8 @@ hitdamage = [
     3,
     "1d8+3",
 ]
-scaling = "STR"
+tohit_scaling = "STR"
+damage_scaling = "STR"
 prof = true
 equipped = true
 text = "+2 Strength while equipped. As a proficient weapon, its to-hit bonus includes your proficiency bonus and your Strength modifier."
@@ -317,7 +319,8 @@ hitdamage = [
     0,
     "1d4",
 ]
-scaling = "DEX"
+tohit_scaling = "DEX"
+damage_scaling = "DEX"
 prof = false
 equipped = false
 text = "A finesse dagger you have not trained with: the to-hit bonus omits your proficiency bonus, and this character's low Dexterity makes that visible."

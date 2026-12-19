@@ -143,18 +143,22 @@ def test_a_type_less_equip_row_stays_legal(tmp_path):
 
 def test_the_writer_emits_type_appropriate_equip_keys(tmp_path):
     #a weapon never carries armor keys, an armor never carries weapon keys: the file
-    #shows exactly the fields the category defines
+    #shows exactly the fields the category defines. The legacy single 'scaling' key
+    #is read for the migration seed but never written: a hand-edited document
+    #carrying it loses it on save (the model's own scaling keys replace it)
     out=str(tmp_path/'typed.5e')
     sheetfile.save(out,_doc(equips=[
-        {'name':'Longsword','type':'weapon','mods':['STR:+1'],'hitdamage':[1,'1d8'],'scaling':'STR','prof':True,'equipped':False,'text':''},
+        {'name':'Longsword','type':'weapon','mods':['STR:+1'],'hitdamage':[1,'1d8'],'scaling':'STR','tohit_scaling':'STR','damage_scaling':'DEX','prof':True,'equipped':False,'text':''},
         {'name':'Plate','type':'armor','mods':[],'baseac':18,'maxdex':None,'equipped':False,'text':''},
         {'name':'Rope','type':'other','mods':[],'equipped':False,'text':''},
     ]))
     loaded=sheetfile.load(out)['equips']
-    assert loaded[0]['hitdamage']==[1,'1d8'] and loaded[0]['prof'] is True and loaded[0]['scaling']=='STR'
+    assert loaded[0]['hitdamage']==[1,'1d8'] and loaded[0]['prof'] is True
+    assert loaded[0]['tohit_scaling']=='STR' and loaded[0]['damage_scaling']=='DEX'
+    assert 'scaling' not in loaded[0]  # the legacy key is never written
     assert 'baseac' not in loaded[0] and 'maxdex' not in loaded[0]
     assert loaded[1]['baseac']==18
-    assert 'hitdamage' not in loaded[1] and 'prof' not in loaded[1] and 'scaling' not in loaded[1]
+    assert 'hitdamage' not in loaded[1] and 'prof' not in loaded[1] and 'tohit_scaling' not in loaded[1]
     assert 'maxdex' not in loaded[1]  # uncapped: omitted (TOML has no null)
     assert loaded[2]=={'name':'Rope','type':'other','mods':[],'equipped':False,'text':''}  # the bare other
 
@@ -193,6 +197,7 @@ def test_gold_key_in_a_toml_sheet_is_ignored(tmp_path):
     ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nhitdamage = [1, 2]','hitdamage'), #the damage part must be a string
     ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\ntype = 5','type'), #the category must be a string
     ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nbaseac = "16"','baseac'), #Base AC must be an integer
+    ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\ntohit_scaling = 5','tohit_scaling'), #the scaling stat must be a string
     ('[character]\nname = "x"\n\n[[spell]]\nname = "y"\nlevel = "first"','level'),
 ])
 def test_bad_typed_values_are_reported_by_key(tmp_path,body,fragment):

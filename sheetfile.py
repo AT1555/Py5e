@@ -20,15 +20,17 @@ THE CANONICAL DOCUMENT - the shape load() returns and save() consumes:
                     it and the TOML reader does not accept it - a gold key in a
                     hand-edited TOML sheet is ignored like any other unknown key)
     abilities:     [{name, max, remaining, rest, spellslot, text}]
-    equips:        [{name, type, mods, hitdamage, scaling, prof, baseac, maxdex,
-                     equipped, text}]
+    equips:        [{name, type, mods, hitdamage, tohit_scaling, damage_scaling,
+                     prof, baseac, maxdex, equipped, text}]
                    #type: 'weapon' | 'armor' | 'other' (utilities.EQUIP_TYPES). Rows
                    #that predate the key - legacy .5e sheets and pre-category TOML -
                    #carry no type and are inferred by Equipment.load exactly as before
                    #(a maxdex row becomes armor with its AC mods folded into baseac).
                    #The writer emits type-appropriate keys only: weapons carry
-                   #hitdamage/scaling/prof, armors carry baseac/maxdex, and 'scaling'
-                   #is read for the migration seed but never written
+                   #hitdamage/tohit_scaling/damage_scaling/prof, armors carry
+                   #baseac/maxdex. The legacy single 'scaling' key is read for the
+                   #migration seed (Equipment.load seeds both scaling keys from it when
+                   #both are absent) but never written
     spells:        [{name, lookup, level, prep, text}]
     features:      [{name, mods, text}]
     items:         [{name, quantity, text}]
@@ -51,8 +53,9 @@ AbilityDialog's omitted 'remaining' are deliberate - an edit keeps those.
 Feature/Item dialogs emit every key, so absence there only ever arises on a
 hand-edited file at construction, where the __init__ default applies.
 save() writes the type-appropriate keys for each equipment row (weapons carry
-hitdamage/scaling/prof, armors carry baseac and maxdex, which is omitted while
-uncapped - TOML has no null); the booleans are real TOML bools and the colors
+hitdamage/tohit_scaling/damage_scaling/prof, armors carry baseac and maxdex,
+which is omitted while uncapped - TOML has no null); the booleans are real
+TOML bools and the colors
 validated [r,g,b] lists. Text carries real newlines - the legacy backslash
 encoding is unwrapped at the legacy boundary and never reaches the document.
 
@@ -303,7 +306,7 @@ def _load_character(raw):
     return out
 
 _ABILITY_SPEC = {'name': str, 'max': 'int|str', 'remaining': int, 'rest': str, 'spellslot': bool, 'text': str}
-_EQUIP_SPEC = {'name': str, 'type': str, 'mods': list, 'hitdamage': 'pair', 'scaling': str, 'prof': bool, 'baseac': int, 'maxdex': int, 'equipped': bool, 'text': str}
+_EQUIP_SPEC = {'name': str, 'type': str, 'mods': list, 'hitdamage': 'pair', 'tohit_scaling': str, 'damage_scaling': str, 'scaling': str, 'prof': bool, 'baseac': int, 'maxdex': int, 'equipped': bool, 'text': str} # 'scaling' is read for the migration seed only (Equipment.load folds it into tohit_scaling/damage_scaling when both are absent) and never written
 _SPELL_SPEC = {'name': str, 'lookup': str, 'level': int, 'prep': bool, 'text': str}
 _FEATURE_SPEC = {'name': str, 'mods': list, 'text': str}
 _ITEM_SPEC = {'name': str, 'quantity': int, 'text': str}
@@ -399,7 +402,7 @@ _CHAR_TABLE_DEFAULTS = {'name': '', 'class': '', 'hp': 0, 'maxhp': 0, 'temphp': 
                         'skill_display': DEFAULT_SKILL_DISPLAY}
 
 _ENTITY_TABLE_ORDER = {'ability': ('name', 'max', 'remaining', 'rest', 'spellslot', 'text'),
-                       'equip': ('name', 'type', 'mods', 'hitdamage', 'scaling', 'prof', 'baseac', 'maxdex', 'equipped', 'text'),
+                       'equip': ('name', 'type', 'mods', 'hitdamage', 'tohit_scaling', 'damage_scaling', 'prof', 'baseac', 'maxdex', 'equipped', 'text'), # 'scaling' is deliberately absent: read for the migration seed, never written
                        'spell': ('name', 'lookup', 'level', 'prep', 'text'),
                        'feature': ('name', 'mods', 'text'),
                        'item': ('name', 'quantity', 'text'),

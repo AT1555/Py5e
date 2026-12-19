@@ -424,13 +424,15 @@ def test_load_without_mods_clears_them(character):
     assert character.cstats['STR']==10
 
 def test_load_resets_hitdamage_scaling_and_text_when_absent(character):
-    e=Equipment({'name':'Axe','hitdamage': [1, '1d6'],'scaling':'STR','text':'sharp'},character)
+    e=Equipment({'name':'Axe','hitdamage': [1, '1d6'],'tohit_scaling':'STR','damage_scaling':'STR','text':'sharp'},character)
     assert e.hitdamage==[1,'1d6']
-    assert e.scaling=='STR'
+    assert e.tohit_scaling=='STR'
+    assert e.damage_scaling=='STR'
     assert e.text=='sharp'
-    e.load({'name':'Axe'}) #to-hit/scaling/description fields cleared
+    e.load({'name':'Axe','type':'weapon'}) #to-hit/scaling/description fields cleared
     assert e.hitdamage==[0,'0']
-    assert e.scaling=='no'
+    assert e.tohit_scaling=='no'
+    assert e.damage_scaling=='no'
     assert e.text==''
     assert e.description=='(No Description)'
 
@@ -463,13 +465,14 @@ def test_load_without_equipped_key_keeps_equipped_state(character):
 def test_full_field_weapon_loads_every_field(character):
     #the canonical document carries every field typed: all of them survive load
     #(the save -> file -> load round trip is covered by the TOML round-trip tests)
-    d={'name':'Full Blade','type':'weapon','mods':['STR:+2'],'hitdamage':[1,'1d6+1'],'scaling':'STR','prof':True,'equipped':True,'text':'desc'}
+    d={'name':'Full Blade','type':'weapon','mods':['STR:+2'],'hitdamage':[1,'1d6+1'],'tohit_scaling':'STR','damage_scaling':'DEX','prof':True,'equipped':True,'text':'desc'}
     e=Equipment(d,character)
     assert e.name=='Full Blade'
     assert e.type=='weapon'
     assert e.mods==[['STR',2]]
     assert e.hitdamage==[1,'1d6+1']
-    assert e.scaling=='STR'
+    assert e.tohit_scaling=='STR'
+    assert e.damage_scaling=='DEX'
     assert e.prof is True
     assert e.equipped is True
     assert e.text=='desc'
@@ -531,7 +534,7 @@ def _stub_equip_dialog(monkeypatch, result, data):
 
 def _make_weapon(c):
     """A STR-scaling, proficient longsword on a shown (gui-built) character."""
-    weapon = Equipment({'name': 'Longsword', 'hitdamage': [1, '1d8'], 'scaling': 'STR', 'prof': True}, c)
+    weapon = Equipment({'name': 'Longsword', 'type': 'weapon', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'STR', 'damage_scaling': 'STR', 'prof': True}, c)
     c.equiplist.append(weapon)
     weapon.show()
     c.update()
@@ -782,7 +785,7 @@ def test_info_button_text_and_toggle_glyph_format(character):
     c = character
     c.show()
     c.cstats['STR'] = 16  # statmod +3
-    e = Equipment({'name': 'Flame Tongue', 'mods': ['STR:+2'], 'hitdamage': [1, '1d8+1'], 'scaling': 'STR', 'prof': True}, c)
+    e = Equipment({'name': 'Flame Tongue', 'mods': ['STR:+2'], 'hitdamage': [1, '1d8+1'], 'tohit_scaling': 'STR', 'damage_scaling': 'STR', 'prof': True}, c)
     c.equiplist.append(e)
     e.show()
     c.update()
@@ -801,33 +804,42 @@ def test_info_button_text_and_toggle_glyph_format(character):
     assert plain.gui.infoButton.text() == 'Rope'
 
 
-def test_refresh_display_to_hit_covers_every_branch(character):
+def test_refresh_display_covers_every_branch(character):
     #characterization lock for the to-hit/damage construction: refresh_display builds
-    #the string from two independent contributions (PROF adds +PRO to to-hit; a scaling
-    #stat adds +statmod to to-hit AND appends {statmod:+d} to the damage). This pins
-    #the exact info-button string for all four prof x scaling branches plus the
-    #no-damage case, so collapsing those branches is provably behavior-preserving.
-    #STR 16 -> statmod +3; PRO set to 2 so the proficient branch is distinguishable
-    #from the non-proficient one (with PRO 0 the two would coincide).
+    #the string from independent contributions - PROF and the TO-HIT scaling add to the
+    #to-hit, the DAMAGE scaling alone appends {statmod:+d} to the damage - and the two
+    #scalings are independent of each other (each names one ability or none). This
+    #pins the exact info-button string for every branch, so collapsing them is
+    #provably behavior-changing.
+    #STR 16 -> statmod +3; DEX 14 -> statmod +2 (a different ability, so mixed
+    #scaling is distinguishable); PRO set to 2 so the proficient branch is
+    #distinguishable from the non-proficient one (with PRO 0 the two would coincide).
     c = character
     c.show()
     c.cstats['STR'] = 16  # statmod +3
+    c.cstats['DEX'] = 14  # statmod +2
     c.cstats['PRO'] = 2
     cases = [
-        #proficient + scaling: to-hit = base + PRO + statmod; damage suffix = statmod
-        (Equipment({'name': 'ProfScaling', 'hitdamage': [1, '1d8'], 'scaling': 'STR', 'prof': True}, c),
-         'ProfScaling, To Hit:+6, 1d8+3'),
-        #proficient + no scaling: to-hit = base + PRO; no damage suffix
-        (Equipment({'name': 'ProfNoScaling', 'hitdamage': [1, '1d8'], 'scaling': 'no', 'prof': True}, c),
-         'ProfNoScaling, To Hit:+3, 1d8'),
-        #non-proficient + scaling: to-hit = base + statmod; damage suffix = statmod
-        (Equipment({'name': 'NoProfScaling', 'hitdamage': [1, '1d8'], 'scaling': 'STR', 'prof': False}, c),
-         'NoProfScaling, To Hit:+4, 1d8+3'),
+        #proficient + both scalings: to-hit = base + PRO + statmod; damage suffix = statmod
+        (Equipment({'name': 'ProfBoth', 'type': 'weapon', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'STR', 'damage_scaling': 'STR', 'prof': True}, c),
+         'ProfBoth, To Hit:+6, 1d8+3'),
+        #proficient + to-hit scaling only: the damage gets no suffix
+        (Equipment({'name': 'ProfToHitOnly', 'type': 'weapon', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'STR', 'damage_scaling': 'no', 'prof': True}, c),
+         'ProfToHitOnly, To Hit:+6, 1d8'),
+        #proficient + damage scaling only: to-hit gets no modifier, the damage does
+        (Equipment({'name': 'ProfDamageOnly', 'type': 'weapon', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'no', 'damage_scaling': 'STR', 'prof': True}, c),
+         'ProfDamageOnly, To Hit:+3, 1d8+3'),
+        #non-proficient + both: to-hit = base + statmod; damage suffix = statmod
+        (Equipment({'name': 'NoProfBoth', 'type': 'weapon', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'STR', 'damage_scaling': 'STR', 'prof': False}, c),
+         'NoProfBoth, To Hit:+4, 1d8+3'),
+        #mixed abilities: to-hit scales STR (+3), damage scales DEX (+2)
+        (Equipment({'name': 'MixedScaling', 'type': 'weapon', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'STR', 'damage_scaling': 'DEX', 'prof': True}, c),
+         'MixedScaling, To Hit:+6, 1d8+2'),
         #non-proficient + no scaling: to-hit = base; no damage suffix
-        (Equipment({'name': 'NoProfNoScaling', 'hitdamage': [1, '1d8'], 'scaling': 'no', 'prof': False}, c),
+        (Equipment({'name': 'NoProfNoScaling', 'type': 'weapon', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'no', 'damage_scaling': 'no', 'prof': False}, c),
          'NoProfNoScaling, To Hit:+1, 1d8'),
         #no damage (hitdamage defaults to [0,'0']): no to-hit section at all
-        (Equipment({'name': 'NoDamage', 'scaling': 'STR', 'prof': True}, c),
+        (Equipment({'name': 'NoDamage', 'type': 'weapon', 'tohit_scaling': 'STR', 'damage_scaling': 'STR', 'prof': True}, c),
          'NoDamage'),
     ]
     for e, _ in cases:
@@ -849,7 +861,7 @@ def test_mixed_case_scaling_displays_without_crash(character):
     c.show()
     c.cstats['STR'] = 16  # statmod +3
     c.cstats['PRO'] = 2
-    e = Equipment({'name': 'Odd Case', 'hitdamage': [1, '1d8'], 'scaling': 'Str', 'prof': True}, c)
+    e = Equipment({'name': 'Odd Case', 'type': 'weapon', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'Str', 'damage_scaling': 'sTR', 'prof': True}, c)
     c.equiplist.append(e)
     e.show()
     c.update()
@@ -868,33 +880,57 @@ def test_mixed_case_scaling_displays_without_crash(character):
 
 def test_load_canonicalizes_mixed_case_scaling(character):
     # a valid ability score is stored uppercase, whatever case the file carries
-    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'dex'}, character).scaling == 'DEX'
-    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'Str'}, character).scaling == 'STR'
-    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'DEX'}, character).scaling == 'DEX'  # canonical: a no-op
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'tohit_scaling': 'dex'}, character).tohit_scaling == 'DEX'
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'damage_scaling': 'Str'}, character).damage_scaling == 'STR'
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'tohit_scaling': 'DEX', 'damage_scaling': 'CON'}, character).tohit_scaling == 'DEX'  # canonical: a no-op
     # anything that is not a valid score stays exactly as written: 'no' is the
     # canonical none-value, '' and typos are untouched (a typo does nothing at
     # runtime, and erasing hand-written text is worse than keeping it)
-    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'no'}, character).scaling == 'no'
-    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': ''}, character).scaling == ''
-    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'strnegth'}, character).scaling == 'strnegth'
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'tohit_scaling': 'no'}, character).tohit_scaling == 'no'
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'damage_scaling': ''}, character).damage_scaling == ''
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'tohit_scaling': 'strnegth'}, character).tohit_scaling == 'strnegth'
+
+def test_legacy_scaling_seeds_both_keys(character):
+    # the migration: a row with the single legacy 'scaling' key and neither new key
+    # seeds BOTH from it, so an old weapon scales exactly as before
+    e = Equipment({'name': 'Longbow', 'hitdamage': [1, '1d8'], 'scaling': 'dex'}, character)
+    assert e.tohit_scaling == 'DEX'
+    assert e.damage_scaling == 'DEX'
+
+def test_new_keys_win_over_legacy_scaling(character):
+    # a row carrying either new key postdates the split: the legacy key is ignored,
+    # and an absent new key means 'no' - the dialog omits a cleared combo, and that
+    # must not resurrect the legacy key's value
+    e = Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'STR', 'tohit_scaling': 'DEX', 'damage_scaling': 'no'}, character)
+    assert e.tohit_scaling == 'DEX'
+    assert e.damage_scaling == 'no'
+    half = Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'STR', 'tohit_scaling': 'DEX'}, character)
+    assert half.tohit_scaling == 'DEX'
+    assert half.damage_scaling == 'no'  # absent, post-split: 'no', not the legacy value
 
 def test_edit_roundtrip_preserves_mixed_case_scaling(character):
-    # the regression pin: the real dialog must display, carry, and reload the stat
-    e = Equipment({'name': 'Longbow', 'hitdamage': [1, '1d8'], 'scaling': 'dex'}, character)
+    # the regression pin: the real dialog must display, carry, and reload both stats
+    e = Equipment({'name': 'Longbow', 'hitdamage': [1, '1d8'], 'tohit_scaling': 'dex', 'damage_scaling': 'con'}, character)
     dialog = EquipDialog(character, e)
-    assert dialog.scaling.currentText() == 'DEX'  # the combo can now display the canonical form
-    assert dialog.get_data()['scaling'] == 'DEX'
-    e.load(dialog.get_data())  # the edit flow's reload: the stat survives
-    assert e.scaling == 'DEX'
+    assert dialog.tohit_scaling.currentText() == 'DEX'  # the combos can display the canonical form
+    assert dialog.damage_scaling.currentText() == 'CON'
+    assert dialog.get_data()['tohit_scaling'] == 'DEX'
+    assert dialog.get_data()['damage_scaling'] == 'CON'
+    e.load(dialog.get_data())  # the edit flow's reload: both stats survive
+    assert e.tohit_scaling == 'DEX'
+    assert e.damage_scaling == 'CON'
 
 def test_save_writes_canonical_scaling(character):
-    # the self-heal: the next save writes the canonical form, so a hand-edited
-    # 'dex' is gone from the file after one save
-    e = Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'dex'}, character)
-    assert e.save()['scaling'] == 'DEX'
+    # the self-heal: the next save writes the canonical form under the new keys, so
+    # a hand-edited 'dex' is gone from the file after one save - and the legacy
+    # 'scaling' key is never written again
+    e = Equipment({'name': 'Longbow', 'type': 'weapon', 'tohit_scaling': 'dex'}, character)
+    saved = e.save()
+    assert saved['tohit_scaling'] == 'DEX'
+    assert 'scaling' not in saved
 
 def test_edit_roundtrip_preserves_unknown_scaling(character):
-    # regression pin: a hand-written scaling the combo does not offer survives an
+    # regression pin: a hand-written scaling the combos do not offer survives an
     # accepted edit. Equipment.load keeps unknown values exactly as written ('a typo
     # does nothing at runtime, and erasing hand-written text is worse than keeping
     # it'), but the dialog could not display them: setCurrentText matched nothing,
@@ -902,29 +938,34 @@ def test_edit_roundtrip_preserves_unknown_scaling(character):
     # on any edit - even a name-only one. The dialog now keeps the value listed and
     # selected (the treatment SpellDialog gives a lookup missing from the spell
     # database), so the edit round-trip honors the same rule the loader does.
-    e = Equipment({'name': 'Odd Blade', 'type': 'weapon', 'scaling': 'weird-stat'}, character)
+    e = Equipment({'name': 'Odd Blade', 'type': 'weapon', 'tohit_scaling': 'weird-stat', 'damage_scaling': 'odd-damage'}, character)
     dialog = EquipDialog(character, e)
-    assert dialog.scaling.currentText() == 'weird-stat'  # listed and selected, not dropped
-    assert dialog.get_data()['scaling'] == 'weird-stat'  # carried through the edit
+    assert dialog.tohit_scaling.currentText() == 'weird-stat'  # listed and selected, not dropped
+    assert dialog.damage_scaling.currentText() == 'odd-damage'
+    assert dialog.get_data()['tohit_scaling'] == 'weird-stat'  # carried through the edit
+    assert dialog.get_data()['damage_scaling'] == 'odd-damage'
     e.load(dialog.get_data())
-    assert e.scaling == 'weird-stat'  # and restored by the edit flow's reload
+    assert e.tohit_scaling == 'weird-stat'  # and restored by the edit flow's reload
+    assert e.damage_scaling == 'odd-damage'
 
 def test_edit_roundtrip_of_the_none_scalings_is_unchanged(character):
     # the two none-values keep today's behavior: 'no' is the canonical none-value
-    # (the combo starts empty and the key is omitted), and '' still normalizes to
+    # (the combos start empty and the keys are omitted), and '' still normalizes to
     # 'no' through an edit - both mean 'no scaling', and neither is hand-written
     # text worth preserving
-    no = Equipment({'name': 'A', 'scaling': 'no'}, character)
+    no = Equipment({'name': 'A', 'type': 'weapon', 'tohit_scaling': 'no', 'damage_scaling': 'no'}, character)
     d_no = EquipDialog(character, no)
-    assert d_no.scaling.currentText() == ''
-    assert 'scaling' not in d_no.get_data()
-    empty = Equipment({'name': 'B', 'scaling': ''}, character)
+    assert d_no.tohit_scaling.currentText() == ''
+    assert d_no.damage_scaling.currentText() == ''
+    assert 'tohit_scaling' not in d_no.get_data() and 'damage_scaling' not in d_no.get_data()
+    empty = Equipment({'name': 'B', 'type': 'weapon', 'tohit_scaling': '', 'damage_scaling': ''}, character)
     d_empty = EquipDialog(character, empty)
-    assert d_empty.scaling.currentText() == ''
-    assert 'scaling' not in d_empty.get_data()
-    reloaded = Equipment({'name': 'B', 'scaling': ''}, character)
+    assert d_empty.tohit_scaling.currentText() == ''
+    assert d_empty.damage_scaling.currentText() == ''
+    reloaded = Equipment({'name': 'B', 'type': 'weapon', 'tohit_scaling': '', 'damage_scaling': ''}, character)
     reloaded.load(d_empty.get_data())
-    assert reloaded.scaling == 'no'
+    assert reloaded.tohit_scaling == 'no'
+    assert reloaded.damage_scaling == 'no'
 
 def test_save_formats_mods_with_explicit_signs(character):
     # the write side of the MODS contract: save() emits 'KEY:+VAL' strings with the

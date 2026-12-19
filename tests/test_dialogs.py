@@ -331,7 +331,7 @@ def test_equip_dialog_shows_only_the_selected_types_rows(character):
     #isHidden() reflects the widget's own visibility state (the never-shown dialog's
     #ancestors make plain isVisible() False for everything)
     dialog = EquipDialog(character)
-    weapon_rows = [dialog.tohit, dialog.scaling, dialog.prof]
+    weapon_rows = [dialog.tohit, dialog.tohit_scaling, dialog.damage_scaling, dialog.prof]
     armor_rows = [dialog.baseac, dialog.maxdexcheck, dialog.maxdex]
     assert not any(w.isHidden() for w in weapon_rows)
     assert all(w.isHidden() for w in armor_rows)
@@ -401,11 +401,12 @@ def test_equip_dialog_prefills_per_type(character):
     assert dialog.maxdexcheck.isChecked() and dialog.maxdex.value() == 0
     assert dialog.tohit.text() == ''  # weapon fields stay empty for an armor
     assert not dialog.prof.isChecked()
-    weapon = Equipment({'name': 'Longsword', 'type': 'weapon', 'hitdamage': [1, '1d8+3'], 'scaling': 'STR', 'prof': True}, character)
+    weapon = Equipment({'name': 'Longsword', 'type': 'weapon', 'hitdamage': [1, '1d8+3'], 'tohit_scaling': 'STR', 'damage_scaling': 'DEX', 'prof': True}, character)
     dialog = EquipDialog(character, weapon)
     assert dialog.type.currentText() == 'Weapon'
     assert dialog.tohit.text() == '1/1d8+3'
-    assert dialog.scaling.currentText() == 'STR'
+    assert dialog.tohit_scaling.currentText() == 'STR'
+    assert dialog.damage_scaling.currentText() == 'DEX'  # the two scalings are independent
     assert dialog.prof.isChecked()
     assert dialog.baseac.value() == 10  # armor fields at their defaults for a weapon
     assert not dialog.maxdexcheck.isChecked()
