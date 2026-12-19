@@ -5,7 +5,7 @@ Test Character - a reference sheet that doubles as a live example of Py5e's trac
 - Dynamic maximums: Bardic Inspiration (d10) uses CHA, Athletic Surge uses the Athletics skill bonus, and Heroic Luck uses the proficiency bonus; they refresh when the underlying value changes.
 - Stacked maximums: base 25 HP, plus Tough (+10) and the Amulet of Vitality (+5) while worn. A Long Rest restores to the boosted maximum.
 - Rests: Long Rest returns LR and SR abilities and clears Temp HP. Short Rest returns SR abilities. Next Day returns Day abilities.
-- Equipment: every item is a weapon, armor, or other. Armor replaces your base AC and caps your Dexterity bonus (only one may be worn at a time); weapons carry to-hit/damage and scaling; everything else grants flat bonuses. Equip and unequip with the checkbox button.
+- Equipment: every item is a weapon, armor, or other. Armor replaces your base AC and caps your Dexterity bonus (only one may be worn at a time); weapons carry to-hit/damage with independent ability scaling; everything else grants flat bonuses. Equip and unequip with the checkbox button.
 - Casting stats: Save DC is driven by both INT and WIS and Spell Attack by CHA - each ability score in use gets its own labeled entry in the Spells header, and flat DC/SAB bonuses from equipment or features stack into every value.
 - Right-click any ability, equipment, feature, item, or spell to Edit, Delete, or Move Up/Down.
 """

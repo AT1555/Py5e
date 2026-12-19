@@ -289,8 +289,8 @@ def test_capped_rows_without_ac_mods_become_base_ac_10_armors(character):
     assert c.cstats['AC'] == 12  # 10 + min(5, 2): the cap binds
     cap.disable()
     assert c.cstats['AC'] == 15  # 10 + 5: no armor, the base returns
-    #the same rule compounds for a stat-bonus item carrying a cap: the ring raises DEX,
-    #which raises the excess the cap holds back
+    #the cap binds the same way for an armor carrying only a stat bonus: the ring
+    #raises DEX, which raises what the cap holds back
     ring = Equipment({'name': 'Ring of the Cap', 'mods': ['DEX:+4'], 'maxdex': 2}, c)
     c.equiplist.append(ring)
     ring.enable()

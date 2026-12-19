@@ -311,7 +311,7 @@ def test_equip_dialog_accepts_the_standard_to_hit_damage_format(character):
 def test_equip_dialog_edit_roundtrip_keeps_an_untouched_weapon_valid(character):
     # the prefill writes 'ToHit/Damage' in the slash format the field validates,
     # so accepting an edit with the weapon's hit/damage untouched still validates
-    weapon = Equipment({'name': 'Longsword', 'hitdamage': [1, '1d8+3'], 'scaling': 'STR', 'prof': True}, character)
+    weapon = Equipment({'name': 'Longsword', 'type': 'weapon', 'hitdamage': [1, '1d8+3'], 'tohit_scaling': 'STR', 'damage_scaling': 'STR', 'prof': True}, character)
     dialog = EquipDialog(character, weapon)
     assert dialog.tohit.text() == '1/1d8+3'
     with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
