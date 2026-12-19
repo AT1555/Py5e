@@ -854,6 +854,35 @@ def test_add_temp_hp_zero_is_ignored(character, monkeypatch):
     c.gui.mainPage.add_temp_hp()
     assert c.stats['TEMPHP'] == 5
 
+# --- the input dialogs' bounds: QInputDialog.getInt's defaults are min=-99/max=99,
+# --- which silently clamped entries like an 18d6 breath weapon hit (up to 108).
+# --- Every test above monkeypatches getInt away, so the kwargs the handlers pass
+# --- are the only observable of the fix - they are pinned here.
+
+def test_damage_dialog_asks_for_the_full_int32_range(character, monkeypatch):
+    seen = {}
+    def fake_get_int(*args, **kwargs):
+        seen.update(kwargs)
+        return (0, True)  # a zero entry changes nothing: the call is all we're pinning
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', fake_get_int)
+    c = character
+    c.show()
+    c.gui.mainPage.damage()
+    assert seen['minValue'] == -2147483648
+    assert seen['maxValue'] == 2147483647
+
+def test_temp_hp_dialog_asks_for_the_full_int32_range(character, monkeypatch):
+    seen = {}
+    def fake_get_int(*args, **kwargs):
+        seen.update(kwargs)
+        return (0, True)
+    monkeypatch.setattr('gui.main_page.QInputDialog.getInt', fake_get_int)
+    c = character
+    c.show()
+    c.gui.mainPage.add_temp_hp()
+    assert seen['minValue'] == 0  # no negative temp HP: a grant is never a debt
+    assert seen['maxValue'] == 2147483647
+
 # ---------------- window lifecycle: closing a sheet destroys it ----------------
 
 def test_closing_a_sheet_window_destroys_its_widgets(qapp):

@@ -131,7 +131,11 @@ class MainPage(QWidget):
                 self.cStatsLayout.addWidget(self.displayStats[skill[0]])
         self.cStatsLayout.addStretch()
     def damage(self):
-        value,ok=QInputDialog.getInt(self,'Input','Enter HP Change:')
+        #the full int32 range on purpose: QInputDialog's defaults are min=-99/max=99,
+        #and a single hit or heal can exceed 99 (an 18d6 breath weapon rolls up to
+        #108) - the dialog silently clamped the entry instead. The cascade clamps HP
+        #to [0, MAXHP], so the wide range is safe
+        value,ok=QInputDialog.getInt(self,'Input','Enter HP Change:',minValue=-2147483648,maxValue=2147483647)
         if not ok: return #canceling the dialog returns value=None, which would crash the comparisons below
         if value<0:
             if abs(value)<self.c.stats['TEMPHP']: self.c.stats['TEMPHP']+=value
@@ -143,7 +147,10 @@ class MainPage(QWidget):
             self.c.stats['HP']+=value
             self.c.update()
     def add_temp_hp(self):
-        value,ok=QInputDialog.getInt(self,'Input','Enter Temp HP:',minValue=0)
+        #the same int32 range the quantity spin boxes use on the max: QInputDialog's
+        #default cap of 99 silently clamped larger grants (the min stays 0 - no
+        #negative temp HP: a grant is never a debt)
+        value,ok=QInputDialog.getInt(self,'Input','Enter Temp HP:',minValue=0,maxValue=2147483647)
         if not ok: return #canceling the dialog returns value=None, which would crash the comparison below
         if value>0:
             self.c.stats['TEMPHP']=max(self.c.stats['TEMPHP'],value) #5e: temp HP never stacks - you keep the old pool or the new grant, so take the better of the two instead of overwriting (a smaller grant must not shrink the pool)
