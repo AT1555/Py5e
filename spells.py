@@ -4,7 +4,8 @@ from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox, pin_width_to_he
 from utilities import numsuffix, valid_spell_level, app_dir
 from spelltext import render_entries, level_school_to_full, time_to_full, range_to_full, components_to_full, duration_to_full
 from crashlog import write_crash
-from PySide6.QtWidgets import QPushButton, QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox, QTextEdit
+from PySide6.QtWidgets import QPushButton, QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox, QTextEdit, QCompleter, QMessageBox
+from PySide6.QtCore import Qt
 
 _spells_cache=None #process-lifetime cache: parse the 5e.tools JSON once per launch instead of once per select screen/character. The app never changes directory, and any new downloads finish before the first load, so the cache stays valid.
 
@@ -190,6 +191,20 @@ class SpellDialog(QDialog5e):
         self.name=QLineEdit()
         self.lookup=QComboBox()
         self.lookup.addItems(['']+sorted(masterspellsdict))
+        #searchable lookup: the combo is editable with a completer over the combo's
+        #own model (so the orphaned-lookup insertItem below is searchable too),
+        #matching anywhere in the name, case-insensitively - among 1,000+ entries,
+        #prefix-jump alone is hopeless. Free typing is validated at accept
+        #(verify_data): a lookup that is neither '' nor an exact database name (or
+        #the preserved orphaned one) is refused, so the closed set Spell.load
+        #resolves against never widens
+        self.lookup.setEditable(True)
+        completer=QCompleter(self.lookup)
+        completer.setModel(self.lookup.model())
+        completer.setFilterMode(Qt.MatchContains)
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        self.lookup.setCompleter(completer)
+        self.allowed_lookups=set(masterspellsdict) #the exact-match validation set for verify_data ('' is always allowed)
         self.level=NoWheelSpinBox(minimum=0,maximum=9,value=0)
         self.description=QTextEdit()
         formLayout.addRow('Display Name:',self.name)
@@ -206,11 +221,21 @@ class SpellDialog(QDialog5e):
                 #LOOKUP and drop the spell's description link on the next save. If the database
                 #ever provides the name again, the link re-resolves on load.
                 self.lookup.insertItem(0,oldSpell.lookup)
+                self.allowed_lookups.add(oldSpell.lookup) #the preserved orphan stays a valid value
             self.lookup.setCurrentText(oldSpell.lookup)
             self.level.setValue(oldSpell.level) #pre-fill the level: for custom spells (no lookup) the dialog's level is what gets saved, so a blank field would reset the spell to a cantrip on every edit
             self.description.setPlainText(oldSpell.text) #setPlainText, not setText: literal text, never rich text (markup would be reinterpreted and written back by get_data). real newlines: no decoding needed
     def verify_data(self):
         if not self.validate_name('No display name provided.'): return
+        #free typing must not widen the closed set: Spell.load resolves the lookup
+        #by exact name against the database, so a typo'd lookup would save a broken
+        #description link ('description unavailable' on every open) - refuse it the
+        #same way the other dialogs refuse malformed input. '' is always allowed:
+        #it is the no-lookup choice the list's first entry offers
+        lookup=self.lookup.currentText()
+        if lookup and lookup not in self.allowed_lookups:
+            QMessageBox.warning(self,'Unknown Lookup Spell',f'"{lookup}" is not a spell in the database. Choose one from the list, or clear the field for no lookup.')
+            return
         self.accept()
     def get_data(self):
         #canonical document shape; 'prep' is deliberately absent so an edit keeps the spell's prepared state

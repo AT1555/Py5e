@@ -6,6 +6,7 @@ dialog's expertise/proficiency pairing.
 from unittest import mock
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QScrollArea
 
 from abilities import Ability, AbilityDialog
@@ -163,6 +164,68 @@ def test_spell_dialog_resolvable_lookup_still_selected(character, qapp):
     dialog = SpellDialog(spells, spell)
     assert dialog.lookup.currentText() == name
     assert dialog.get_data()['lookup'] == name
+
+# --- searchable lookup (the combo is editable with a contains-matching completer;
+# --- free typing is validated at accept so the closed set Spell.load resolves
+# --- against never widens)
+
+def test_spell_dialog_lookup_is_editable_and_searchable(character, qapp):
+    # among 1,000+ entries, prefix-jump alone is hopeless: the completer matches
+    # anywhere in the name, case-insensitively (Qt's MatchContains semantics).
+    # PySide6 does not bind the string overload of complete(), so the wiring is
+    # pinned instead: editable, a completer in MatchContains/CaseInsensitive mode,
+    # and reading the combo's OWN model - so the orphaned-lookup insertItem above
+    # the dialog's construction is searchable too
+    dialog = SpellDialog({'Fire Bolt': {'level': 1}, 'Magic Missile': {'level': 1}}, None)
+    assert dialog.lookup.isEditable()
+    completer = dialog.lookup.completer()
+    assert completer is not None
+    assert completer.filterMode() == Qt.MatchContains
+    assert completer.caseSensitivity() == Qt.CaseInsensitive
+    assert completer.model() is dialog.lookup.model()
+
+def test_spell_dialog_accepts_a_typed_database_lookup(character, qapp):
+    dialog = SpellDialog({'Fire Bolt': {'level': 1}}, None)
+    dialog.name.setText('Custom')
+    dialog.lookup.setCurrentText('Fire Bolt')
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_not_called()
+    accept.assert_called_once()
+    assert dialog.get_data()['lookup'] == 'Fire Bolt'
+
+def test_spell_dialog_refuses_a_typed_lookup_that_is_not_a_spell(character, qapp):
+    # a typo'd lookup would save a broken description link (Spell.load falls back
+    # to 'description unavailable' on every open), so the dialog refuses it
+    dialog = SpellDialog({'Fire Bolt': {'level': 1}}, None)
+    dialog.name.setText('Custom')
+    dialog.lookup.setCurrentText('Fire Bol')
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    accept.assert_not_called()
+    warn.assert_called_once()
+
+def test_spell_dialog_typed_empty_lookup_is_allowed(character, qapp):
+    # '' is the no-lookup choice the list's first entry offers: never refused
+    dialog = SpellDialog({'Fire Bolt': {'level': 1}}, None)
+    dialog.name.setText('Custom')
+    dialog.lookup.setCurrentText('')
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_not_called()
+    accept.assert_called_once()
+    assert dialog.get_data()['lookup'] == ''
+
+def test_spell_dialog_preserved_orphan_passes_validation(character, qapp):
+    # the orphaned lookup preserved for an unrelated edit stays a valid value:
+    # refusing it would make the spell uneditable without dropping its link
+    spell = Spell({'name': 'Custom', 'lookup': 'A Spell That No Longer Exists', 'level': 3}, character)
+    dialog = SpellDialog({}, spell)
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_not_called()
+    accept.assert_called_once()
+    assert dialog.get_data()['lookup'] == 'A Spell That No Longer Exists'
 
 # --- regression: a hand-written REST value the combo does not offer (Ability.load
 # --- keeps unknown rest types exactly as written; the file layer types REST as str)
