@@ -289,6 +289,26 @@ def test_spell_download_skips_index_entries_that_are_not_plain_filenames(monkeyp
     contexts = ' '.join(str(entry) for entry in crashlog)
     assert 'evil.json' in contexts and 'dir.json' in contexts #both bad entries are recorded
 
+def test_spell_download_skips_index_entries_that_are_not_strings(monkeypatch, tmp_path):
+    #a non-string value (5, null, a list, an object) would make sorted(sources.values())
+    #raise TypeError before _valid_spell_filename could skip it, aborting the whole run
+    #with zero files downloaded: the healthy entry must still come through, and each bad
+    #value is crashlogged and skipped, exactly like a malformed filename is
+    app = tmp_path / 'app'
+    monkeypatch.setattr(update, 'app_dir', lambda: app)
+    crashlog = []
+    monkeypatch.setattr(update, 'write_crash', lambda *args: crashlog.append(args))
+    index = json.dumps({'phb': 'spells-phb.json', 'num': 5, 'nul': None, 'lst': ['spells-xphb.json'], 'obj': {'name': 'x'}})
+    session = _PoisonSession(index, {'spells-phb.json': '{"spell": []}', 'spells-xphb.json': '{"spell": []}'})
+    message = download_spells(session=session)
+    speldir = app / '5etools_spells'
+    assert (speldir / 'spells-phb.json').exists() #the healthy entry still downloads
+    assert not (speldir / 'spells-xphb.json').exists() #a list value is never searched for a filename: it is skipped whole
+    assert not list(app.rglob('*.part'))
+    contexts = ' '.join(str(entry) for entry in crashlog)
+    assert 'num' in contexts and 'nul' in contexts and 'lst' in contexts and 'obj' in contexts #each bad value is recorded by its key
+    assert message == '1 5e.tools spells repositories downloaded. '
+
 @pytest.mark.parametrize('name,expected', [
     ('spells-phb.json', True),
     ('spells-xphb.json', True),

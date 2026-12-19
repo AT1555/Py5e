@@ -266,7 +266,15 @@ def download_spells(force=False, session=None, budget=None, cancel=None, progres
     resp.raise_for_status() #an HTTP error page is not JSON: fail with the status instead of a confusing JSONDecodeError in the crashlog
     sources=json.loads(resp.text)
     if not isinstance(sources, dict): raise UpdateError('the spell index is not a JSON object') #a crafted or broken index fails with a named error instead of an AttributeError from .values()
-    names=sorted(sources.values())
+    #a non-string value would make sorted() raise TypeError before the loop's
+    #_valid_spell_filename skip could run, aborting every download on one bad entry:
+    #non-string entries are crashlogged and skipped here, exactly like malformed
+    #filenames are inside the loop (one bad entry does not abort the rest)
+    names=[]
+    for key, value in sources.items():
+        if isinstance(value, str): names.append(value)
+        else: write_crash(f'update worker - spell index ({key!r})', None, UpdateError(f'index entry is not a string (got {type(value).__name__}); skipped'))
+    names=sorted(names)
     total=len(names)
     for i, name in enumerate(names):
         check_limits()
