@@ -199,14 +199,24 @@ def sheet_colors(filepath):
     except (UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError, TypeError):
         pass #not TOML: fall through to the legacy scan
     if _is_legacy(raw):
+        #decode from the bytes already read - the same bytes the format detection
+        #saw, so the scan cannot observe a file changed between two reads, and no
+        #second open is needed. The line split reproduces text-mode universal
+        #newlines exactly (\r\n and \r become \n, split on \n), so the lines come
+        #out identical to what file iteration gave (splitlines() would NOT do: it
+        #also splits on characters like NEL and the line/paragraph separators).
+        #_is_legacy has already proven the bytes decode as one of the two
+        #encodings, so the fallback always lands; the old OSError case is gone
+        #with the file handle.
         for encoding in ['utf-8-sig', 'cp1252']: #utf-8-sig: a BOM'd legacy sheet decodes without hiding its first line
             try:
-                with open(filepath, 'r', encoding=encoding) as f:
-                    for line in f:
-                        if line.startswith('COLOR') and '=' in line: bg = parse_color(line.split('=', 1)[1], bg)
-                        elif line.startswith('FONTCOLOR') and '=' in line: font = parse_color(line.split('=', 1)[1], font)
-                break
-            except (UnicodeDecodeError, OSError): pass #non-utf-8 or unreadable sheet: keep what was collected
+                text = raw.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+            for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
+                if line.startswith('COLOR') and '=' in line: bg = parse_color(line.split('=', 1)[1], bg)
+                elif line.startswith('FONTCOLOR') and '=' in line: font = parse_color(line.split('=', 1)[1], font)
+            break
     return [bg, font]
 
 def _is_legacy(raw):

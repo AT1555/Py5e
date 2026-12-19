@@ -516,6 +516,49 @@ def test_sheet_colors_bommed_legacy_is_unchanged(tmp_path):
     with open(bommed,'wb') as f: f.write(BOM+raw)
     assert sheet_colors(bommed)==sheet_colors(plain)
 
+def test_sheet_colors_legacy_crlf_scans_identically(tmp_path):
+    #characterization pin: the legacy color scan reads the sheet in text mode, so the
+    #universal-newline translation makes a CRLF-terminated sheet scan identically to its
+    #LF twin. The single-read rework must keep exactly that: it replaces the file read
+    #with a decode of the bytes already in memory plus a line split, and the split has
+    #to reproduce universal newlines exactly (a naive splitlines() also splits on
+    #characters like NEL or the line/paragraph separators, and could change which
+    #fragment a COLOR line lands in)
+    lf=tmp_path/'lf.5e'
+    lf.write_bytes(b'%%CHARACTER\nCOLOR=210,215,220\nFONTCOLOR=50,0,100\n')
+    crlf=tmp_path/'crlf.5e'
+    crlf.write_bytes(b'%%CHARACTER\r\nCOLOR=210,215,220\r\nFONTCOLOR=50,0,100\r\n')
+    assert sheet_colors(str(crlf))==sheet_colors(str(lf))==[[210,215,220],[50,0,100]]
+
+def test_sheet_colors_from_a_cp1252_legacy_sheet(tmp_path):
+    #characterization pin: a legacy sheet that is not valid UTF-8 falls back to cp1252
+    #(the encoding fallback loop) and its colors are still found. The single-read rework
+    #decodes from the in-memory bytes instead of reopening the file; the fallback order
+    #and the result must not change
+    p=tmp_path/'c.5e'
+    p.write_bytes('%%CHARACTER\nNAME=caf\xe9\nCOLOR=1,2,3\n'.encode('cp1252')) #0xE9 is 'é' in cp1252, invalid UTF-8 standalone
+    assert sheet_colors(str(p))==[[1,2,3],[0,0,0]] #no FONTCOLOR line: the font stays the default
+
+def test_sheet_colors_legacy_cr_only_line_endings_scan_identically(tmp_path):
+    #characterization pin: text-mode file reading translates lone \r (old-Mac line
+    #endings) to newlines too, so such a sheet's colors were found before the rework;
+    #the decode-from-raw line split must reproduce that exactly
+    lf=tmp_path/'lf.5e'
+    lf.write_bytes(b'%%CHARACTER\nCOLOR=1,2,3\nFONTCOLOR=4,5,6\n')
+    cr=tmp_path/'cr.5e'
+    cr.write_bytes(b'%%CHARACTER\rCOLOR=1,2,3\rFONTCOLOR=4,5,6\r')
+    assert sheet_colors(str(cr))==sheet_colors(str(lf))==[[1,2,3],[4,5,6]]
+
+def test_sheet_colors_line_splitting_is_universal_newlines_only(tmp_path):
+    #boundary pin for the line-split contract: a line counts only when it literally
+    #starts with COLOR/FONTCOLOR, and 'line' means universal newlines (\n, \r\n, \r) -
+    #nothing else. A \u2028-prefixed line does NOT start with COLOR, so its color is
+    #not found; str.splitlines() would split on \u2028 and find it, which is exactly
+    #the behavior change this rework must not introduce
+    p=tmp_path/'c.5e'
+    p.write_bytes('%%CHARACTER\n\u2028COLOR=1,2,3\n'.encode('utf-8'))
+    assert sheet_colors(str(p))==[[236,230,220],[0,0,0]]
+
 def test_save_never_writes_a_bom(tmp_path):
     #the reader tolerates a BOM; the writer never emits one: the canonical bytes of a
     #saved sheet start with its first key, not the byte order mark
