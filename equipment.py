@@ -1,11 +1,13 @@
-from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
+from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox, QLabel
 from gui.common import ContextWidget, QDialog5e, NoWheelSpinBox, pin_width_to_height
-from utilities import statmod, parse_mods, format_mods, parse_mod_entry, ABILITY_SCORES, NO_DESCRIPTION
+from utilities import statmod, parse_mods, format_mods, parse_mod_entry, ABILITY_SCORES, EQUIP_TYPES, NO_DESCRIPTION
 
 class Equipment():
     def __init__(self,equipdict,c):
         self.c=c
         self.mods=[]
+        self.type='other' #the category (utilities.EQUIP_TYPES); load() overwrites it - explicit key or inference
+        self.baseac=10 #armor-only: the AC the worn armor provides in place of the 10 + DEX base
         self.hitdamage=[0,'0'] #one consistent shape: [to-hit int, damage string]; '0' damage means "no weapon"
         self.scaling='no' 
         self.equipped=False
@@ -21,20 +23,58 @@ class Equipment():
         #the __init__ defaults, so file loading is unaffected. 'equipped' is the exception -
         #the edit flow manages equip state itself and never emits the key.
         self.name=equipdict.get('name','?')
+        #the category: an explicit closed-set value (the file boundary rejects anything
+        #else), or inferred for rows that predate the key - legacy .5e sheets and
+        #pre-category TOML sheets. The inference is exactly behavior-preserving: a capped
+        #item (maxdex set) becomes armor with its AC mods folded into Base AC (the legacy
+        #Plate's AC:+8 -> baseac 18, the same total), a weapon (nonzero damage) stays a
+        #weapon with its AC mods flat, and everything else is 'other' (flat AC mods -
+        #identical AC, since light armor and +AC rings were indistinguishable from generic
+        #gear in the legacy data anyway).
+        raw_type=equipdict.get('type')
+        if raw_type is None:
+            if equipdict.get('maxdex') is not None: self.type='armor'
+            elif str(equipdict.get('hitdamage',[0,'0'])[1])!='0': self.type='weapon'
+            else: self.type='other'
+        elif raw_type in EQUIP_TYPES:
+            self.type=raw_type
+        else:
+            raise ValueError(f"equipment '{self.name}': {raw_type!r} is not an equipment type (valid: {', '.join(EQUIP_TYPES)})")
         self.mods=parse_mods(equipdict.get('mods',[]), self.c.modKeys, f"equipment '{self.name}'")
-        self.hitdamage=equipdict.get('hitdamage',[0,'0'])
-        #a valid ability score is stored canonical - uppercase, the form the dialog's
-        #combo offers and refresh_display looks up. A hand-edited 'dex' worked at
-        #runtime (refresh_display normalizes case) but was silently reset to 'no' on
-        #the first accepted edit: the combo cannot display 'dex', so get_data omitted
-        #the key and this default overwrote it. Unknown values stay exactly as
-        #written - they do nothing at runtime, and erasing hand-written text is worse
-        #than keeping it; 'no', '' and anything unrecognized are untouched by the
-        #membership check.
-        scaling=equipdict.get('scaling','no')
-        self.scaling=scaling.upper() if scaling.upper() in ABILITY_SCORES else scaling
-        self.prof=bool(equipdict.get('prof',False))
-        self.maxdex=equipdict.get('maxdex')
+        #armor AC comes from its Base AC alone: any AC mods are folded in here (baseac
+        #defaults to 10, so a legacy armor's '10 + AC mods' becomes the same total) and
+        #dropped from the item's mods. The dialog refuses AC bonuses on armor, so the
+        #fold only ever fires on legacy/hand-edited rows - and makes them lossless.
+        if self.type=='armor':
+            self.baseac=equipdict.get('baseac',10)+sum(mod[1] for mod in self.mods if mod[0]=='AC')
+            self.mods=[mod for mod in self.mods if mod[0]!='AC']
+        else:
+            self.baseac=10 #armor-only key: a non-armor row ignores it, so re-categorizing
+                           #through the dialog clears it on the next save (self-healing)
+        #weapon-only fields: the hitdamage pair, proficiency, and the scaling stat. A
+        #non-weapon row leaves them at their defaults, so re-categorizing an item in the
+        #dialog clears the keys it no longer applies to on the next save.
+        self.hitdamage=[0,'0']
+        self.scaling='no'
+        self.prof=False
+        if self.type=='weapon':
+            self.hitdamage=equipdict.get('hitdamage',[0,'0'])
+            #a valid ability score is stored canonical - uppercase, the form the dialog's
+            #combo offers and refresh_display looks up. A hand-edited 'dex' worked at
+            #runtime (refresh_display normalizes case) but was silently reset to 'no' on
+            #the first accepted edit: the combo cannot display 'dex', so get_data omitted
+            #the key and this default overwrote it. Unknown values stay exactly as
+            #written - they do nothing at runtime, and erasing hand-written text is worse
+            #than keeping it; 'no', '' and anything unrecognized are untouched by the
+            #membership check.
+            scaling=equipdict.get('scaling','no')
+            self.scaling=scaling.upper() if scaling.upper() in ABILITY_SCORES else scaling
+            self.prof=bool(equipdict.get('prof',False))
+        #armor-only: the DEX cap. None = uncapped (light), 0 = no DEX at all (heavy),
+        #n = capped at +n (medium; a negative DEX mod still penalizes, exactly as the
+        #old reclaim model). Non-armor rows ignore the key (self-healing, like baseac).
+        self.maxdex=None
+        if self.type=='armor': self.maxdex=equipdict.get('maxdex')
         if 'equipped' in equipdict: self.equipped=bool(equipdict['equipped'])
         if 'text' in equipdict: self.text=equipdict['text']
         else: self.text='' #absent means cleared: the edit dialog omits fields the user emptied
@@ -46,17 +86,23 @@ class Equipment():
         if self.equipped: self.enable(refresh=False)
     def refresh_display(self):
         #the display half of the refresh: rebuild this item's info button (name, mods,
-        #to-hit/damage derived from the CURRENT cstats - the scaling stat and PRO) and
-        #the equip glyph. Character.update() calls this for every item in the equiplist
-        #on every update, so a stat change from anywhere (character edit, feature,
-        #equip toggle) can never leave a weapon's to-hit stale. Never calls back into
-        #the character, so it cannot recurse; no-ops while the widget doesn't exist yet
-        #(mid-load), where the old code built display strings that were thrown away.
+        #and - for armor its Base AC and DEX cap, for weapons the to-hit/damage derived
+        #from the CURRENT cstats - the scaling stat and PRO) and the equip glyph.
+        #Character.update() calls this for every item in the equiplist on every update,
+        #so a stat change from anywhere (character edit, feature, equip toggle) can never
+        #leave a weapon's to-hit stale. Never calls back into the character, so it cannot
+        #recurse; no-ops while the widget doesn't exist yet (mid-load), where the old code
+        #built display strings that were thrown away.
         if self.gui is None: return
         tempstring=f"{self.name}"
         for mod in self.mods:
             if mod[1]!=0: tempstring+=f", {mod[1]:+d} {mod[0]}"
-        if str(self.hitdamage[1])!='0':
+        if self.type=='armor':
+            #the item's own share of the sheet's single derived AC number: its Base AC
+            #and its DEX cap (an uncapped armor - maxdex None - shows nothing extra)
+            tempstring+=f", Base AC {self.baseac}"
+            if self.maxdex is not None: tempstring+=f", Max DEX {self.maxdex:+d}"
+        elif str(self.hitdamage[1])!='0':
             #to-hit = base + PRO (if proficient) + scaling modifier (if the weapon
             #scales with an ability); the damage suffix is the scaling modifier itself.
             #The two contributions are independent and additive, so adding them once
@@ -79,6 +125,13 @@ class Equipment():
         self.gui.infoButton.setText(tempstring)
     def enable(self,refresh=True):
         self.equipped=True
+        if self.type=='armor':
+            #only one armor may be worn: equipping a second silently unequips any other
+            #equipped armor (the strip is silent - the single cascade below settles
+            #everything, keeping the cascade economy)
+            for other in self.c.equiplist:
+                if other is not self and other.equipped and other.type=='armor':
+                    other.disable(refresh=False)
         self.c.apply_mods(self.mods, +1) #the AC-skip rule lives in Character.apply_mods
         #refresh=False: the edit flow applies/strips mods silently and runs its single
         #cascade at the end (see EquipWidget.edit) - cascading between strip and
@@ -88,21 +141,6 @@ class Equipment():
         self.equipped=False
         self.c.apply_mods(self.mods, -1) #the AC-skip rule lives in Character.apply_mods
         if refresh: self.c.update() #see enable(): refresh=False defers the cascade to the edit flow's single final pass
-    def ac_contribution(self,dexmod):
-        #this item's net effect on the sheet's AC, as a pure function of (mods, maxdex,
-        #DEX modifier): its AC mods in full, minus the part of the sheet's global DEX
-        #portion that this item's cap reclaims. The sheet counts the DEX modifier once
-        #for the whole character (Character.recompute_ac); heavy armor (maxdex 0) reclaims
-        #all of it - DEX never counts toward AC, bonus or penalty - while a capped armor
-        #reclaims only the excess over its cap, and an uncapped item reclaims nothing.
-        #Nothing is stored on the item, so the contribution can never go stale.
-        if not self.equipped: return 0
-        total=0
-        for mod in self.mods:
-            if mod[0]=='AC': total+=mod[1]
-        if self.maxdex is None: return total
-        if self.maxdex==0: return total-dexmod
-        return total-max(0,dexmod-self.maxdex)
     def toggle(self):
         if self.equipped: self.disable()            
         else: self.enable()
@@ -114,8 +152,19 @@ class Equipment():
         self.c.equiplist.remove(self)
         self.c.mark_dirty() #deletion is saved data: mark modified even when no cascade runs
     def save(self):
-        #canonical document shape (see sheetfile.py): hitdamage as one consistent [int, str] pair
-        return {'name':self.name,'mods':format_mods(self.mods),'hitdamage':[int(self.hitdamage[0]),str(self.hitdamage[1])],'scaling':self.scaling,'prof':self.prof,'maxdex':self.maxdex,'equipped':self.equipped,'text':self.text}
+        #canonical document shape (see sheetfile.py): the type-appropriate keys only, so
+        #a saved weapon never carries armor keys and a saved armor never carries weapon
+        #keys. hitdamage as one consistent [int, str] pair; maxdex None is omitted by the
+        #writer while an armor is uncapped (TOML has no null)
+        out={'name':self.name,'type':self.type,'mods':format_mods(self.mods),'equipped':self.equipped,'text':self.text}
+        if self.type=='weapon':
+            out['hitdamage']=[int(self.hitdamage[0]),str(self.hitdamage[1])]
+            out['scaling']=self.scaling
+            out['prof']=self.prof
+        elif self.type=='armor':
+            out['baseac']=self.baseac
+            out['maxdex']=self.maxdex
+        return out
 
 class EquipWidget(ContextWidget):
     def __init__(self,entity):
@@ -162,7 +211,11 @@ class EquipDialog(QDialog5e):
         self.setLayout(mainLayout)
         formLayout=QFormLayout()
         self.name=QLineEdit()
+        self.type=QComboBox() #utilities.EQUIP_TYPES, in order: the category drives which rows show and which keys get_data emits
+        self.type.addItems([t.capitalize() for t in EQUIP_TYPES])
         self.bonuses=QLineEdit()
+        self.baseac=NoWheelSpinBox() #armor: the AC the worn armor provides in place of the 10 + DEX base
+        self.baseac.setValue(10) #the model's armor default: a fresh armor starts at 10, not the spinbox's 0
         self.maxdex=NoWheelSpinBox()
         self.maxdexcheck=QCheckBox()
         self.tohit=QLineEdit()
@@ -171,35 +224,66 @@ class EquipDialog(QDialog5e):
         self.scaling.addItems(['',*ABILITY_SCORES])
         self.prof=QCheckBox()
         self.description=QTextEdit()
-        formLayout.addRow('Name:',self.name)
-        formLayout.addRow('Bonuses (e.g. AC:3, STR:2):',self.bonuses)
-        formLayout.addRow('Limits Max DEX Mod?',self.maxdexcheck)
-        formLayout.addRow('Maximum DEX Mod:',self.maxdex)
-        formLayout.addRow('To Hit/Damage (e.g. 1/1d6+1):',self.tohit)
-        formLayout.addRow('Scaling:',self.scaling)
-        formLayout.addRow('Proficient?',self.prof)
-        formLayout.addRow('Description:',self.description)
+        #rows are grouped so the Type combo can show/hide them: the armor rows (Base AC,
+        #DEX cap) and the weapon rows (to-hit/damage, scaling, proficiency); name, type,
+        #bonuses, and description belong to every type. Explicit label widgets (not the
+        #string-label addRow form) so each row's label hides together with its field.
+        self._armor_rows=[]
+        self._weapon_rows=[]
+        def add_row(label_text,widget,group=None):
+            label=QLabel(label_text)
+            formLayout.addRow(label,widget)
+            if group=='armor': self._armor_rows.append((label,widget))
+            elif group=='weapon': self._weapon_rows.append((label,widget))
+        add_row('Name:',self.name)
+        add_row('Type:',self.type)
+        add_row('Bonuses (e.g. AC:3, STR:2):',self.bonuses)
+        add_row('Base AC:',self.baseac,group='armor')
+        add_row('Limits Max DEX Mod?',self.maxdexcheck,group='armor')
+        add_row('Maximum DEX Mod:',self.maxdex,group='armor')
+        add_row('To Hit/Damage (e.g. 1/1d6+1):',self.tohit,group='weapon')
+        add_row('Scaling:',self.scaling,group='weapon')
+        add_row('Proficient?',self.prof,group='weapon')
+        add_row('Description:',self.description)
         mainLayout.addLayout(formLayout)
         self.add_button_box(mainLayout)
+        self.type.currentTextChanged.connect(self._apply_type_visibility)
+        self._apply_type_visibility()
         if oldEquip is not None:
+            self.type.setCurrentText(oldEquip.type.capitalize()) #a legacy item's inferred category
             self.name.setText(oldEquip.name)
             if len(oldEquip.mods)>0: self.bonuses.setText(', '.join([f'{i[0]}:{i[1]:+d}' for i in oldEquip.mods]))
-            if oldEquip.maxdex is not None: 
-                self.maxdexcheck.setChecked(True)
-                self.maxdex.setValue(oldEquip.maxdex)
-            if str(oldEquip.hitdamage[1])!='0': self.tohit.setText(f'{oldEquip.hitdamage[0]}/{oldEquip.hitdamage[1]}') #slash-separated, the format this field validates (a space here made untouched fields fail validation on edit)
-            if oldEquip.scaling!='no':
-                if oldEquip.scaling and oldEquip.scaling not in ABILITY_SCORES:
-                    #a hand-written value the combo does not offer (Equipment.load
-                    #keeps unknown scalings exactly as written): keep it listed and
-                    #selected, so accepting an unrelated edit cannot silently erase
-                    #it - the treatment SpellDialog gives a lookup missing from the
-                    #spell database. Without this, setCurrentText matches nothing,
-                    #get_data omits the key, and load's default resets it to 'no'.
-                    self.scaling.insertItem(0,oldEquip.scaling)
-                self.scaling.setCurrentText(oldEquip.scaling)
-            if oldEquip.prof: self.prof.setChecked(True)
+            if oldEquip.type=='armor':
+                self.baseac.setValue(oldEquip.baseac)
+                if oldEquip.maxdex is not None: 
+                    self.maxdexcheck.setChecked(True)
+                    self.maxdex.setValue(oldEquip.maxdex)
+            if oldEquip.type=='weapon':
+                if str(oldEquip.hitdamage[1])!='0': self.tohit.setText(f'{oldEquip.hitdamage[0]}/{oldEquip.hitdamage[1]}') #slash-separated, the format this field validates (a space here made untouched fields fail validation on edit)
+                if oldEquip.scaling!='no':
+                    if oldEquip.scaling and oldEquip.scaling not in ABILITY_SCORES:
+                        #a hand-written value the combo does not offer (Equipment.load
+                        #keeps unknown scalings exactly as written): keep it listed and
+                        #selected, so accepting an unrelated edit cannot silently erase
+                        #it - the treatment SpellDialog gives a lookup missing from the
+                        #spell database. Without this, setCurrentText matches nothing,
+                        #get_data omits the key, and load's default resets it to 'no'.
+                        self.scaling.insertItem(0,oldEquip.scaling)
+                    self.scaling.setCurrentText(oldEquip.scaling)
+                if oldEquip.prof: self.prof.setChecked(True)
             self.description.setPlainText(oldEquip.text) #the saved field, never .description: the display field's '(No Description)' placeholder would round-trip into the sheet on any edit; setPlainText, not setText: literal text, never rich text (markup would be reinterpreted and written back by get_data)
+    def _apply_type_visibility(self,*_):
+        #show the rows belonging to the selected type and hide the rest: armor rows for
+        #armor, weapon rows for weapon, none for other (the shared rows stay)
+        current=self.type.currentText().lower()
+        for label,widget in self._armor_rows:
+            visible=(current=='armor')
+            label.setVisible(visible)
+            widget.setVisible(visible)
+        for label,widget in self._weapon_rows:
+            visible=(current=='weapon')
+            label.setVisible(visible)
+            widget.setVisible(visible)
     def verify_data(self):
         if not self.validate_name(): return
         if len(self.bonuses.text().strip())>0:
@@ -213,7 +297,14 @@ class EquipDialog(QDialog5e):
                 QMessageBox.warning(self,'Invalid Bonus Syntax',f'Invalid Bonus Syntax. {exc}')
                 return
             if not self.validate_bonus_keys(temp): return
-        if len(self.tohit.text().strip())>0:
+            #armor AC comes from its Base AC value: an AC bonus on an armor would be
+            #silently folded into the Base AC on the next load (Equipment.load), so
+            #refuse it here instead - the user means the armor's total AC, which is
+            #exactly what the Base AC field is for
+            if self.type.currentText().lower()=='armor' and any(mod[0]=='AC' for mod in temp):
+                QMessageBox.warning(self,'Armor Uses Base AC',"Armor AC comes from its Base AC value - AC bonuses do not apply to armor. Enter the armor's total AC as its Base AC instead.")
+                return
+        if self.type.currentText().lower()=='weapon' and len(self.tohit.text().strip())>0:
             tohitparts=self.tohit.text().strip().split('/')
             try:
                 #exactly two parts: the field is one ToHit/damage pair, and a
@@ -232,12 +323,18 @@ class EquipDialog(QDialog5e):
         else: self.tohitparts=None
         self.accept()
     def get_data(self):
-        #canonical document shape; absent keys mean "cleared" (see Equipment.load)
-        outdict={'name':self.name.text().strip()}
-        if self.tohitparts is not None: outdict['hitdamage']=list(self.tohitparts) #use the validated pair instead of re-parsing the field
+        #canonical document shape; type-appropriate keys only, absent keys mean
+        #"cleared" (see Equipment.load): a re-categorized item drops the keys its new
+        #type does not apply to, so the next load resets them to their defaults
+        equip_type=self.type.currentText().lower()
+        outdict={'name':self.name.text().strip(),'type':equip_type}
         if len(self.bonuses.text().strip())>0: outdict['mods']=[mod.strip() for mod in self.bonuses.text().split(',')]
-        outdict['prof']=self.prof.isChecked()
-        if self.maxdexcheck.isChecked(): outdict['maxdex']=self.maxdex.value()
-        if self.scaling.currentText()!='': outdict['scaling']=self.scaling.currentText()
+        if equip_type=='weapon':
+            if self.tohitparts is not None: outdict['hitdamage']=list(self.tohitparts) #use the validated pair instead of re-parsing the field
+            outdict['prof']=self.prof.isChecked()
+            if self.scaling.currentText()!='': outdict['scaling']=self.scaling.currentText()
+        elif equip_type=='armor':
+            outdict['baseac']=self.baseac.value()
+            if self.maxdexcheck.isChecked(): outdict['maxdex']=self.maxdex.value()
         if self.description.toPlainText().strip()!='': outdict['text']=self.description.toPlainText().strip()
         return outdict

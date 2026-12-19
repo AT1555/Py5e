@@ -152,7 +152,7 @@ _ADD_CASES = [
      {'name': 'Heroic Fortune', 'max': '3', 'rest': 'LR', 'spellslot': False, 'text': ''},
      'abilitylist', 'Heroic Fortune'),
     ('Equipment...', 'gui.main_window.EquipDialog',
-     {'name': 'Longsword', 'mods': ['STR:+1'], 'text': ''},
+     {'name': 'Longsword', 'type': 'weapon', 'mods': ['STR:+1'], 'text': ''},
      'equiplist', 'Longsword'),
     ('Feature...', 'gui.main_window.FeatureDialog',
      {'name': 'Lucky', 'mods': [], 'text': ''},

@@ -1,9 +1,11 @@
-"""Tests for Equipment stat/AC mutation (enable/disable/maxdex, and the derived-AC model:
-Character.recompute_ac() with Equipment.ac_contribution()) and the reset semantics of
-load(): absent data keys mean "cleared", so editing an item can actually remove its
-mods, cap, weapon stats, proficiency, and description. Also the canonical scaling
-storage: a valid ability score is stored uppercase at load, so a hand-edited mixed-case
-value survives an edit round-trip instead of being erased by it."""
+"""Tests for Equipment stat/AC mutation (enable/disable, the equipment categories and
+the derived-AC model: Character.recompute_ac() with armor Base AC + DEX caps), the reset
+semantics of load(): absent data keys mean "cleared", so editing an item can actually
+remove its mods, cap, weapon stats, proficiency, and description. Also the canonical
+scaling storage: a valid ability score is stored uppercase at load, so a hand-edited
+mixed-case value survives an edit round-trip instead of being erased by it."""
+import pytest
+
 from character import Character
 from equipment import Equipment, EquipDialog
 from features import Feature
@@ -22,6 +24,10 @@ def test_enable_disable_ac(character):
     assert c.cstats['AC'] == base
 
 
+# --- the rows below carry no type key (legacy/hand-edited shape): they exercise the
+# --- inference (a maxdex row becomes armor) and the AC-mod fold (AC:+6 -> Base AC 16)
+# --- that make them behave exactly as the old additive model did
+
 def test_heavy_armor_maxdex_zero_ignores_dex(character):
     # maxdex==0 (heavy armor): AC must not scale with DEX
     c = character
@@ -30,10 +36,10 @@ def test_heavy_armor_maxdex_zero_ignores_dex(character):
     assert e.maxdex == 0
     c.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
     e.enable()
-    # base AC 10 + 6, with DEX contribution neutralized (cstats['AC'] is now the full AC)
+    # inferred armor: the AC:+6 folded into Base AC 16, and heavy (maxdex 0): DEX never counts
     assert c.cstats['AC'] == 16
     e.disable()
-    assert c.cstats['AC'] == 14  # 10 + 4: unequipping restores the DEX modifier, nothing else
+    assert c.cstats['AC'] == 14  # 10 + 4: unequipping restores the base + DEX, nothing else
 
 
 def test_maxdex_caps_dex_bonus(character):
@@ -43,7 +49,7 @@ def test_maxdex_caps_dex_bonus(character):
     e = Equipment({'name': 'Breastplate', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
     e.enable()
-    # base 10 + 4 (armor) + 2 (capped dex), not +4
+    # inferred armor: Base AC 14 (the fold) + 2 (capped dex), not +4
     assert c.cstats['AC'] == 16
     e.disable()
 
@@ -103,13 +109,13 @@ def test_maxdex_cap_holds_after_dex_increase(character):
     e = Equipment({'name': 'Breastplate', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist.append(e)  #Equipment doesn't self-register; Character.update() iterates equiplist
     e.enable()
-    assert c.cstats['AC'] == 16  # 10 + 4 + 2 (capped)
+    assert c.cstats['AC'] == 16  # Base AC 14 (the fold) + 2 (capped)
     #simulate the Edit Character dialog's stat edit (delta applied to cstats)
     c.cstats['DEX'] += 18 - 16; c.stats['DEX'] = 18
     c.update()
     assert c.cstats['AC'] == 16  # cap still holds
     e.disable()
-    assert c.cstats['AC'] == 14  # 10 + 4: unequipping restores the DEX modifier
+    assert c.cstats['AC'] == 14  # 10 + 4: unequipping restores the base + DEX
 
 def test_maxdex_cap_releases_when_dex_drops(character):
     c = character
@@ -120,7 +126,7 @@ def test_maxdex_cap_releases_when_dex_drops(character):
     assert c.cstats['AC'] == 16
     c.cstats['DEX'] = 12  # mod +1: now under the cap
     c.update()
-    assert c.cstats['AC'] == 15  # 10 + 4 + 1, uncapped
+    assert c.cstats['AC'] == 15  # Base AC 14 (the fold) + 1, under the cap
 
 def test_heavy_armor_cap_holds_after_dex_increase(character):
     c = character
@@ -174,33 +180,84 @@ def test_multiple_ac_mods_on_one_capped_item_apply_and_remove_exactly(character)
     e = Equipment({'name': 'Double AC Armor', 'mods': ['AC:+1','AC:+2'], 'maxdex': 2}, c)
     c.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
     e.enable()
-    assert c.cstats['AC'] == 15  # 10 + 3 (dex) + (1 + 2) - 1 (cap reclaims the excess over +2)
+    assert c.cstats['AC'] == 15  # Base AC 13 (the fold: 10 + 1 + 2) + min(3, 2) capped
     e.disable()
-    assert c.cstats['AC'] == 13  # 10 + 3: nothing to reclaim
+    assert c.cstats['AC'] == 13  # 10 + 3: no armor, the base returns
     e.enable(); e.disable(); e.enable(); e.disable()
     assert c.cstats['AC'] == 13  # repeated toggles never drift
     e.enable()
     assert c.cstats['AC'] == 15  # and it comes back exactly
 
 
-def test_multiple_capped_armors_equipped_stay_defined_and_stable(character):
-    #two capped armors equipped at once is pathological (5e assumes one armor), but it
-    #must be well-defined and stable: the sheet counts DEX once, and each armor reclaims
-    #the part of it its own cap doesn't allow.
+def test_equipping_a_second_armor_unequips_the_first(character):
+    #only one armor may be worn: equipping a second silently unequips the first.
+    #The strip is silent and the single cascade settles everything (the cascade
+    #economy): the first armor's glyph flips and its mods come off in the same pass.
     c = character
+    c.show()
     c.cstats['DEX'] = 16  # statmod +3
-    plate = Equipment({'name': 'Plate', 'mods': ['AC:+8'], 'maxdex': 0}, c)
-    scale = Equipment({'name': 'Scale', 'mods': ['AC:+4'], 'maxdex': 2}, c)
+    plate = Equipment({'name': 'Plate', 'type': 'armor', 'baseac': 18, 'maxdex': 0}, c)
+    scale = Equipment({'name': 'Scale', 'type': 'armor', 'baseac': 14, 'maxdex': 2}, c)
     c.equiplist += [plate, scale]
+    plate.show()
+    scale.show()
     plate.enable()
+    assert c.cstats['AC'] == 18  # heavy: no DEX at all
+    assert plate.equipped and not scale.equipped
     scale.enable()
-    assert c.cstats['AC'] == 21  # 10 + 3 + 8 + 4 - 3 (plate reclaims all) - 1 (scale reclaims the excess)
-    for _ in range(3): c.update()
-    assert c.cstats['AC'] == 21  # stable across updates
-    plate.disable()
-    assert c.cstats['AC'] == 16  # 10 + 3 + 4 - 1 (plate's flat bonus and reclaim both gone)
+    assert scale.equipped and not plate.equipped  # the first was auto-unequipped
+    assert c.cstats['AC'] == 16  # 14 + min(3, 2): the new armor's own numbers
+    assert plate.gui.toggleButton.text() == '\u2610'  # its glyph flipped in the same cascade
     scale.disable()
-    assert c.cstats['AC'] == 13
+    assert c.cstats['AC'] == 13  # 10 + 3: no armor, the base returns
+
+
+def test_edit_converting_to_armor_unequips_the_worn_one(character, monkeypatch):
+    #the edit flow re-enables through enable(): an item edited INTO armor while
+    #another armor is worn obeys the one-armor rule too (the worn one is replaced)
+    from PySide6.QtWidgets import QDialog
+    c = character
+    c.show()
+    scale = Equipment({'name': 'Scale', 'type': 'armor', 'baseac': 14, 'maxdex': 2}, c)
+    c.equiplist.append(scale)
+    scale.show()
+    scale.enable()  # AC = 14 + 0 (DEX 10) = 14
+    plate = Equipment({'name': 'Plate', 'type': 'weapon', 'hitdamage': [1, '1d8']}, c)
+    c.equiplist.append(plate)
+    plate.show()
+    plate.enable()  # a weapon: no armor interaction, AC still 14
+    assert c.cstats['AC'] == 14
+    _stub_equip_dialog(monkeypatch, QDialog.Accepted,
+                       {'name': 'Plate', 'type': 'armor', 'baseac': 18, 'maxdex': 0, 'prof': False, 'text': ''})
+    plate.gui.edit()
+    assert plate.equipped is True
+    assert scale.equipped is False  # the one-armor rule fired in the edit flow
+    assert c.cstats['AC'] == 18  # the new armor's Base AC, heavy: no DEX
+
+
+def test_two_equipped_armors_on_load_the_first_wins(tmp_path, qapp):
+    #the one-armor invariant on a hand-edited or legacy sheet that stacks two
+    #equipped armors (the old model allowed it): the first in list order stays,
+    #the second is silently unequipped - its mods off cstats too - and the AC
+    #counts the first armor alone
+    sheet = tmp_path / 'double.5e'
+    sheet.write_text(
+        '%%CHARACTER\nNAME=Double\nSTR=10\nDEX=16\n\n%%ATTRIBUTES\n'
+        '%EQUIP\nNAME=Plate\nMODS=AC:+8\nMAXDEX=0\nEQUIPPED=YES\nTEXT=\n\n'
+        '%EQUIP\nNAME=Scale\nMODS=AC:+4,STR:+2\nMAXDEX=2\nEQUIPPED=YES\nTEXT=\n\n'
+        '%%NOTES\n.\n',
+        encoding='utf-8')
+    c = Character('TEST')
+    c.load(str(sheet))
+    qapp.processEvents()
+    plate, scale = c.equiplist
+    assert plate.equipped is True
+    assert scale.equipped is False  # auto-unequipped at load
+    assert c.cstats['STR'] == 10  # the second armor's mods came off with it
+    assert c.cstats['AC'] == 18  # plate alone: heavy, no DEX (the stacked model said 21)
+    c.gui.is_clean = True
+    c.gui.close()
+    qapp.processEvents()
 
 
 def test_feature_ac_mod_stacks_with_equipped_capped_armor(character):
@@ -211,36 +268,133 @@ def test_feature_ac_mod_stacks_with_equipped_capped_armor(character):
     e = Equipment({'name': 'Breastplate', 'mods': ['AC:+4'], 'maxdex': 2}, c)
     c.equiplist.append(e)
     e.enable()
-    assert c.cstats['AC'] == 21  # 10 + 4 (dex) + 5 (feature) + 4 (armor) - 2 (cap reclaims the excess)
+    assert c.cstats['AC'] == 21  # Base AC 14 (the fold) + 2 (capped dex) + 5 (feature)
     e.disable()
-    assert c.cstats['AC'] == 19  # 10 + 4 + 5
+    assert c.cstats['AC'] == 19  # 10 + 4 (dex) + 5 (feature)
 
 
-def test_capped_item_without_ac_mods_reclaims_dex_excess(character):
-    #edge case pinned during pre-push review of the derivation rewrite: ac_contribution()
-    #keys the DEX reclaim on the item's MAXDEX cap alone, with no requirement that the item
-    #also carry an AC mod - so equipping a capped item with no AC bonus reclaims the DEX
-    #excess its cap doesn't allow. The pre-rewrite code only touched AC when the item had
-    #an AC mod, so this case did nothing there; the derivation model applies its one rule
-    #consistently instead (the cap is a property of the item; the pure function has no
-    #AC-mod precondition and no branch logic beyond the cap itself). Reachable through the
-    #equip dialog: check "Limits Max DEX Mod?" with an empty bonuses field.
+def test_capped_rows_without_ac_mods_become_base_ac_10_armors(character):
+    #edge case pinned during the derivation rewrite, re-expressed in the category
+    #model: a row whose only armor signal is its cap (no AC mods) is inferred as an
+    #armor whose Base AC is the fold's floor (10 + nothing), and its cap still binds
+    #the DEX contribution exactly as before. Reachable through the old equip dialog:
+    #check "Limits Max DEX Mod?" with an empty bonuses field.
     c = character
     c.cstats['DEX'] = 20  # statmod +5
-    cap = Equipment({'name': 'Capped Buckler', 'maxdex': 2}, c)  # no MODS: no AC bonus of its own
+    cap = Equipment({'name': 'Capped Buckler', 'maxdex': 2}, c)  # no MODS: Base AC stays 10
     c.equiplist.append(cap)
     cap.enable()
-    assert c.cstats['AC'] == 12  # 10 + 5 (dex) - 3 (excess over the cap of 2)
+    assert cap.type == 'armor'
+    assert cap.baseac == 10
+    assert c.cstats['AC'] == 12  # 10 + min(5, 2): the cap binds
     cap.disable()
-    assert c.cstats['AC'] == 15  # 10 + 5: nothing reclaimed once the cap is gone
+    assert c.cstats['AC'] == 15  # 10 + 5: no armor, the base returns
     #the same rule compounds for a stat-bonus item carrying a cap: the ring raises DEX,
-    #which raises the excess it reclaims
+    #which raises the excess the cap holds back
     ring = Equipment({'name': 'Ring of the Cap', 'mods': ['DEX:+4'], 'maxdex': 2}, c)
     c.equiplist.append(ring)
     ring.enable()
-    assert c.cstats['AC'] == 12  # DEX 24: 10 + 7 (dex) - 5 (excess over the cap of 2)
+    assert c.cstats['AC'] == 12  # DEX 24: 10 + min(7, 2)
     ring.disable()
     assert c.cstats['AC'] == 15
+
+def test_maxdex_on_a_non_armor_row_is_ignored(character):
+    #the flagged behavior change: DEX reclaim via maxdex is gone for non-armors -
+    #an explicit 'other' row's maxdex key is not read at all (and a save drops it)
+    e = Equipment({'name': 'Cursed Buckler', 'type': 'other', 'maxdex': 2, 'mods': ['AC:+2']}, character)
+    assert e.maxdex is None  # not read: maxdex is armor-only
+    saved = e.save()
+    assert 'maxdex' not in saved and 'baseac' not in saved  # an 'other' row emits neither
+
+
+# --- equipment categories: inference for type-less rows, the AC-mod fold, and the
+# --- armor AC model (Base AC replaces 10 + DEX; the cap binds the DEX portion)
+
+def test_type_inference_maxdex_becomes_armor_with_ac_mods_folded(character):
+    #legacy rows predate the type key: a maxdex row is armor, and its AC mods fold
+    #into Base AC (the old '10 + AC mods' total, preserved exactly)
+    e = Equipment({'name': 'Plate', 'mods': ['AC:+8'], 'maxdex': 0}, character)
+    assert e.type == 'armor'
+    assert e.baseac == 18  # 10 + 8: the fold
+    assert e.mods == []  # the AC mod is gone from the item
+    assert e.maxdex == 0
+
+def test_type_inference_hitdamage_becomes_weapon(character):
+    e = Equipment({'name': 'Dagger', 'hitdamage': [1, '1d4']}, character)
+    assert e.type == 'weapon'
+
+def test_type_inference_plain_gear_is_other(character):
+    assert Equipment({'name': 'Rope', 'mods': ['STR:+2']}, character).type == 'other'
+    #an +AC ring is indistinguishable from generic gear in legacy data - and as
+    #'other' it computes the same AC it always did (flat mod, no cap interaction)
+    assert Equipment({'name': 'Ring of Protection', 'mods': ['AC:+1']}, character).type == 'other'
+
+def test_explicit_type_wins_over_inference_signals(character):
+    #a hitdamage-carrying row explicitly typed 'other' stays other: its hitdamage
+    #is ignored (weapon-only), and so are any maxdex/baseac (armor-only)
+    e = Equipment({'name': 'Oddity', 'type': 'other', 'hitdamage': [1, '1d4'], 'maxdex': 2, 'baseac': 99}, character)
+    assert e.type == 'other'
+    assert e.hitdamage == [0, '0']
+    assert e.maxdex is None
+    assert e.baseac == 10  # not read: baseac is armor-only
+
+def test_invalid_explicit_type_is_refused(character):
+    #the file boundary rejects typo'd types loudly (SheetError); Equipment.load is
+    #the second line of defense for direct construction
+    with pytest.raises(ValueError):
+        Equipment({'name': 'Oddity', 'type': 'armour'}, character)
+
+def test_armor_ac_mods_fold_into_an_explicit_baseac(character):
+    #a hand-edited armor carrying both: the fold is lossless (the total is preserved)
+    e = Equipment({'name': 'Odd Armor', 'type': 'armor', 'baseac': 16, 'mods': ['AC:+2']}, character)
+    assert e.baseac == 18
+    assert e.mods == []
+
+def test_armor_replaces_the_base_ac(character):
+    #the worn armor's Base AC replaces the 10 + DEX base entirely (5e: armor IS your AC)
+    c = character
+    c.cstats['DEX'] = 16  # statmod +3
+    e = Equipment({'name': 'Studded Leather', 'type': 'armor', 'baseac': 12}, character)
+    c.equiplist.append(e)
+    e.enable()
+    assert c.cstats['AC'] == 15  # 12 + 3: the full DEX modifier (uncapped)
+    e.disable()
+    assert c.cstats['AC'] == 13  # 10 + 3: the base returns
+
+def test_heavy_armor_excludes_negative_dex_too(character):
+    #maxdex 0: DEX never counts, bonus OR penalty (the old reclaim model's behavior)
+    c = character
+    c.cstats['DEX'] = 8  # statmod -1
+    e = Equipment({'name': 'Plate', 'type': 'armor', 'baseac': 18, 'maxdex': 0}, c)
+    c.equiplist.append(e)
+    e.enable()
+    assert c.cstats['AC'] == 18  # no penalty
+    c.cstats['DEX'] = 18
+    c.update()
+    assert c.cstats['AC'] == 18  # and no bonus
+
+def test_capped_armor_still_penalizes_negative_dex(character):
+    #a capped armor applies min(dexmod, cap): a negative DEX mod is not capped away
+    c = character
+    c.cstats['DEX'] = 8  # statmod -1
+    e = Equipment({'name': 'Breastplate', 'type': 'armor', 'baseac': 14, 'maxdex': 2}, c)
+    c.equiplist.append(e)
+    e.enable()
+    assert c.cstats['AC'] == 13  # 14 - 1
+
+def test_armor_info_button_shows_base_ac_and_cap(character):
+    c = character
+    c.show()
+    capped = Equipment({'name': 'Breastplate', 'type': 'armor', 'baseac': 14, 'maxdex': 2, 'mods': ['CON:+1']}, c)
+    c.equiplist.append(capped)
+    capped.show()
+    c.update()
+    assert capped.gui.infoButton.text() == 'Breastplate, +1 CON, Base AC 14, Max DEX +2'
+    uncapped = Equipment({'name': 'Leather', 'type': 'armor', 'baseac': 11}, c)
+    c.equiplist.append(uncapped)
+    uncapped.show()
+    c.update()
+    assert uncapped.gui.infoButton.text() == 'Leather, Base AC 11'  # uncapped: no cap to show
 
 
 # --- load() reset semantics: the edit dialog omits fields the user emptied, and
@@ -248,12 +402,14 @@ def test_capped_item_without_ac_mods_reclaims_dex_excess(character):
 # --- Max DEX, clearing the bonuses field, etc. could never take effect.
 
 def test_load_without_maxdex_clears_the_cap(character):
-    e=Equipment({'name':'Breastplate','mods': ['AC:+4'],'maxdex': 2},character)
+    #the edit dialog emits armor as baseac + maxdex only when capped: loading the
+    #output with the cap unchecked drops the cap - the armor becomes uncapped (light)
+    e=Equipment({'name':'Breastplate','type':'armor','baseac':14,'maxdex': 2},character)
     character.equiplist.append(e)  #AC is derived from the equiplist: the item must be registered to count
-    e.load({'name':'Breastplate','mods': ['AC:+4']}) #dialog output with "Limits Max DEX Mod?" unchecked
+    e.load({'name':'Breastplate','type':'armor','baseac':14}) #dialog output with "Limits Max DEX Mod?" unchecked
     assert e.maxdex is None
     e.enable()
-    assert character.cstats['AC']==14 #10 + 4, no cap math (DEX 10 -> no DEX contribution)
+    assert character.cstats['AC']==14 #Base AC 14, uncapped (DEX 10 -> no DEX contribution)
     e.disable()
     assert character.cstats['AC']==10
 
@@ -280,9 +436,9 @@ def test_load_resets_hitdamage_scaling_and_text_when_absent(character):
 
 def test_load_with_prof_no_clears_proficiency(character):
     #regression: load() had no else-branch, so PROF=NO left a previously-set flag standing
-    e=Equipment({'name':'Longsword','prof': True},character)
+    e=Equipment({'name':'Longsword','type':'weapon','prof': True},character)
     assert e.prof is True
-    e.load({'name':'Longsword','prof': False})
+    e.load({'name':'Longsword','type':'weapon','prof': False})
     assert e.prof is False
 
 def test_load_without_equipped_key_keeps_equipped_state(character):
@@ -304,21 +460,36 @@ def test_load_without_equipped_key_keeps_equipped_state(character):
     e.disable()
     assert character.cstats['AC']==10
 
-def test_full_field_item_loads_every_field(character):
+def test_full_field_weapon_loads_every_field(character):
     #the canonical document carries every field typed: all of them survive load
     #(the save -> file -> load round trip is covered by the TOML round-trip tests)
-    d={'name':'Full Gear','mods':['AC:+3','STR:+2'],'hitdamage':[1,'1d6+1'],'scaling':'STR','prof':True,'maxdex':2,'equipped':True,'text':'desc'}
+    d={'name':'Full Blade','type':'weapon','mods':['STR:+2'],'hitdamage':[1,'1d6+1'],'scaling':'STR','prof':True,'equipped':True,'text':'desc'}
     e=Equipment(d,character)
-    assert e.name=='Full Gear'
-    assert e.mods==[['AC',3],['STR',2]]
+    assert e.name=='Full Blade'
+    assert e.type=='weapon'
+    assert e.mods==[['STR',2]]
     assert e.hitdamage==[1,'1d6+1']
     assert e.scaling=='STR'
     assert e.prof is True
-    assert e.maxdex==2
     assert e.equipped is True
     assert e.text=='desc'
     assert e.description=='desc'
     e.disable() #revert the mods so the character's cstats stay clean
+
+def test_full_field_armor_loads_every_field(character):
+    #the armor counterpart: Base AC, cap, mods, and description all survive load;
+    #weapon-only keys are not read (and vice versa - see the weapon test above)
+    d={'name':'Full Armor','type':'armor','mods':['CON:+1'],'baseac':16,'maxdex':2,'equipped':True,'text':'desc'}
+    e=Equipment(d,character)
+    assert e.name=='Full Armor'
+    assert e.type=='armor'
+    assert e.mods==[['CON',1]]
+    assert e.baseac==16
+    assert e.maxdex==2
+    assert e.equipped is True
+    assert e.text=='desc'
+    assert e.description=='desc'
+    e.disable()
 
 
 def test_equipment_construction_applies_mods_without_cascading(character, monkeypatch):
@@ -697,15 +868,15 @@ def test_mixed_case_scaling_displays_without_crash(character):
 
 def test_load_canonicalizes_mixed_case_scaling(character):
     # a valid ability score is stored uppercase, whatever case the file carries
-    assert Equipment({'name': 'Longbow', 'scaling': 'dex'}, character).scaling == 'DEX'
-    assert Equipment({'name': 'Longbow', 'scaling': 'Str'}, character).scaling == 'STR'
-    assert Equipment({'name': 'Longbow', 'scaling': 'DEX'}, character).scaling == 'DEX'  # canonical: a no-op
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'dex'}, character).scaling == 'DEX'
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'Str'}, character).scaling == 'STR'
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'DEX'}, character).scaling == 'DEX'  # canonical: a no-op
     # anything that is not a valid score stays exactly as written: 'no' is the
     # canonical none-value, '' and typos are untouched (a typo does nothing at
     # runtime, and erasing hand-written text is worse than keeping it)
-    assert Equipment({'name': 'Longbow', 'scaling': 'no'}, character).scaling == 'no'
-    assert Equipment({'name': 'Longbow', 'scaling': ''}, character).scaling == ''
-    assert Equipment({'name': 'Longbow', 'scaling': 'strnegth'}, character).scaling == 'strnegth'
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'no'}, character).scaling == 'no'
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': ''}, character).scaling == ''
+    assert Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'strnegth'}, character).scaling == 'strnegth'
 
 def test_edit_roundtrip_preserves_mixed_case_scaling(character):
     # the regression pin: the real dialog must display, carry, and reload the stat
@@ -719,7 +890,7 @@ def test_edit_roundtrip_preserves_mixed_case_scaling(character):
 def test_save_writes_canonical_scaling(character):
     # the self-heal: the next save writes the canonical form, so a hand-edited
     # 'dex' is gone from the file after one save
-    e = Equipment({'name': 'Longbow', 'scaling': 'dex'}, character)
+    e = Equipment({'name': 'Longbow', 'type': 'weapon', 'scaling': 'dex'}, character)
     assert e.save()['scaling'] == 'DEX'
 
 def test_edit_roundtrip_preserves_unknown_scaling(character):
@@ -731,7 +902,7 @@ def test_edit_roundtrip_preserves_unknown_scaling(character):
     # on any edit - even a name-only one. The dialog now keeps the value listed and
     # selected (the treatment SpellDialog gives a lookup missing from the spell
     # database), so the edit round-trip honors the same rule the loader does.
-    e = Equipment({'name': 'Odd Blade', 'scaling': 'weird-stat'}, character)
+    e = Equipment({'name': 'Odd Blade', 'type': 'weapon', 'scaling': 'weird-stat'}, character)
     dialog = EquipDialog(character, e)
     assert dialog.scaling.currentText() == 'weird-stat'  # listed and selected, not dropped
     assert dialog.get_data()['scaling'] == 'weird-stat'  # carried through the edit

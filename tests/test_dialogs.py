@@ -320,6 +320,106 @@ def test_equip_dialog_edit_roundtrip_keeps_an_untouched_weapon_valid(character):
     accept.assert_called_once()
     assert dialog.get_data()['hitdamage'] == [1, '1d8+3']
 
+# --- the Type selector: rows show/hide per category, get_data emits type-appropriate
+# --- keys only, and armor refuses AC bonuses (its AC comes from the Base AC field)
+
+def test_equip_dialog_defaults_to_a_weapon(character):
+    dialog = EquipDialog(character)
+    assert dialog.type.currentText() == 'Weapon'
+
+def test_equip_dialog_shows_only_the_selected_types_rows(character):
+    #isHidden() reflects the widget's own visibility state (the never-shown dialog's
+    #ancestors make plain isVisible() False for everything)
+    dialog = EquipDialog(character)
+    weapon_rows = [dialog.tohit, dialog.scaling, dialog.prof]
+    armor_rows = [dialog.baseac, dialog.maxdexcheck, dialog.maxdex]
+    assert not any(w.isHidden() for w in weapon_rows)
+    assert all(w.isHidden() for w in armor_rows)
+    dialog.type.setCurrentText('Armor')
+    assert all(w.isHidden() for w in weapon_rows)
+    assert not any(w.isHidden() for w in armor_rows)
+    dialog.type.setCurrentText('Other')
+    assert all(w.isHidden() for w in weapon_rows + armor_rows)
+    # the shared rows stay for every type
+    assert not dialog.name.isHidden() and not dialog.bonuses.isHidden() and not dialog.description.isHidden()
+
+def test_equip_dialog_get_data_is_type_scoped(character):
+    dialog = EquipDialog(character)
+    dialog.name.setText('Blade')
+    dialog.tohit.setText('1/1d8')
+    dialog.prof.setChecked(True)
+    with mock.patch.object(dialog, 'accept'):
+        dialog.verify_data()
+    data = dialog.get_data()
+    assert data['type'] == 'weapon'
+    assert data['hitdamage'] == [1, '1d8']
+    assert data['prof'] is True
+    assert 'baseac' not in data and 'maxdex' not in data  # a weapon carries no armor keys
+    dialog.type.setCurrentText('Armor')
+    dialog.baseac.setValue(16)
+    dialog.maxdexcheck.setChecked(True)
+    dialog.maxdex.setValue(2)
+    with mock.patch.object(dialog, 'accept'):
+        dialog.verify_data()
+    data = dialog.get_data()
+    assert data['type'] == 'armor'
+    assert data['baseac'] == 16
+    assert data['maxdex'] == 2
+    # re-categorizing drops the keys the new type does not apply to: the next load
+    # resets them to their defaults (the edit flow's self-heal)
+    assert 'hitdamage' not in data and 'prof' not in data
+    dialog.type.setCurrentText('Other')
+    with mock.patch.object(dialog, 'accept'):
+        dialog.verify_data()
+    assert dialog.get_data() == {'name': 'Blade', 'type': 'other'}  # the bare other: nothing else
+
+def test_equip_dialog_refuses_an_ac_bonus_on_armor(character):
+    # armor AC comes from the Base AC field: an AC bonus would be silently folded
+    # into it on the next load (Equipment.load), so the dialog refuses it instead
+    dialog = EquipDialog(character)
+    dialog.name.setText('Odd Armor')
+    dialog.type.setCurrentText('Armor')
+    dialog.bonuses.setText('AC:+2')
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    accept.assert_not_called()
+    warn.assert_called_once()
+    assert 'Base AC' in warn.call_args[0][2]  # the warning points at the Base AC field
+    # the same bonus is fine on a weapon or other item (flat AC mods remain)
+    dialog.type.setCurrentText('Other')
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_not_called()
+    accept.assert_called_once()
+    assert dialog.get_data()['mods'] == ['AC:+2']
+
+def test_equip_dialog_prefills_per_type(character):
+    armor = Equipment({'name': 'Plate', 'type': 'armor', 'baseac': 18, 'maxdex': 0, 'mods': ['STR:+2'], 'text': 'heavy'}, character)
+    dialog = EquipDialog(character, armor)
+    assert dialog.type.currentText() == 'Armor'
+    assert dialog.baseac.value() == 18
+    assert dialog.maxdexcheck.isChecked() and dialog.maxdex.value() == 0
+    assert dialog.tohit.text() == ''  # weapon fields stay empty for an armor
+    assert not dialog.prof.isChecked()
+    weapon = Equipment({'name': 'Longsword', 'type': 'weapon', 'hitdamage': [1, '1d8+3'], 'scaling': 'STR', 'prof': True}, character)
+    dialog = EquipDialog(character, weapon)
+    assert dialog.type.currentText() == 'Weapon'
+    assert dialog.tohit.text() == '1/1d8+3'
+    assert dialog.scaling.currentText() == 'STR'
+    assert dialog.prof.isChecked()
+    assert dialog.baseac.value() == 10  # armor fields at their defaults for a weapon
+    assert not dialog.maxdexcheck.isChecked()
+
+def test_equip_dialog_prefills_a_legacy_armor_as_armor(character):
+    #a legacy row with no type key: the dialog shows the inferred category's fields,
+    #with the folded Base AC (the old '10 + AC mods' total)
+    legacy_plate = Equipment({'name': 'Plate', 'mods': ['AC:+8'], 'maxdex': 0}, character)
+    dialog = EquipDialog(character, legacy_plate)
+    assert dialog.type.currentText() == 'Armor'
+    assert dialog.baseac.value() == 18
+    assert dialog.maxdexcheck.isChecked() and dialog.maxdex.value() == 0
+    assert dialog.bonuses.text() == ''  # the AC mod folded away: no bonuses left to show
+
 def test_feature_dialog_prefills_the_saved_text_not_the_placeholder(character):
     empty = Feature({'name': 'Lucky'}, character)
     assert empty.description == '(No Description)'

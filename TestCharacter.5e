@@ -5,7 +5,7 @@ Test Character - a reference sheet that doubles as a live example of Py5e's trac
 - Dynamic maximums: Bardic Inspiration (d10) uses CHA, Athletic Surge uses the Athletics skill bonus, and Heroic Luck uses the proficiency bonus; they refresh when the underlying value changes.
 - Stacked maximums: base 25 HP, plus Tough (+10) and the Amulet of Vitality (+5) while worn. A Long Rest restores to the boosted maximum.
 - Rests: Long Rest returns LR and SR abilities and clears Temp HP. Short Rest returns SR abilities. Next Day returns Day abilities.
-- Equipment: equip and unequip with the checkbox button; capped armor (Plate, Scale) limits the Dexterity bonus to AC.
+- Equipment: every item is a weapon, armor, or other. Armor replaces your base AC and caps your Dexterity bonus (only one may be worn at a time); weapons carry to-hit/damage and scaling; everything else grants flat bonuses. Equip and unequip with the checkbox button.
 - Casting stats: Save DC is driven by both INT and WIS and Spell Attack by CHA - each ability score in use gets its own labeled entry in the Spells header, and flat DC/SAB bonuses from equipment or features stack into every value.
 - Right-click any ability, equipment, feature, item, or spell to Edit, Delete, or Move Up/Down.
 """
@@ -201,134 +201,87 @@ text = "Expended slots of this level return on a Long Rest."
 
 [[equip]]
 name = "Contacts"
+type = "other"
 mods = [
     "Perception (P):+2",
 ]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
 equipped = true
 text = "Cybernetic ocular implants. Grants a +2 bonus to passive Perception."
 
 [[equip]]
 name = "Glasses"
+type = "other"
 mods = [
     "Perception:+2",
 ]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
 equipped = true
 text = "Archivist's monocle. +2 bonus to Perception checks."
 
 [[equip]]
 name = "Amulet of Vitality"
+type = "other"
 mods = [
     "MAXHP:+5",
 ]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
 equipped = true
 text = "+5 to your maximum hit points while worn. A Long Rest restores HP to the boosted maximum."
 
 [[equip]]
 name = "Boots of Speed"
+type = "other"
 mods = [
     "SPEED:+10",
 ]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
 equipped = true
 text = "+10 feet of movement while worn."
 
 [[equip]]
 name = "Leather Armor"
-mods = [
-    "AC:+1",
-]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
+type = "armor"
+mods = []
+baseac = 11
 equipped = false
-text = "Light armor. +1 AC with no cap on your Dexterity bonus."
+text = "Light armor. Base AC 11 with no cap on your Dexterity bonus."
 
 [[equip]]
 name = "Scale Maille"
-mods = [
-    "AC:+4",
-]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
+type = "armor"
+mods = []
+baseac = 14
 maxdex = 2
 equipped = false
-text = "Medium armor. +4 AC, and your Dexterity bonus to AC is capped at +2."
+text = "Medium armor. Base AC 14, and your Dexterity bonus to AC is capped at +2."
 
 [[equip]]
 name = "Plate Armor"
-mods = [
-    "AC:+8",
-]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
+type = "armor"
+mods = []
+baseac = 18
 maxdex = 0
 equipped = false
-text = "Heavy armor. +8 AC, but your Dexterity bonus to AC is capped at 0."
+text = "Heavy armor. Base AC 18, but your Dexterity bonus to AC is capped at 0."
 
 [[equip]]
 name = "Ring of Dexterity"
+type = "other"
 mods = [
     "DEX:+4",
 ]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
 equipped = false
 text = "+4 Dexterity while equipped, affecting checks, saves, and Dexterity-based attacks."
 
 [[equip]]
 name = "Ring of Protection"
+type = "other"
 mods = [
     "AC:+1",
 ]
-hitdamage = [
-    0,
-    "0",
-]
-scaling = "no"
-prof = false
 equipped = false
 text = "+1 AC while equipped. Stacks with armor and shields."
 
 [[equip]]
 name = "Shield"
+type = "weapon"
 mods = [
     "AC:+3",
 ]
@@ -343,6 +296,7 @@ text = "+3 AC. The spiked boss doubles as an improvised weapon: +1 to hit and 1d
 
 [[equip]]
 name = "Sword of Strength +3"
+type = "weapon"
 mods = [
     "STR:+2",
 ]
@@ -357,6 +311,7 @@ text = "+2 Strength while equipped. As a proficient weapon, its to-hit bonus inc
 
 [[equip]]
 name = "Assassin's Dagger"
+type = "weapon"
 mods = []
 hitdamage = [
     0,

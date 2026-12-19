@@ -94,6 +94,16 @@ class Character():
         self.cstats['DC'],self.cstats['SAB']=0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
         self.featurelist=[Feature(featuredict,self) for featuredict in doc['features']]
         self.equiplist=[Equipment(equipdict,self) for equipdict in doc['equips']]
+        #the one-armor invariant: a hand-edited or legacy sheet can carry two or more
+        #equipped armors (the old model stacked them). Keep the first in list order and
+        #silently unequip the rest - an unequipped item's mods must not sit in cstats -
+        #so the invariant holds in memory from here on (the GUI can no longer create
+        #this state: Equipment.enable auto-unequips, and recompute_ac counts one armor)
+        worn_armor=False
+        for equip in self.equiplist:
+            if equip.type=='armor' and equip.equipped:
+                if worn_armor: equip.disable(refresh=False)
+                else: worn_armor=True
         self.inventorylist=[Item(itemdict,self) for itemdict in doc['items']]
         gold=ch.get('gold')
         if gold is not None: self.inventorylist.insert(0,Item({'name':'Gold','quantity':int(gold),'text':''},self)) #legacy GOLD stat: the amount becomes the Gold item's quantity, exactly as before; to be removed in future versions
@@ -221,20 +231,33 @@ class Character():
         for mod in mods:
             if mod[0]!='AC': self.cstats[mod[0]]+=sign*mod[1]
     def recompute_ac(self):
-        #AC is fully derived, never snapshotted: base 10, plus the character's DEX modifier
-        #(counted exactly once for the whole sheet), plus every feature's and every equipped
-        #item's AC mods - each item reclaiming the part of the DEX portion its own cap does
-        #not allow (Equipment.ac_contribution). Recomputed from scratch on every update(),
-        #so DEX edits, mod edits, several AC mods on one item, and several armors equipped
-        #at once are all handled by the same pure computation: there is no stored state
-        #that could go stale, and no branch logic that could drift out of sync.
+        #AC is fully derived, never snapshotted: the worn armor (at most one -
+        #Equipment.enable and Character.load enforce that) REPLACES the 10 + DEX base
+        #entirely with its Base AC and its own DEX cap (None = uncapped, 0 = no DEX at
+        #all, heavy; n = capped at +n, medium; a negative DEX mod still penalizes a
+        #capped armor, exactly as the old reclaim model did). With no armor worn, the
+        #base is 10 + the full DEX modifier. Every feature's AC mods and every equipped
+        #weapon's/other item's flat AC mods stack on top (an armor never carries AC
+        #mods - Equipment.load folds them into its Base AC). Recomputed from scratch on
+        #every update(), so there is no stored state that could go stale and no branch
+        #logic that could drift out of sync.
         dexmod=statmod(self.cstats['DEX'])
-        ac=10+dexmod
+        armor=next((e for e in self.equiplist if e.equipped and e.type=='armor'), None)
+        if armor is None:
+            ac=10+dexmod
+        elif armor.maxdex is None:
+            ac=armor.baseac+dexmod #light armor: the full DEX modifier
+        elif armor.maxdex==0:
+            ac=armor.baseac #heavy armor: DEX never counts, bonus or penalty
+        else:
+            ac=armor.baseac+min(dexmod,armor.maxdex) #medium: capped, negatives still apply
         for feat in self.featurelist:
             for mod in feat.mods:
                 if mod[0]=='AC': ac+=mod[1]
         for equip in self.equiplist:
-            ac+=equip.ac_contribution(dexmod)
+            if equip.type=='armor' or not equip.equipped: continue #the armor is handled above
+            for mod in equip.mods:
+                if mod[0]=='AC': ac+=mod[1]
         self.cstats['AC']=ac
     def mark_dirty(self):
         #the sheet's saved data changed in a way that does not need a full refresh

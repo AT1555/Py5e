@@ -152,6 +152,14 @@ DEFAULT_FONTCOLOR=[0,0,0]
 #no consumer can mutate the shared value.
 ABILITY_SCORES=('STR','DEX','CON','INT','WIS','CHA')
 
+#the three equipment categories, in the order the edit dialog's Type combo offers
+#them: 'weapon' (to-hit/damage, proficiency, scaling - and it may still carry flat
+#AC mods), 'armor' (Base AC + the DEX cap; it never carries AC mods), 'other' (the
+#neutral category: flat mods only). One definition - the file boundary validates
+#against it, the dialog offers exactly it, and Equipment.load infers it for rows
+#that predate the key. A tuple (immutable), like ABILITY_SCORES.
+EQUIP_TYPES=('weapon','armor','other')
+
 #the builtin skills, exactly as the sheet has always defined them: the 18 standard
 #skills plus Initiative (a DEX check the sheet treats as a skill) and the three
 #passive senses (the '(P)' suffix marks a passive: its displayed value is 10 + the

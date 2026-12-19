@@ -107,7 +107,7 @@ def test_toml_roundtrip_preserves_the_canonical_document(tmp_path):
                    'languages':['Common'],'profs':['Shortswords'],'skills':['Athletics'],'experts':['Perception'],
                    'savethrows':['STR'],'dc_stats':['INT','WIS'],'sab_stats':['CHA'],'color':[210,215,220],'fontcolor':[50,0,100],'fontsize':10,'skill_display':'grouped'},
         abilities=[{'name':'1st Level Inspiration','max':'CHA','remaining':3,'rest':'SR','spellslot':True,'text':'a d6'}], #the level-digit name rule (see _validate_document) applies to spell-slot abilities: this fixture could never load in the GUI with a name like 'Inspiration'
-        equips=[{'name':'Plate','mods':['AC:+3'],'hitdamage':[0,'0'],'scaling':'no','prof':False,'maxdex':None,'equipped':True,'text':'heavy'}],
+        equips=[{'name':'Plate','type':'armor','mods':['AC:+3'],'baseac':13,'maxdex':None,'equipped':True,'text':'heavy'}],
         spells=[{'name':'Fire Bolt','lookup':'fire bolt','level':0,'prep':True,'text':'a d10'}],
         features=[{'name':'Tough','mods':['MAXHP:+10'],'text':'hardy'}],
         items=[{'name':'Gold','quantity':100,'text':''}])
@@ -117,9 +117,46 @@ def test_toml_roundtrip_preserves_the_canonical_document(tmp_path):
     assert loaded=={'format':1,'app_version':'9.9.9','notes':'line one\nline two',
                     'character':document['character'],
                     'abilities':document['abilities'],
-                    'equips':[{'name':'Plate','mods':['AC:+3'],'hitdamage':[0,'0'],'scaling':'no','prof':False,'equipped':True,'text':'heavy'}], #maxdex omitted while uncapped: TOML has no null
+                    'equips':[{'name':'Plate','type':'armor','mods':['AC:+3'],'baseac':13,'equipped':True,'text':'heavy'}], #maxdex omitted while uncapped: TOML has no null
                     'spells':document['spells'],'features':document['features'],'items':document['items'],
                     'custom_skills':[]}
+
+# --- equipment categories at the file boundary: the closed set is enforced loudly,
+# --- type-less rows stay legal forever (inferred by Equipment.load), and the writer
+# --- emits type-appropriate keys only
+
+def test_a_typo_in_the_equip_type_is_rejected(tmp_path):
+    #the same loud rejection as skill_display: a typo'd category would steer every
+    #type-scoped behavior on a value nothing else knows
+    p=tmp_path/'badtype.5e'
+    p.write_text('[character]\nname = "x"\n\n[[equip]]\nname = "y"\ntype = "armour"\n',encoding='utf-8')
+    with pytest.raises(SheetError) as excinfo:
+        sheetfile.load(str(p))
+    assert 'armour' in str(excinfo.value)
+
+def test_a_type_less_equip_row_stays_legal(tmp_path):
+    #legacy and pre-category sheets carry no type key: they load exactly as before
+    #(Equipment.load infers the category); the file layer never demands the key
+    p=tmp_path/'notype.5e'
+    p.write_text('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nmods = ["AC:+1"]\n',encoding='utf-8')
+    assert sheetfile.load(str(p))['equips']==[{'name':'y','mods':['AC:+1']}]
+
+def test_the_writer_emits_type_appropriate_equip_keys(tmp_path):
+    #a weapon never carries armor keys, an armor never carries weapon keys: the file
+    #shows exactly the fields the category defines
+    out=str(tmp_path/'typed.5e')
+    sheetfile.save(out,_doc(equips=[
+        {'name':'Longsword','type':'weapon','mods':['STR:+1'],'hitdamage':[1,'1d8'],'scaling':'STR','prof':True,'equipped':False,'text':''},
+        {'name':'Plate','type':'armor','mods':[],'baseac':18,'maxdex':None,'equipped':False,'text':''},
+        {'name':'Rope','type':'other','mods':[],'equipped':False,'text':''},
+    ]))
+    loaded=sheetfile.load(out)['equips']
+    assert loaded[0]['hitdamage']==[1,'1d8'] and loaded[0]['prof'] is True and loaded[0]['scaling']=='STR'
+    assert 'baseac' not in loaded[0] and 'maxdex' not in loaded[0]
+    assert loaded[1]['baseac']==18
+    assert 'hitdamage' not in loaded[1] and 'prof' not in loaded[1] and 'scaling' not in loaded[1]
+    assert 'maxdex' not in loaded[1]  # uncapped: omitted (TOML has no null)
+    assert loaded[2]=={'name':'Rope','type':'other','mods':[],'equipped':False,'text':''}  # the bare other
 
 def test_empty_entity_lists_roundtrip(tmp_path):
     out=str(tmp_path/'empty.5e')
@@ -154,6 +191,8 @@ def test_gold_key_in_a_toml_sheet_is_ignored(tmp_path):
     ('[character]\nname = 5','name'),
     ('[character]\nname = "x"\n\n[[ability]]\nname = "y"\nspellslot = 1','spellslot'), #1 is not true
     ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nhitdamage = [1, 2]','hitdamage'), #the damage part must be a string
+    ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\ntype = 5','type'), #the category must be a string
+    ('[character]\nname = "x"\n\n[[equip]]\nname = "y"\nbaseac = "16"','baseac'), #Base AC must be an integer
     ('[character]\nname = "x"\n\n[[spell]]\nname = "y"\nlevel = "first"','level'),
 ])
 def test_bad_typed_values_are_reported_by_key(tmp_path,body,fragment):

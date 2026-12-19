@@ -562,7 +562,7 @@ def test_new_entity_flows_cascade_only_for_features(loaded_character, monkeypatc
 
     stub_dialog('gui.main_window.AbilityDialog', {'name': 'NewAbil', 'max': '3', 'rest': 'LR', 'spellslot': False, 'text': ''})
     stub_dialog('gui.main_window.ItemDialog', {'name': 'NewItem', 'quantity': 1, 'text': ''})
-    stub_dialog('gui.main_window.EquipDialog', {'name': 'NewEquip', 'mods': [], 'prof': False, 'text': ''})
+    stub_dialog('gui.main_window.EquipDialog', {'name': 'NewEquip', 'type': 'other', 'mods': [], 'text': ''})
     stub_dialog('gui.main_window.SpellDialog', {'name': 'NewSpell', 'level': 0, 'lookup': '', 'text': ''})
     stub_dialog('gui.main_window.FeatureDialog', {'name': 'NewFeat', 'mods': ['STR:+1'], 'text': ''})
 

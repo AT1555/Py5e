@@ -20,7 +20,15 @@ THE CANONICAL DOCUMENT - the shape load() returns and save() consumes:
                     it and the TOML reader does not accept it - a gold key in a
                     hand-edited TOML sheet is ignored like any other unknown key)
     abilities:     [{name, max, remaining, rest, spellslot, text}]
-    equips:        [{name, mods, hitdamage, scaling, prof, maxdex, equipped, text}]
+    equips:        [{name, type, mods, hitdamage, scaling, prof, baseac, maxdex,
+                     equipped, text}]
+                   #type: 'weapon' | 'armor' | 'other' (utilities.EQUIP_TYPES). Rows
+                   #that predate the key - legacy .5e sheets and pre-category TOML -
+                   #carry no type and are inferred by Equipment.load exactly as before
+                   #(a maxdex row becomes armor with its AC mods folded into baseac).
+                   #The writer emits type-appropriate keys only: weapons carry
+                   #hitdamage/scaling/prof, armors carry baseac/maxdex, and 'scaling'
+                   #is read for the migration seed but never written
     spells:        [{name, lookup, level, prep, text}]
     features:      [{name, mods, text}]
     items:         [{name, quantity, text}]
@@ -42,11 +50,11 @@ cleared fields actually clears them), while SpellDialog's omitted 'prep' and
 AbilityDialog's omitted 'remaining' are deliberate - an edit keeps those.
 Feature/Item dialogs emit every key, so absence there only ever arises on a
 hand-edited file at construction, where the __init__ default applies.
-save() writes
-every key except maxdex, which is omitted while an armor is uncapped (TOML has
-no null); the booleans are real TOML bools and the colors validated [r,g,b]
-lists. Text carries real newlines - the legacy backslash encoding is unwrapped
-at the legacy boundary and never reaches the document.
+save() writes the type-appropriate keys for each equipment row (weapons carry
+hitdamage/scaling/prof, armors carry baseac and maxdex, which is omitted while
+uncapped - TOML has no null); the booleans are real TOML bools and the colors
+validated [r,g,b] lists. Text carries real newlines - the legacy backslash
+encoding is unwrapped at the legacy boundary and never reaches the document.
 
 TOML LAYOUT - what save() writes:
 
@@ -89,8 +97,11 @@ sheets (missing blocks, malformed values, invalid TOML); file-level problems
 VALUE RULES: beyond key types, load() checks the structural requirements the
 GUI layer depends on, for both formats: a spell-slot ability's name must start
 with a level digit (0-9) - its first character picks the level column - a
-spell's stored level must be 0-9, and every MODS entry must be 'KEY:VALUE'
-with an integer value. A custom skill's name must be non-empty, must not
+spell's stored level must be 0-9, every MODS entry must be 'KEY:VALUE'
+with an integer value, and an equipment's type, when present, must be one of
+utilities.EQUIP_TYPES ('weapon', 'armor', 'other') - rows without the key stay
+legal forever and are inferred by Equipment.load exactly as before. A custom
+skill's name must be non-empty, must not
 carry the '(P)' passive marker, must not collide (case-insensitively) with a
 builtin skill name, a reserved stat key, or another custom skill, and must not
 collide in the derived-key namespace (a skill named X occupies the cstats slots
@@ -108,7 +119,7 @@ import tomllib
 import tomli_w
 
 import legacy
-from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, normalize_custom_skill, valid_spell_level, DEFAULT_COLOR, DEFAULT_FONTCOLOR, SKILL_DISPLAY_MODES, DEFAULT_SKILL_DISPLAY
+from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, normalize_custom_skill, valid_spell_level, EQUIP_TYPES, DEFAULT_COLOR, DEFAULT_FONTCOLOR, SKILL_DISPLAY_MODES, DEFAULT_SKILL_DISPLAY
 
 FORMAT = 1
 
@@ -292,7 +303,7 @@ def _load_character(raw):
     return out
 
 _ABILITY_SPEC = {'name': str, 'max': 'int|str', 'remaining': int, 'rest': str, 'spellslot': bool, 'text': str}
-_EQUIP_SPEC = {'name': str, 'mods': list, 'hitdamage': 'pair', 'scaling': str, 'prof': bool, 'maxdex': int, 'equipped': bool, 'text': str}
+_EQUIP_SPEC = {'name': str, 'type': str, 'mods': list, 'hitdamage': 'pair', 'scaling': str, 'prof': bool, 'baseac': int, 'maxdex': int, 'equipped': bool, 'text': str}
 _SPELL_SPEC = {'name': str, 'lookup': str, 'level': int, 'prep': bool, 'text': str}
 _FEATURE_SPEC = {'name': str, 'mods': list, 'text': str}
 _ITEM_SPEC = {'name': str, 'quantity': int, 'text': str}
@@ -319,9 +330,10 @@ def _validate_document(doc):
     #boundary so both formats get them. Each is a structural requirement of the GUI
     #layer: a spell-slot ability's first name character picks its level column (a
     #missing or non-digit name used to crash the open with a bare KeyError/IndexError
-    #mid-construction), a spell's stored level picks its column, and a spell's
+    #mid-construction), a spell's stored level picks its column, a spell's
     #identity (name or lookup) is what Spell.load resolves its description and level
-    #from - a row with neither used to crash the open with a bare KeyError. Malformed
+    #from - a row with neither used to crash the open with a bare KeyError, an
+    #equipment's type steers every type-scoped behavior - and malformed
     #MODS entries are rejected here too, naming the section and row; parse_mods
     #carries the same rule (via parse_mod_entry) as the second line of defense for
     #callers that do not go through the file layer.
@@ -354,6 +366,15 @@ def _validate_document(doc):
                     parse_mod_entry(entry)
                 except ValueError as exc:
                     raise SheetError(f'[[{section}]] #{i + 1}: {exc}') from exc
+    for i, row in enumerate(doc['equips']):
+        #the category closed set: a typo'd type would steer every type-scoped behavior
+        #(row visibility, key scoping, the AC engine) on a value nothing else knows,
+        #so it is rejected loudly here - exactly like skill_display. Rows without the
+        #key are NOT rejected: legacy and pre-category sheets stay legal forever and
+        #Equipment.load infers their type
+        t = row.get('type')
+        if t is not None and t not in EQUIP_TYPES:
+            raise SheetError(f"[[equip]] #{i + 1}: {t!r} is not an equipment type (valid: {', '.join(EQUIP_TYPES)})")
     for i, row in enumerate(doc['custom_skills']):
         #the same one definition the manage dialog uses (utilities.normalize_custom_skill),
         #applied at the reader boundary: names and abilities are normalized in place
@@ -378,13 +399,15 @@ _CHAR_TABLE_DEFAULTS = {'name': '', 'class': '', 'hp': 0, 'maxhp': 0, 'temphp': 
                         'skill_display': DEFAULT_SKILL_DISPLAY}
 
 _ENTITY_TABLE_ORDER = {'ability': ('name', 'max', 'remaining', 'rest', 'spellslot', 'text'),
-                       'equip': ('name', 'mods', 'hitdamage', 'scaling', 'prof', 'maxdex', 'equipped', 'text'),
+                       'equip': ('name', 'type', 'mods', 'hitdamage', 'scaling', 'prof', 'baseac', 'maxdex', 'equipped', 'text'),
                        'spell': ('name', 'lookup', 'level', 'prep', 'text'),
                        'feature': ('name', 'mods', 'text'),
                        'item': ('name', 'quantity', 'text'),
                        'custom_skill': ('name', 'ability')}
 _ENTITY_TABLE_DEFAULTS = {'ability': {'name': '', 'max': 0, 'remaining': 0, 'rest': '', 'spellslot': False, 'text': ''},
-                          'equip': {'name': '', 'mods': [], 'hitdamage': [0, '0'], 'scaling': 'no', 'prof': False, 'equipped': False, 'text': ''},
+                          #no 'equip' entry: the writer special-cases it (_equip_table) -
+                          #equipment emits its type-appropriate keys by presence, not
+                          #the always-write fill every other section gets
                           'spell': {'name': '', 'lookup': '', 'level': 0, 'prep': False, 'text': ''},
                           'feature': {'name': '', 'mods': [], 'text': ''},
                           'item': {'name': '', 'quantity': 0, 'text': ''},
@@ -422,13 +445,28 @@ def _character_table(ch):
     return out
 
 def _entity_table(section, entity):
+    if section == 'equip':
+        return _equip_table(entity)
     defaults = _ENTITY_TABLE_DEFAULTS[section]
     out = {}
     for key in _ENTITY_TABLE_ORDER[section]:
         value = entity.get(key)
         if value is None:
-            value = defaults.get(key)
-            if value is None: continue #the one legitimate omission: maxdex while an armor is uncapped (TOML has no null)
+            value = defaults[key]
+        out[key] = value
+    return out
+
+def _equip_table(entity):
+    #equipment emits its keys BY PRESENCE, not the always-write fill every other
+    #section gets: the model's Equipment.save() emits only the type-appropriate keys
+    #(a weapon never carries armor keys, an armor never carries weapon keys), and a
+    #hand-edited document round-trips exactly as written (hand-editing tolerance).
+    #A None value is omitted - the one legitimate case is maxdex while an armor is
+    #uncapped (TOML has no null). hitdamage keeps its one consistent [int, str] shape.
+    out = {}
+    for key in _ENTITY_TABLE_ORDER['equip']:
+        value = entity.get(key)
+        if value is None: continue
         if key == 'hitdamage': value = [int(value[0]), str(value[1])] #one consistent shape: [to-hit int, damage string]
         out[key] = value
     return out
