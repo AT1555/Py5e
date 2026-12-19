@@ -9,6 +9,18 @@ from utilities import statmod, basename, DEFAULT_COLOR, DEFAULT_FONTCOLOR, DEFAU
 
 class Character():
     def __init__(self,app_version): #initialize blank character
+        self.reset()
+        self.gui=None
+        self.app_version=app_version
+    def reset(self):
+        #the blank-sheet state, in one place: __init__ calls it for a new character,
+        #and load() calls it first so a load REPLACES the sheet instead of merging
+        #into it. Before this, a second load() on the same instance appended its
+        #spells to the first load's (the spellbookdict was never cleared - the
+        #reference sheet's 16 spells became 32) and kept every key the new document
+        #did not carry (skills, savethrows, notes, colors, custom skills...) from
+        #the previous sheet. The app loads each sheet into a fresh Character, so no
+        #live path was affected; the contract is now safe by construction.
         self.filepath=None
         self.file_version=None #the app-version stamp written by the Py5e build that last saved this sheet: read in load() for future format migrations (the sheet's own format version is the separate 'format' key); stays None until a version-stamped sheet is loaded
         self.name='NAME'
@@ -47,9 +59,8 @@ class Character():
             self.cstats[skill[0]+'bonus']=0 #store the actual bonus with ability scores, skills, and expertises (and Jack of All Trades) for easy lookup
             self.cstats[skill[0]+'mark']='' #store the training marker ('','*','**') for the GUI
         self.rebuild_skill_list() #allskills (builtins + customs), the custom cstats keys, and modKeys
-        self.gui=None
-        self.app_version=app_version
     def load(self,filepath):
+        self.reset() #the sheet is replaced, never merged into: see reset()
         self.filepath=filepath
         doc=sheetfile.load(filepath) #canonical document: TOML or legacy .5e, lowercase keys, typed values, real-newline text
         if doc['app_version'] is not None: self.file_version=doc['app_version'] #for version tracking in future updates in case of breaking changes to the sheet format

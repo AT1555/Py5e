@@ -8,6 +8,19 @@ def _spell_count(ch):
     return sum(len(v) for v in ch.spellbookdict.values())
 
 
+def _sheet_state(ch):
+    # everything load() populates: a load must end in exactly this state for a
+    # given document, whether it is the instance's first load or a later one
+    return (
+        {level: len(v) for level, v in ch.spellbookdict.items()},
+        len(ch.abilitylist), len(ch.equiplist), len(ch.featurelist), len(ch.inventorylist),
+        ch.name, ch.class_name, dict(ch.stats), ch.skills, ch.experts, ch.savethrows,
+        ch.langs, ch.profs, ch.dc_stats, ch.sab_stats, ch.notes,
+        ch.color, ch.fontcolor, ch.fontsize, ch.skill_display,
+        [list(cs) for cs in ch.custom_skills],
+    )
+
+
 def test_save_load_roundtrip(loaded_character, tmp_path, qapp):
     from character import Character
     c = loaded_character
@@ -370,3 +383,58 @@ def test_load_cascades_once(qapp, monkeypatch):
     c.gui.is_clean = True
     c.gui.close()
     qapp.processEvents()
+
+
+def test_double_load_ends_in_exactly_the_single_load_state(qapp):
+    # a load() replaces the sheet state, it never merges into it: loading the same
+    # sheet twice used to append its spells to the first load's (the spellbookdict
+    # was never cleared - the reference sheet's spells doubled), so the state after
+    # a second load must equal the state after a single load, field for field
+    from character import Character
+    from pathlib import Path
+    sheet = str(Path(__file__).parent / 'TestCharacter_legacy.5e')
+    c = Character('TEST')
+    c.load(sheet)
+    qapp.processEvents()
+    single = _sheet_state(c)
+    c.load(sheet)
+    qapp.processEvents()
+    assert _sheet_state(c) == single
+    c.gui.is_clean = True
+    c.gui.close()
+    qapp.processEvents()
+
+
+def test_loading_a_second_sheet_clears_what_the_new_document_lacks(tmp_path, qapp):
+    # the writer always emits every key, so a document lacking keys only arises
+    # from hand editing: loading one over a full sheet must return every key it
+    # lacks to the blank-sheet default instead of keeping the first sheet's value
+    # (load() resets the state first - Character.reset)
+    from character import Character
+    from pathlib import Path
+    from utilities import DEFAULT_COLOR, DEFAULT_FONTCOLOR
+    minimal = tmp_path / 'minimal.5e'
+    minimal.write_text('[character]\nname = "Minimal"\n', encoding='utf-8')
+    c = Character('TEST')
+    c.load(str(Path(__file__).parent / 'TestCharacter_legacy.5e'))
+    qapp.processEvents()
+    c.load(str(minimal))
+    qapp.processEvents()
+    assert c.name == 'Minimal'
+    assert c.skills == []  # the full sheet carried six
+    assert c.experts == []
+    assert c.savethrows == []
+    assert c.langs == []
+    assert c.profs == []
+    assert c.dc_stats == [] and c.sab_stats == []  # CASTINGSTAT=INT seeded both
+    assert c.notes == ''
+    assert c.color == list(DEFAULT_COLOR)  # the full sheet carried 210,215,220
+    assert c.fontcolor == list(DEFAULT_FONTCOLOR)
+    assert c.stats['STR'] == 10  # the full sheet carried 16
+    assert c.cstats['MAXHP'] == 0  # base 25, boosted to 40 by Tough and the Amulet
+    assert _spell_count(c) == 0  # the full sheet's spells are gone, not stacked
+    assert (len(c.abilitylist), len(c.equiplist), len(c.featurelist), len(c.inventorylist)) == (0, 0, 0, 0)
+    c.gui.is_clean = True
+    c.gui.close()
+    qapp.processEvents()
+
