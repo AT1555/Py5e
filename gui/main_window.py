@@ -15,6 +15,7 @@ from gui.inventory import InventoryPage
 from gui.notes_page import NotesPage
 from gui.main_page import MainPage
 from gui.stats_dialog import StatsDialog
+from gui.custom_skills_dialog import CustomSkillsDialog
 from gui.glyphs import glyph_paths
 from gui.palette import build_palette, build_stylesheet, readable_text
 from utilities import statmod, basename, rgb2hex, app_dir, ABILITY_SCORES
@@ -101,6 +102,9 @@ class MainWindow(QMainWindow5e):
         editCharacterAction=QAction("Character...",self)
         editCharacterAction.triggered.connect(self.edit_character)
         editMenu.addAction(editCharacterAction)
+        editCustomSkillsAction=QAction("Custom Skills...",self)
+        editCustomSkillsAction.triggered.connect(self.edit_custom_skills)
+        editMenu.addAction(editCustomSkillsAction)
         editRemoveAction=QAction("Remove...",self)
         editRemoveAction.triggered.connect(self.edit_remove)
         editMenu.addAction(editRemoveAction)
@@ -298,6 +302,9 @@ class MainWindow(QMainWindow5e):
             self.c.mark_dirty() #a spell contributes nothing derived: dirty-mark instead of cascading (see new_ability)
     def edit_character(self):
         dialog=StatsDialog(self.c)
+        if dialog.exec()==QDialog.Accepted: dialog.get_data()
+    def edit_custom_skills(self):
+        dialog=CustomSkillsDialog(self.c)
         if dialog.exec()==QDialog.Accepted: dialog.get_data()
     def set_font(self,fontsize):
         font=QApplication.font()

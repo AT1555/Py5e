@@ -76,6 +76,49 @@ def parse_ability_scores(values, source):
         if name not in result: result.append(name)
     return [stat for stat in ABILITY_SCORES if stat in result]
 
+def normalize_custom_skill(name, ability, taken_names, source):
+    #one custom skill definition -> its canonical [name, ability] form: the name is
+    #stripped, the ability is validated and uppercased through parse_ability_scores
+    #(the one definition of a well-formed ability name, shared with dc_stats/sab_stats).
+    #Anything the model cannot represent raises ValueError naming the source:
+    #- an empty name;
+    #- a name containing '(P)': update() reads that substring as a passive sense and
+    #  would look for a base skill that does not exist (KeyError on the load cascade);
+    #- a case-insensitive collision with a builtin skill name or a reserved stat key
+    #  (cstats is one shared namespace: a custom 'STR' would zero out the Strength
+    #  score itself on every rebuild, and 'AC'/'DC'/'SAB' would collide with values
+    #  that recompute_ac and the spell header overwrite on every update);
+    #- a collision with any name in taken_names - the other custom skills of the same
+    #  sheet, passed in by the caller so this function stays independent of model state;
+    #- a collision in the derived-key namespace: a skill named X occupies the cstats
+    #  slots X, Xbonus and Xmark, so a second skill whose name or derived key matches
+    #  another skill's name or derived key (in either direction, 'Perceptionbonus' vs
+    #  'Perception') would share a cstats slot - update() writes the derived bonus over
+    #  the other skill's flat-modifier key. Both directions are checked, against the
+    #  builtins and the other customs alike.
+    #The file boundary (sheetfile) and the manage dialog share this one definition, so
+    #they can never disagree about what is well-formed. Uniqueness is case-insensitive
+    #('engineering' cannot shadow 'Engineering'); reference lookups and MODS keys stay
+    #exact-match, because that is engine semantics (cstats[mod[0]]), not validation.
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f'{source}: a custom skill must have a name')
+    name=name.strip()
+    if '(P)' in name:
+        raise ValueError(f"{source}: {name!r} may not contain '(P)': that suffix marks the builtin passive senses")
+    if name.upper() in FORBIDDEN_SKILL_NAMES:
+        raise ValueError(f"{source}: {name!r} is a builtin skill name or a reserved stat key and cannot be a custom skill")
+    for taken in taken_names:
+        if taken.upper()==name.upper():
+            raise ValueError(f"{source}: {name!r} duplicates another custom skill on this sheet")
+    nu=name.upper()
+    known={n.upper() for n,_ in BUILTIN_SKILLS}|{t.upper() for t in taken_names}
+    for other in known:
+        if nu+'BONUS'==other or nu+'MARK'==other or other+'BONUS'==nu or other+'MARK'==nu:
+            raise ValueError(f"{source}: {name!r} collides with another skill's bonus/mark keys (the 'X', 'Xbonus', 'Xmark' namespace)")
+    if not isinstance(ability, str) or not ability.strip():
+        raise ValueError(f'{source}: a custom skill must name the ability score it scales with (valid: {", ".join(ABILITY_SCORES)})')
+    return [name, parse_ability_scores([ability], source)[0]]
+
 def numsuffix(num):
     if 11<=int(num)%100<=13: return f'{num}th' #the teens take 'th': 11th, 12th, 13th (as do 111th, 112th, 113th, ...)
     elif int(num)%10==1: return f'{num}st'
@@ -108,6 +151,54 @@ DEFAULT_FONTCOLOR=[0,0,0]
 #definition instead of a literal repeated across six files. A tuple (immutable) so
 #no consumer can mutate the shared value.
 ABILITY_SCORES=('STR','DEX','CON','INT','WIS','CHA')
+
+#the builtin skills, exactly as the sheet has always defined them: the 18 standard
+#skills plus Initiative (a DEX check the sheet treats as a skill) and the three
+#passive senses (the '(P)' suffix marks a passive: its displayed value is 10 + the
+#bonus, and it inherits the base skill's flat modifiers and proficiency). Defined
+#once, here - the model builds its effective skill list from it, the file boundary
+#checks custom skill names against it, and the GUI renders from it - so the list has
+#a single definition instead of a literal inside Character.__init__. Entries are
+#(name, ability) pairs, in the canonical sorted order.
+BUILTIN_SKILLS=(
+    ('Acrobatics','DEX'),
+    ('Animal Handling','WIS'),
+    ('Arcana','INT'),
+    ('Athletics','STR'),
+    ('Deception','CHA'),
+    ('History','INT'),
+    ('Initiative','DEX'),
+    ('Insight','WIS'),
+    ('Insight (P)','WIS'),
+    ('Intimidation','CHA'),
+    ('Investigation','INT'),
+    ('Investigation (P)','INT'),
+    ('Medicine','WIS'),
+    ('Nature','INT'),
+    ('Perception','WIS'),
+    ('Perception (P)','WIS'),
+    ('Performance','CHA'),
+    ('Persuasion','CHA'),
+    ('Religion','INT'),
+    ('Sleight of Hand','DEX'),
+    ('Stealth','DEX'),
+    ('Survival','WIS'),
+)
+
+#the cstats keys a custom skill may never take, compared case-insensitively: every
+#stats key (the six scores plus MAXHP/SPEED/PRO - HP and TEMPHP are stats-only but
+#reserved for symmetry) and the three derived keys the model owns (AC is rewritten by
+#recompute_ac, DC/SAB by the spell header). A custom skill named 'STR' would zero out
+#the Strength score itself on every rebuild, and 'AC'/'DC'/'SAB' would collide with
+#values that are overwritten on every update.
+RESERVED_STAT_KEYS=('HP','MAXHP','TEMPHP','SPEED',*ABILITY_SCORES,'PRO','AC','DC','SAB')
+
+#the closed set of skill names a custom skill definition may not use, in UPPERCASE
+#because the one check (normalize_custom_skill) compares case-insensitively: the
+#builtin names (a custom 'Athletics' would duplicate the cstats['Athletics'] keys
+#and double-count proficiency in update()) and the reserved stat keys above. One
+#definition, shared by the file boundary and the manage dialog.
+FORBIDDEN_SKILL_NAMES=tuple(name.upper() for name,_ in BUILTIN_SKILLS)+RESERVED_STAT_KEYS
 
 #the two layouts the ability/skills column can take (Display > Display Options...):
 #'flat' lists every skill under its own 'Skills:' header, each line naming the

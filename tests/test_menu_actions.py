@@ -218,6 +218,26 @@ def test_edit_character_action_applies_the_dialog(shown_character, qapp):
     assert c.name == 'Renamed by the menu'
 
 
+def test_edit_custom_skills_action_applies_the_dialog(shown_character, qapp):
+    c = shown_character
+    class _Stub:
+        def __init__(self, c):
+            self.c = c
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+        def get_data(self):  # the real dialog rebuilds the skill namespace and cascades
+            self.c.custom_skills = [['Spellcraft', 'INT']]
+            self.c.rebuild_skill_list()
+            self.c.gui.mainPage.rebuild_stats_display()
+            self.c.update()
+    with mock.patch('gui.main_window.CustomSkillsDialog', new=_Stub):
+        _action(c.gui, 'Custom Skills...').trigger()
+    assert c.custom_skills == [['Spellcraft', 'INT']]
+    assert 'Spellcraft' in [skill[0] for skill in c.allskills]
+    assert 'Spellcraft' in c.gui.mainPage.displayStats  # the column grew a row for it
+    assert not c.gui.is_clean  # the cascade dirty-marked the sheet
+
+
 def test_edit_colors_action_applies_the_dialog(shown_character, qapp):
     c = shown_character
     class _Stub:

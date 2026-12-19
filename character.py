@@ -5,7 +5,7 @@ from abilities import Ability
 from equipment import Equipment
 from spells import load_spells, Spell
 from gui.main_window import MainWindow
-from utilities import statmod, basename, DEFAULT_COLOR, DEFAULT_FONTCOLOR, DEFAULT_SKILL_DISPLAY
+from utilities import statmod, basename, DEFAULT_COLOR, DEFAULT_FONTCOLOR, DEFAULT_SKILL_DISPLAY, BUILTIN_SKILLS
 
 class Character():
     def __init__(self,app_version): #initialize blank character
@@ -34,24 +34,19 @@ class Character():
         self.fontcolor=list(DEFAULT_FONTCOLOR)
         self.fontsize=10
         self.skill_display=DEFAULT_SKILL_DISPLAY #the ability/skills column's layout ('flat'|'grouped'): see utilities.SKILL_DISPLAY_MODES and the Display Options dialog
-        self.allskills=sorted([['Investigation (P)','INT'],['Insight (P)','WIS'],['Perception (P)','WIS'],['Initiative', 'DEX'],['Athletics','STR'],['Acrobatics','DEX'],['Sleight of Hand','DEX'],['Stealth','DEX'],['Arcana','INT'],['History','INT'],['Investigation','INT'],['Nature','INT'],['Religion','INT'],['Animal Handling','WIS'],['Insight','WIS'],['Medicine','WIS'],['Perception','WIS'],['Survival','WIS'],['Deception','CHA'],['Intimidation','CHA'],['Performance','CHA'],['Persuasion','CHA']])
+        #the character's own skills beyond the builtin list (utilities.BUILTIN_SKILLS):
+        #[name, ability] pairs, managed through Edit > Custom Skills... and saved as
+        #[[custom_skill]] tables. rebuild_skill_list() merges them into allskills.
+        self.custom_skills=[]
+        self._custom_skill_names=set() #the custom names whose cstats keys rebuild_skill_list created: the diff basis for removing/re-adding keys on edits and reloads
         self.cstats={i:self.stats[i] for i in self.stats if i not in ('HP','TEMPHP')} #make dictionary of current stats that can be modified by items etc; HP/TEMPHP are excluded - stats-only values, see the modKeys comment
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
         self.cstats['DC'],self.cstats['SAB']=0,0 #flat bonuses to Save DC and Spell Attack, folded into every header entry by MainWindow.refresh_displays
-        for skill in self.allskills: 
+        for skill in BUILTIN_SKILLS: #the builtin skill keys are fixed for the object's lifetime: created once here, never touched again by rebuild_skill_list (a rebuild must not wipe an item's flat skill modifier)
             self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
             self.cstats[skill[0]+'bonus']=0 #store the actual bonus with ability scores, skills, and expertises (and Jack of All Trades) for easy lookup
             self.cstats[skill[0]+'mark']='' #store the training marker ('','*','**') for the GUI
-        #the stats that equipment/feature MODS may target: every cstats entry except the derived
-        #per-skill display values (Xbonus/Xmark) that update() overwrites. HP/TEMPHP are not in
-        #cstats at all - the displays and the damage/rest paths read stats, so a mirror would be a
-        #dead stale snapshot - which also keeps them out of this set: the dialogs reject a MODS
-        #targeting them and parse_mods drops a hand-written one loudly instead of writing it to an
-        #unread slot. A MODS key outside this set would raise KeyError in enable()/disable() and
-        #crash sheet load, so parse_mods() rejects it. (CAST was retired with the casting-stat
-        #split and is no longer a cstats entry at all.)
-        derived={skill[0]+'bonus' for skill in self.allskills}|{skill[0]+'mark' for skill in self.allskills}
-        self.modKeys=frozenset(self.cstats)-derived
+        self.rebuild_skill_list() #allskills (builtins + customs), the custom cstats keys, and modKeys
         self.gui=None
         self.app_version=app_version
     def load(self,filepath):
@@ -75,6 +70,8 @@ class Character():
         if 'skill_display' in ch: self.skill_display=ch['skill_display'] #validated by the reader (closed set): legacy sheets never carry the key and keep the default
         if 'dc_stats' in ch: self.dc_stats=ch['dc_stats'] #validated and normalized by the readers (parse_ability_scores)
         if 'sab_stats' in ch: self.sab_stats=ch['sab_stats']
+        self.custom_skills=[[row['name'],row['ability']] for row in doc['custom_skills']] #every row validated and normalized at the reader boundary (sheetfile._validate_document)
+        self.rebuild_skill_list() #merge the customs into allskills and rebuild the custom cstats keys and modKeys before any entity is built: parse_mods validates MODS keys against them
         for i in self.stats:
             if i not in ('HP','TEMPHP'): self.cstats[i]=self.stats[i] #HP/TEMPHP are stats-only: never mirrored into cstats (see the modKeys comment)
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
@@ -98,6 +95,62 @@ class Character():
         self.gui=MainWindow(self)
         self.gui.show()
         self.gui.show_content()
+    def rebuild_skill_list(self):
+        #the one owner of the sheet's skill namespace. Rebuilds allskills - the effective
+        #list every computation and display iterates: the builtin skills (utilities.
+        #BUILTIN_SKILLS) plus the character's custom_skills, sorted case-insensitively
+        #by name. For the all-title-case builtin list that sort is identical to the old
+        #plain sort (pinned by the characterization tests in test_custom_skills), and
+        #custom names interleave alphabetically whatever their case. Then reconciles the
+        #cstats keys this method owns: keys for custom names no longer on the sheet are
+        #removed, keys for new ones are created (flat bonus 0, derived bonus 0, mark ''),
+        #and modKeys is recomputed so equipment/feature MODS validate against the current
+        #set. Idempotent - safe after any custom-skill edit and on every load. The
+        #builtin keys are created once in __init__ and never touched here: a rebuild
+        #must not wipe an item's flat skill modifier. Safe to remove a skill's keys only
+        #because the Custom Skills dialog refuses to remove a referenced skill, so no
+        #MODS can still be writing its flat key (see find_skill_references).
+        self.allskills=sorted([list(s) for s in BUILTIN_SKILLS]+[list(cs) for cs in self.custom_skills],key=lambda s: s[0].lower())
+        current={name for name,_ in self.custom_skills}
+        for name in self._custom_skill_names-current:
+            for suffix in ('','bonus','mark'): del self.cstats[name+suffix]
+        for name in current-self._custom_skill_names:
+            self.cstats[name]=0
+            self.cstats[name+'bonus']=0
+            self.cstats[name+'mark']=''
+        self._custom_skill_names=current
+        self._recompute_mod_keys()
+    def _recompute_mod_keys(self):
+        #the stats that equipment/feature MODS may target: every cstats entry except the derived
+        #per-skill display values (Xbonus/Xmark) that update() overwrites. HP/TEMPHP are not in
+        #cstats at all - the displays and the damage/rest paths read stats, so a mirror would be a
+        #dead stale snapshot - which also keeps them out of this set: the dialogs reject a MODS
+        #targeting them and parse_mods drops a hand-written one loudly instead of writing it to an
+        #unread slot. A MODS key outside this set would raise KeyError in enable()/disable() and
+        #crash sheet load, so parse_mods() rejects it. (CAST was retired with the casting-stat
+        #split and is no longer a cstats entry at all.) Called from __init__ (via
+        #rebuild_skill_list) and from rebuild_skill_list itself, so custom skills join and
+        #leave the closed set exactly when they join and leave the sheet.
+        derived={skill[0]+'bonus' for skill in self.allskills}|{skill[0]+'mark' for skill in self.allskills}
+        self.modKeys=frozenset(self.cstats)-derived
+    def find_skill_references(self,name):
+        #every place that names a skill, in the engine's own exact-match semantics
+        #(cstats[mod[0]] for MODS, maxnumraw equality for ability maximums, membership
+        #for the training marks): the proficient/expert marks, abilities whose maximum
+        #uses resolve from this skill, and equipment/feature bonuses targeting it. The
+        #Custom Skills dialog refuses to rename or delete a skill while any of these
+        #exist, so a removal can never silently drop a proficiency, zero an ability's
+        #maximum, or make parse_mods drop a bonus. Returns human-readable source strings.
+        refs=[]
+        if name in self.skills: refs.append('the proficient mark (Edit > Character...)')
+        if name in self.experts: refs.append('the expert mark (Edit > Character...)')
+        for ability in self.abilitylist:
+            if ability.maxnumraw==name: refs.append(f'ability "{ability.name}" (maximum uses)')
+        for equip in self.equiplist:
+            if any(mod[0]==name for mod in equip.mods): refs.append(f'equipment "{equip.name}" (bonus)')
+        for feature in self.featurelist:
+            if any(mod[0]==name for mod in feature.mods): refs.append(f'feature "{feature.name}" (bonus)')
+        return refs
     #the cascade contract - the rules every operation follows (count-pinned by tests):
     #1. settle once: an operation runs at most one cascade, at its end, after every
     #   state change is in - nothing cascades mid-operation (a mid-operation cascade
@@ -221,6 +274,7 @@ class Character():
             'spells': [spell.save() for level in self.spellbookdict for spell in self.spellbookdict[level]],
             'features': [feature.save() for feature in self.featurelist],
             'items': [item.save() for item in self.inventorylist],
+            'custom_skills': [{'name': name, 'ability': ability} for name, ability in self.custom_skills],
         }
         for i in self.stats: document['character'][i.lower()]=self.stats[i]
         sheetfile.save(filepath, document)

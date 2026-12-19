@@ -7,7 +7,7 @@ It is written in Python with the Qt (PySide6) toolkit and ships as a fully self-
 ## Features
 
 - **Core statistics** - Hit Points, temporary HP, Armor Class, movement speed, the six ability scores, and proficiency bonus, with saving throws and automatic skill modifiers.
-- **Skills** - proficiency and expertise markers, passive Perception/Insight/Investigation and initiative values, and support for the Jack of All Trades feature.
+- **Skills** - proficiency and expertise markers, passive Perception/Insight/Investigation and initiative values, support for the Jack of All Trades feature, and custom skills: add your own (Edit > Custom Skills...), each bound to the ability score it scales with and treated exactly like a builtin - training marks, bonuses, equipment and feature modifiers, and ability maximums.
 - **Abilities** - track limited-use abilities and expend or reset them on a Short Rest, Long Rest, or daily. Maximum uses can be a fixed number or derived from a skill or ability score (for example, your Charisma modifier for Bardic Inspiration).
 - **Equipment** - equip and unequip gear with a click. Stat bonuses apply immediately, armor can cap the Dexterity bonus to AC, and weapons show an attack bonus and damage that account for proficiency and the relevant ability score.
 - **Features** - passively grant stat modifiers and carry a description.
@@ -40,7 +40,7 @@ The menu bar provides:
 
 - **File** - Save, Save As..., Save and Quit, Quit
 - **Add** - Ability..., Equipment..., Feature..., Item..., Spell...
-- **Edit** - Character... (name, class, scores, skills, and other details) and Remove... (a reminder that deleting is done by right-click)
+- **Edit** - Character... (name, class, scores, skills, and other details), Custom Skills... (add, edit, or remove the character's own skills, each bound to the ability score it scales with), and Remove... (a reminder that deleting is done by right-click)
 - **Display** - Colors... (the sheet's background and font colors, which theme the whole session), and Display Options... (the sheet's font size, and how the ability/skills column is laid out: a flat list in which every skill names the ability that drives it, or each skill grouped under its ability score)
 - **Rest** - Short Rest, Long Rest, Next Day
 
@@ -48,7 +48,7 @@ Right-click any ability, piece of equipment, feature, item, or spell to **Edit**
 
 ## Character files
 
-Each character lives in a single `.5e` file - a plain-text, human-readable TOML document: character details, then abilities, equipment, features, spells, and inventory as tables, plus a notes block. Because they're just text, you can back them up, keep them in version control, or hand-edit them in any text editor. Older `.5e` files in the previous format keep loading, and upgrade themselves the first time you save them. Sheets are saved to the folder Py5e lives in; Save As... proposes that folder (or the current sheet's folder) by default.
+Each character lives in a single `.5e` file - a plain-text, human-readable TOML document: character details, then abilities, equipment, features, spells, inventory, and custom skills as tables, plus a notes block. Because they're just text, you can back them up, keep them in version control, or hand-edit them in any text editor. Older `.5e` files in the previous format keep loading, and upgrade themselves the first time you save them. Sheets are saved to the folder Py5e lives in; Save As... proposes that folder (or the current sheet's folder) by default.
 
 ## Technical notes
 

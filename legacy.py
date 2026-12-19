@@ -56,7 +56,8 @@ def parse(filepath):
     """Read a legacy .5e file and return its canonical document dict."""
     blocks, attributes = _read(filepath)
     doc={'format':None,'app_version':None,'notes':'',
-         'character':{},'abilities':[],'equips':[],'spells':[],'features':[],'items':[]}
+         'character':{},'abilities':[],'equips':[],'spells':[],'features':[],'items':[],
+         'custom_skills':[]} #legacy sheets have no custom-skill concept: the empty section keeps the canonical document shape identical for both readers
     if 'VERSION' in blocks: doc['app_version']=''.join(blocks['VERSION']).strip() #for version tracking in future updates in case of breaking changes to the sheet format
     ch=doc['character']
     for line in blocks['CHARACTER']: #KeyError when the block is missing, exactly as the inline parser always did

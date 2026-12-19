@@ -41,7 +41,7 @@ def test_font_and_colors_live_in_the_display_menu(character, qapp):
     menus = {a.menu().title(): [x.text() for x in a.menu().actions()]
              for a in c.gui.menuBar().actions()}
     assert menus['Display'] == ['Colors...', 'Display Options...']
-    assert menus['Edit'] == ['Character...', 'Remove...']
+    assert menus['Edit'] == ['Character...', 'Custom Skills...', 'Remove...']
 
 
 def test_display_options_action_opens_the_dialog(character, qapp):

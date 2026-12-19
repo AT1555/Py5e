@@ -9,6 +9,7 @@ Test Character - a reference sheet that doubles as a live example of Py5e's trac
 - Casting stats: Save DC is driven by both INT and WIS and Spell Attack by CHA - each ability score in use gets its own labeled entry in the Spells header, and flat DC/SAB bonuses from equipment or features stack into every value.
 - Right-click any ability, equipment, feature, item, or spell to Edit, Delete, or Move Up/Down.
 """
+custom_skill = []
 
 [character]
 name = "Test Character"

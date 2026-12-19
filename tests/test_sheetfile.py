@@ -17,7 +17,8 @@ def _doc(**overrides):
     #a minimal canonical document - the shape Character.save() produces
     d={'app_version':None,'notes':'',
        'character':{'name':'Test'},
-       'abilities':[],'equips':[],'spells':[],'features':[],'items':[]}
+       'abilities':[],'equips':[],'spells':[],'features':[],'items':[],
+       'custom_skills':[]}
     d.update(overrides)
     return d
 
@@ -117,7 +118,8 @@ def test_toml_roundtrip_preserves_the_canonical_document(tmp_path):
                     'character':document['character'],
                     'abilities':document['abilities'],
                     'equips':[{'name':'Plate','mods':['AC:+3'],'hitdamage':[0,'0'],'scaling':'no','prof':False,'equipped':True,'text':'heavy'}], #maxdex omitted while uncapped: TOML has no null
-                    'spells':document['spells'],'features':document['features'],'items':document['items']}
+                    'spells':document['spells'],'features':document['features'],'items':document['items'],
+                    'custom_skills':[]}
 
 def test_empty_entity_lists_roundtrip(tmp_path):
     out=str(tmp_path/'empty.5e')

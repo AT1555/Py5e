@@ -24,6 +24,10 @@ THE CANONICAL DOCUMENT - the shape load() returns and save() consumes:
     spells:        [{name, lookup, level, prep, text}]
     features:      [{name, mods, text}]
     items:         [{name, quantity, text}]
+    custom_skills: [{name, ability}]  #the character's own skills beyond the builtin
+                                      #list, merged into the skill namespace by
+                                      #Character.rebuild_skill_list (an absent or
+                                      #empty section means builtin skills only)
 
 Keys may be absent on load (hand-edited or minimal files): consumers apply
 their own defaults, exactly as the legacy loader always did - with one
@@ -58,6 +62,7 @@ TOML LAYOUT - what save() writes:
     [[spell]]
     [[feature]]
     [[item]]
+    [[custom_skill]]
 
 Scalar keys always precede tables (TOML tables extend to the end of a
 document). Entity sections render as [[section]] tables when their inline form
@@ -85,7 +90,13 @@ VALUE RULES: beyond key types, load() checks the structural requirements the
 GUI layer depends on, for both formats: a spell-slot ability's name must start
 with a level digit (0-9) - its first character picks the level column - a
 spell's stored level must be 0-9, and every MODS entry must be 'KEY:VALUE'
-with an integer value. A violation raises SheetError naming the section and
+with an integer value. A custom skill's name must be non-empty, must not
+carry the '(P)' passive marker, must not collide (case-insensitively) with a
+builtin skill name, a reserved stat key, or another custom skill, and must not
+collide in the derived-key namespace (a skill named X occupies the cstats slots
+X, Xbonus and Xmark); its ability must be one of the six scores. Well-formed
+rows are normalized in place (name stripped, ability uppercased) so consumers
+see the canonical form. A violation raises SheetError naming the section and
 row, so a hand-edited sheet fails at the boundary instead of crashing
 mid-open; nothing that opens successfully today can be newly rejected, since
 every one of those cases crashed the open before.
@@ -97,7 +108,7 @@ import tomllib
 import tomli_w
 
 import legacy
-from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, valid_spell_level, DEFAULT_COLOR, DEFAULT_FONTCOLOR, SKILL_DISPLAY_MODES, DEFAULT_SKILL_DISPLAY
+from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, normalize_custom_skill, valid_spell_level, DEFAULT_COLOR, DEFAULT_FONTCOLOR, SKILL_DISPLAY_MODES, DEFAULT_SKILL_DISPLAY
 
 FORMAT = 1
 
@@ -217,7 +228,8 @@ def _load_toml(raw):
             'equips': _load_entities(doc, 'equip', _EQUIP_SPEC),
             'spells': _load_entities(doc, 'spell', _SPELL_SPEC),
             'features': _load_entities(doc, 'feature', _FEATURE_SPEC),
-            'items': _load_entities(doc, 'item', _ITEM_SPEC)}
+            'items': _load_entities(doc, 'item', _ITEM_SPEC),
+            'custom_skills': _load_entities(doc, 'custom_skill', _CUSTOM_SKILL_SPEC)}
 
 def _opt(table, key, typ, where):
     #one optional, type-checked key: absent -> None (consumers apply their defaults),
@@ -284,6 +296,7 @@ _EQUIP_SPEC = {'name': str, 'mods': list, 'hitdamage': 'pair', 'scaling': str, '
 _SPELL_SPEC = {'name': str, 'lookup': str, 'level': int, 'prep': bool, 'text': str}
 _FEATURE_SPEC = {'name': str, 'mods': list, 'text': str}
 _ITEM_SPEC = {'name': str, 'quantity': int, 'text': str}
+_CUSTOM_SKILL_SPEC = {'name': str, 'ability': str}
 
 def _load_entities(doc, section, spec):
     rows = doc.get(section, [])
@@ -341,6 +354,18 @@ def _validate_document(doc):
                     parse_mod_entry(entry)
                 except ValueError as exc:
                     raise SheetError(f'[[{section}]] #{i + 1}: {exc}') from exc
+    for i, row in enumerate(doc['custom_skills']):
+        #the same one definition the manage dialog uses (utilities.normalize_custom_skill),
+        #applied at the reader boundary: names and abilities are normalized in place
+        #(stripped name, uppercased ability), so every consumer downstream sees the
+        #canonical form exactly as dc_stats/sab_stats do. taken excludes the row itself,
+        #so an edit of a saved sheet never collides with its own previous name.
+        where = f'[[custom_skill]] #{i + 1}'
+        taken = [other.get('name', '') for j, other in enumerate(doc['custom_skills']) if j != i]
+        try:
+            row['name'], row['ability'] = normalize_custom_skill(row.get('name'), row.get('ability'), taken, where)
+        except ValueError as exc:
+            raise SheetError(str(exc)) from exc
 
 # --- writing TOML ------------------------------------------------------------------
 
@@ -356,12 +381,14 @@ _ENTITY_TABLE_ORDER = {'ability': ('name', 'max', 'remaining', 'rest', 'spellslo
                        'equip': ('name', 'mods', 'hitdamage', 'scaling', 'prof', 'maxdex', 'equipped', 'text'),
                        'spell': ('name', 'lookup', 'level', 'prep', 'text'),
                        'feature': ('name', 'mods', 'text'),
-                       'item': ('name', 'quantity', 'text')}
+                       'item': ('name', 'quantity', 'text'),
+                       'custom_skill': ('name', 'ability')}
 _ENTITY_TABLE_DEFAULTS = {'ability': {'name': '', 'max': 0, 'remaining': 0, 'rest': '', 'spellslot': False, 'text': ''},
                           'equip': {'name': '', 'mods': [], 'hitdamage': [0, '0'], 'scaling': 'no', 'prof': False, 'equipped': False, 'text': ''},
                           'spell': {'name': '', 'lookup': '', 'level': 0, 'prep': False, 'text': ''},
                           'feature': {'name': '', 'mods': [], 'text': ''},
-                          'item': {'name': '', 'quantity': 0, 'text': ''}}
+                          'item': {'name': '', 'quantity': 0, 'text': ''},
+                          'custom_skill': {'name': '', 'ability': 'STR'}}
 
 def _to_toml(document):
     #fixed key order everywhere: tomli_w dumps in insertion order, so the same
@@ -376,7 +403,7 @@ def _to_toml(document):
         out[section] = [_entity_table(section, e) for e in (document.get(_ENTITY_PLURAL[section]) or [])]
     return out
 
-_ENTITY_PLURAL = {'ability': 'abilities', 'equip': 'equips', 'spell': 'spells', 'feature': 'features', 'item': 'items'}
+_ENTITY_PLURAL = {'ability': 'abilities', 'equip': 'equips', 'spell': 'spells', 'feature': 'features', 'item': 'items', 'custom_skill': 'custom_skills'}
 
 def _character_table(ch):
     #always-write policy: every key appears, missing ones fall back to the model's
