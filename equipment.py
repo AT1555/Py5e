@@ -233,9 +233,14 @@ class EquipDialog(QDialog5e):
         self.type=QComboBox() #utilities.EQUIP_TYPES, in order: the category drives which rows show and which keys get_data emits
         self.type.addItems([t.capitalize() for t in EQUIP_TYPES])
         self.bonuses=QLineEdit()
-        self.baseac=NoWheelSpinBox() #armor: the AC the worn armor provides in place of the 10 + DEX base
+        #Signed int32 range, matching the quantity spinboxes (items.py) and the HP dialogs'
+        #uncap (d7309d4): the file layer accepts any integer for baseac/maxdex, and the model
+        #gives out-of-default values real meaning (recompute_ac reads a negative maxdex as a
+        #penalizing cap), so the dialog must display and carry every value a hand-edited sheet
+        #can hold - Qt's default 0-99 range silently clamped them on any edit
+        self.baseac=NoWheelSpinBox(minimum=-2147483648,maximum=2147483647) #armor: the AC the worn armor provides in place of the 10 + DEX base
         self.baseac.setValue(10) #the model's armor default: a fresh armor starts at 10, not the spinbox's 0
-        self.maxdex=NoWheelSpinBox()
+        self.maxdex=NoWheelSpinBox(minimum=-2147483648,maximum=2147483647)
         self.maxdexcheck=QCheckBox()
         self.tohit=QLineEdit()
         self.tohitparts=None #validated [to-hit, damage] pair, filled in by verify_data

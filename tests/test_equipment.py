@@ -967,6 +967,35 @@ def test_edit_roundtrip_of_the_none_scalings_is_unchanged(character):
     assert reloaded.tohit_scaling == 'no'
     assert reloaded.damage_scaling == 'no'
 
+def test_edit_roundtrip_preserves_out_of_range_armor_values(character):
+    # regression pin: the file layer accepts any integer for baseac/maxdex, and the model
+    # gives out-of-default values real meaning (recompute_ac reads a negative maxdex as a
+    # penalizing cap), but the dialog's spinboxes kept Qt's default 0-99 range, so a
+    # hand-edited value (baseac 250, maxdex 150) opened fine and then silently clamped to
+    # 99 on any edit - the same bug class as the HP dialogs' uncap (d7309d4). The dialog
+    # must display and carry every value a hand-edited sheet can hold.
+    e = Equipment({'name': 'Weird Plate', 'type': 'armor', 'baseac': 250, 'maxdex': 150}, character)
+    dialog = EquipDialog(character, e)
+    assert dialog.baseac.value() == 250  # displayed, not clamped
+    assert dialog.maxdexcheck.isChecked() and dialog.maxdex.value() == 150
+    data = dialog.get_data()
+    assert data['baseac'] == 250 and data['maxdex'] == 150  # carried through the edit
+    e.load(data)  # the edit flow's reload: both survive
+    assert e.baseac == 250
+    assert e.maxdex == 150
+
+def test_edit_roundtrip_preserves_a_negative_maxdex(character):
+    # a negative cap is a real model value (recompute_ac: a capped armor's negative DEX
+    # mod still penalizes), and the spinbox's old minimum=0 clamped it to 0 - heavy-armor
+    # behavior, a different AC - on any edit
+    e = Equipment({'name': 'Cursed Mail', 'type': 'armor', 'baseac': 13, 'maxdex': -1}, character)
+    dialog = EquipDialog(character, e)
+    assert dialog.maxdex.value() == -1
+    data = dialog.get_data()
+    assert data['maxdex'] == -1
+    e.load(data)
+    assert e.maxdex == -1
+
 def test_save_formats_mods_with_explicit_signs(character):
     # the write side of the MODS contract: save() emits 'KEY:+VAL' strings with the
     # explicit sign whatever the source entry looked like - the same shape the edit
