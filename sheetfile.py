@@ -12,8 +12,8 @@ THE CANONICAL DOCUMENT - the shape load() returns and save() consumes:
     notes:         the free-text notes block ('' when absent)
     character:     {name, class, hp, maxhp, temphp, speed, str, dex, con, int,
                     wis, cha, pro, languages, profs, skills, experts,
-                    savethrows, dc_stats, sab_stats, color, fontcolor, fontsize,
-                    skill_display}
+                    savethrows, dc_stats, sab_stats, sdmb_stats, color,
+                    fontcolor, fontsize, skill_display}
                    (stat keys are the sheet's own stats lowercased; gold is
                     legacy-only: legacy.py surfaces it and Character.load turns
                     it into a Gold backpack item, so the TOML writer never emits
@@ -293,7 +293,7 @@ _CHAR_STR_KEYS = ('name', 'class')
 _CHAR_INT_KEYS = ('hp', 'maxhp', 'temphp', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'pro', 'fontsize')
 _CHAR_LIST_KEYS = ('languages', 'profs', 'skills', 'experts', 'savethrows')
 #casting-stat sets: lists of ability scores, validated beyond 'list of strings' by parse_ability_scores
-_CHAR_ABILITY_LIST_KEYS = ('dc_stats', 'sab_stats')
+_CHAR_ABILITY_LIST_KEYS = ('dc_stats', 'sab_stats', 'sdmb_stats')
 
 def _load_character(raw):
     out = {}
@@ -409,11 +409,12 @@ def _validate_document(doc):
 # --- writing TOML ------------------------------------------------------------------
 
 _CHAR_TABLE_ORDER = ('name', 'class', 'hp', 'maxhp', 'temphp', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'pro',
-                     'languages', 'profs', 'skills', 'experts', 'savethrows', 'dc_stats', 'sab_stats', 'color', 'fontcolor', 'fontsize', 'skill_display')
+                     'languages', 'profs', 'skills', 'experts', 'savethrows', 'dc_stats', 'sab_stats', 'sdmb_stats',
+                     'color', 'fontcolor', 'fontsize', 'skill_display')
 _CHAR_TABLE_DEFAULTS = {'name': '', 'class': '', 'hp': 0, 'maxhp': 0, 'temphp': 0, 'speed': 30,
                         'str': 10, 'dex': 10, 'con': 10, 'int': 10, 'wis': 10, 'cha': 10, 'pro': 0,
                         'languages': [], 'profs': [], 'skills': [], 'experts': [], 'savethrows': [],
-                        'dc_stats': [], 'sab_stats': [], 'color': DEFAULT_COLOR, 'fontcolor': DEFAULT_FONTCOLOR, 'fontsize': 10,
+                        'dc_stats': [], 'sab_stats': [], 'sdmb_stats': [], 'color': DEFAULT_COLOR, 'fontcolor': DEFAULT_FONTCOLOR, 'fontsize': 10,
                         'skill_display': DEFAULT_SKILL_DISPLAY}
 
 _ENTITY_TABLE_ORDER = {'ability': ('name', 'max', 'remaining', 'rest', 'spellslot', 'text'),

@@ -29,7 +29,8 @@ shimmed here, at the boundary, and never leak inward:
   - the single CASTINGSTAT stat is retired: it seeds both new casting-stat sets
     (dc_stats and sab_stats) with its value, validated through the same
     parse_ability_scores the TOML reader uses, so the canonical document carries
-    the new keys and a save upgrades the sheet in place
+    the new keys and a save upgrades the sheet in place. sdmb_stats is deliberately
+    not seeded - the legacy format never recorded a spell damage bonus stat
 
 The original parser's tolerant semantics are preserved exactly: text before
 the first %% block is ignored, blank lines and malformed KEY lines are skipped,
@@ -94,6 +95,8 @@ def parse(content):
             #score becomes a one-element list in each; an empty value leaves both unset (they default
             #to empty). An invalid value raises ValueError, which sheetfile.load wraps into SheetError
             #naming it - today that value crashes the open with a bare KeyError in the header instead.
+            #sdmb_stats is deliberately NOT seeded: the legacy format never recorded a spell damage
+            #bonus stat, and inventing one would put a value on a 5e sheet its rules don't have.
             v=value.strip()
             if v:
                 scores=parse_ability_scores([v],'CASTINGSTAT')

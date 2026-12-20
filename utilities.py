@@ -86,7 +86,7 @@ def normalize_custom_skill(name, ability, taken_names, source):
     #  would look for a base skill that does not exist (KeyError on the load cascade);
     #- a case-insensitive collision with a builtin skill name or a reserved stat key
     #  (cstats is one shared namespace: a custom 'STR' would zero out the Strength
-    #  score itself on every rebuild, and 'AC'/'DC'/'SAB' would collide with values
+    #  score itself on every rebuild, and 'AC'/'DC'/'SAB'/'SDMB' would collide with values
     #  that recompute_ac and the spell header overwrite on every update);
     #- a collision with any name in taken_names - the other custom skills of the same
     #  sheet, passed in by the caller so this function stays independent of model state;
@@ -195,11 +195,11 @@ BUILTIN_SKILLS=(
 
 #the cstats keys a custom skill may never take, compared case-insensitively: every
 #stats key (the six scores plus MAXHP/SPEED/PRO - HP and TEMPHP are stats-only but
-#reserved for symmetry) and the three derived keys the model owns (AC is rewritten by
-#recompute_ac, DC/SAB by the spell header). A custom skill named 'STR' would zero out
-#the Strength score itself on every rebuild, and 'AC'/'DC'/'SAB' would collide with
+#reserved for symmetry) and the derived keys the model owns (AC is rewritten by
+#recompute_ac, DC/SAB/SDMB by the spell header). A custom skill named 'STR' would zero out
+#the Strength score itself on every rebuild, and 'AC'/'DC'/'SAB'/'SDMB' would collide with
 #values that are overwritten on every update.
-RESERVED_STAT_KEYS=('HP','MAXHP','TEMPHP','SPEED',*ABILITY_SCORES,'PRO','AC','DC','SAB')
+RESERVED_STAT_KEYS=('HP','MAXHP','TEMPHP','SPEED',*ABILITY_SCORES,'PRO','AC','DC','SAB','SDMB')
 
 #the closed set of skill names a custom skill definition may not use, in UPPERCASE
 #because the one check (normalize_custom_skill) compares case-insensitively: the

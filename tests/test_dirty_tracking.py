@@ -383,6 +383,20 @@ def test_edit_character_change_still_applies_and_marks_dirty(loaded_character):
     assert c.cstats['MAXHP'] == cstats_before + 5  # the delta math still applies
     assert c.gui.is_clean is False
 
+def test_edit_character_sdmb_change_applies_and_marks_dirty(loaded_character):
+    # the Spell Damage Bonus set is part of the no-op comparison: checking a score
+    # there is a real change - it applies and dirties. Dropping sdmb_stats from the
+    # comparison would turn this accept into a silent no-op (the Finding 1 contract
+    # extended to the third set)
+    from gui.stats_dialog import StatsDialog
+    c = loaded_character
+    assert c.sdmb_stats == []  # the bundled sheet carries no configured set
+    dialog = StatsDialog(c)
+    dialog.sdmb_checks['CHA'].setChecked(True)
+    dialog.get_data()
+    assert c.sdmb_stats == ['CHA']
+    assert c.gui.is_clean is False
+
 def test_noop_colors_ok_leaves_the_sheet_clean(loaded_character):
     # the change half is pinned by test_theme's
     # test_color_dialog_commits_picks_and_marks_dirty; this pins the no-op side

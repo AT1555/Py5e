@@ -105,7 +105,7 @@ def test_toml_roundtrip_preserves_the_canonical_document(tmp_path):
         character={'name':'Roundtrip','class':'Fighter 3','hp':24,'maxhp':25,'temphp':5,'speed':30,
                    'str':16,'dex':8,'con':12,'int':10,'wis':8,'cha':7,'pro':5,
                    'languages':['Common'],'profs':['Shortswords'],'skills':['Athletics'],'experts':['Perception'],
-                   'savethrows':['STR'],'dc_stats':['INT','WIS'],'sab_stats':['CHA'],'color':[210,215,220],'fontcolor':[50,0,100],'fontsize':10,'skill_display':'grouped'},
+                   'savethrows':['STR'],'dc_stats':['INT','WIS'],'sab_stats':['CHA'],'sdmb_stats':['CHA'],'color':[210,215,220],'fontcolor':[50,0,100],'fontsize':10,'skill_display':'grouped'},
         abilities=[{'name':'1st Level Inspiration','max':'CHA','remaining':3,'rest':'SR','spellslot':True,'text':'a d6'}], #the level-digit name rule (see _validate_document) applies to spell-slot abilities: this fixture could never load in the GUI with a name like 'Inspiration'
         equips=[{'name':'Plate','type':'armor','mods':['AC:+3'],'baseac':13,'maxdex':None,'equipped':True,'text':'heavy'}],
         spells=[{'name':'Fire Bolt','lookup':'fire bolt','level':0,'prep':True,'text':'a d10'}],
@@ -243,45 +243,51 @@ def test_valid_value_rules_still_load(tmp_path):
     assert loaded['equips'][0]['mods']==['AC:+3', 'STR:-2']
     assert loaded['features'][0]['mods']==['MAXHP:+5']
 
-# --- casting-stat sets (dc_stats / sab_stats) ------------------------------------
+# --- casting-stat sets (dc_stats / sab_stats / sdmb_stats) ------------------------
 
 def test_casting_stat_sets_round_trip(tmp_path):
     #the new keys survive a save/load cycle intact
-    document=_doc(character={'name':'Caster','dc_stats':['INT','WIS'],'sab_stats':['CHA']})
+    document=_doc(character={'name':'Caster','dc_stats':['INT','WIS'],'sab_stats':['CHA'],'sdmb_stats':['CHA']})
     out=str(tmp_path/'caster.5e')
     sheetfile.save(out,document)
     loaded=sheetfile.load(out)
     assert loaded['character']['dc_stats']==['INT','WIS']
     assert loaded['character']['sab_stats']==['CHA']
+    assert loaded['character']['sdmb_stats']==['CHA']
 
 def test_casting_stat_sets_are_normalized_at_the_boundary(tmp_path):
     #case-insensitive, de-duplicated, and returned in ABILITY_SCORES order regardless of input order
     p=tmp_path/'norm.5e'
-    p.write_text('[character]\nname = "x"\ndc_stats = ["wis", "INT", "str", "INT"]\nsab_stats = ["cha"]\n',encoding='utf-8')
+    p.write_text('[character]\nname = "x"\ndc_stats = ["wis", "INT", "str", "INT"]\nsab_stats = ["cha"]\nsdmb_stats = ["wis", "cha", "wis"]\n',encoding='utf-8')
     loaded=sheetfile.load(str(p))
     assert loaded['character']['dc_stats']==['STR','INT','WIS']
     assert loaded['character']['sab_stats']==['CHA']
+    assert loaded['character']['sdmb_stats']==['WIS','CHA']
 
 def test_absent_casting_stat_sets_are_omitted(tmp_path):
-    #a minimal sheet with neither key loads with both absent: the consumer defaults them to []
+    #a minimal sheet with neither key loads with all three absent: the consumer defaults them to []
     p=tmp_path/'minimal.5e'
     p.write_text('[character]\nname = "x"\n',encoding='utf-8')
     loaded=sheetfile.load(str(p))
     assert 'dc_stats' not in loaded['character'] and 'sab_stats' not in loaded['character']
+    assert 'sdmb_stats' not in loaded['character']
 
 def test_casting_stat_sets_are_always_written(tmp_path):
-    #the always-write policy emits both keys even when empty, so a re-save is complete
+    #the always-write policy emits all three keys even when empty, so a re-save is complete
     document=_doc(character={'name':'No Spells'})
     out=str(tmp_path/'empty.5e')
     sheetfile.save(out,document)
     with open(out,encoding='utf-8') as f: text=f.read()
-    assert 'dc_stats' in text and 'sab_stats' in text
+    assert 'dc_stats' in text and 'sab_stats' in text and 'sdmb_stats' in text
     assert sheetfile.load(out)['character']['dc_stats']==[]
+    assert sheetfile.load(out)['character']['sdmb_stats']==[]
 
 @pytest.mark.parametrize('body,fragment',[
     ('[character]\nname = "x"\ndc_stats = ["INTEL","WIS"]','INTEL'),          #unknown name in dc
     ('[character]\nname = "x"\nsab_stats = ["FOO"]','FOO'),                   #unknown name in sab
+    ('[character]\nname = "x"\nsdmb_stats = ["FOO"]','FOO'),                  #unknown name in sdmb
     ('[character]\nname = "x"\ndc_stats = 5','dc_stats'),                     #not a list
+    ('[character]\nname = "x"\nsdmb_stats = 5','sdmb_stats'),                 #not a list
     ('[character]\nname = "x"\ndc_stats = ["INT", 5]','dc_stats'),            #not a list of strings
 ])
 def test_malformed_casting_stat_sets_are_rejected(tmp_path,body,fragment):

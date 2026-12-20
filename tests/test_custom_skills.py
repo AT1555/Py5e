@@ -264,6 +264,7 @@ def test_custom_skill_rows_are_normalized_at_the_boundary(tmp_path):
     '[character]\nname = "x"\n\n[[custom_skill]]\nname = "Athletics"\nability = "STR"\n',  # builtin collision
     '[character]\nname = "x"\n\n[[custom_skill]]\nname = "STR"\nability = "INT"\n',  # reserved stat key
     '[character]\nname = "x"\n\n[[custom_skill]]\nname = "AC"\nability = "INT"\n',  # reserved derived key
+    '[character]\nname = "x"\n\n[[custom_skill]]\nname = "SDMB"\nability = "INT"\n',  # reserved derived key (spell damage bonus)
     '[character]\nname = "x"\n\n[[custom_skill]]\nname = "Perceptionbonus"\nability = "INT"\n',  # the derived-key namespace
     '[character]\nname = "x"\n\n[[custom_skill]]\nname = "engineering"\nability = "INT"\n\n[[custom_skill]]\nname = "Engineering"\nability = "INT"\n',  # case-insensitive duplicate
     '[character]\nname = "x"\n\n[[custom_skill]]\nname = "Spellcraft"\nability = "STM"\n',  # not an ability score

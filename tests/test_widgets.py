@@ -678,6 +678,46 @@ def test_spells_header_halves_are_independent(character):
     c.update()
     assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: +0 (DEX) · Save DC: ?'
 
+def test_spells_header_omits_an_empty_sdmb_segment(character):
+    # 5e safety: an unconfigured Spell Damage Bonus set renders NO segment at all (unlike
+    # DC/SAB, whose empty sets show the '?') - a 5e sheet has no universal value there, so
+    # its header keeps the two-segment form even with both casting sets configured
+    c = character
+    c.show()
+    c.dc_stats = ['INT']
+    c.sab_stats = ['WIS']
+    c.update()
+    text = c.gui.spellsPage.spellsHeader.text()
+    assert text == 'Spell Attack: +0 (WIS) · Save DC: 8 (INT)'
+    assert 'Spell Damage' not in text
+    c.sdmb_stats = []  # an explicit empty set behaves identically to the default
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == text
+
+def test_spells_header_renders_sdmb_without_proficiency(character):
+    # Eclipse's Spell Damage Bonus is the ability modifier plus flat bonuses - and nothing
+    # else: unlike DC and Spell Attack, proficiency is NOT folded in. The pin: PRO raised
+    # to +2, the entry does not move (the same CHA 16 renders +3 for SAB it renders +3 here)
+    c = character
+    c.show()
+    c.sdmb_stats = ['CHA']
+    c.sab_stats = ['CHA']
+    c.stats['CHA'] = 16
+    c.cstats['CHA'] = 16  # statmod(16) = +3
+    c.cstats['PRO'] = 2
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: +5 (CHA) · Save DC: ? · Spell Damage Bonus: +3 (CHA)'  # 3+2+0 vs 3+0+0
+
+def test_spells_header_folds_in_flat_sdmb_bonus(character):
+    # the flat SDMB bonus equipment and features grant stacks into every entry, exactly
+    # like the DC/SAB flat bonuses
+    c = character
+    c.show()
+    c.sdmb_stats = ['CHA', 'WIS']
+    c.cstats['SDMB'] = 2
+    c.update()
+    assert c.gui.spellsPage.spellsHeader.text() == 'Spell Attack: ? · Save DC: ? · Spell Damage Bonus: +2 (CHA), +2 (WIS)'
+
 def test_bundled_legacy_sheet_drives_the_spells_header(loaded_character):
     # end to end: the legacy sheet's CASTINGSTAT=INT seeds both casting-stat sets on
     # read-in, so the header renders an INT entry for Spell Attack and Save DC (not '?')
@@ -685,6 +725,7 @@ def test_bundled_legacy_sheet_drives_the_spells_header(loaded_character):
     assert c.dc_stats == ['INT'] and c.sab_stats == ['INT']
     text = c.gui.spellsPage.spellsHeader.text()
     assert text.startswith('Spell Attack:') and text.count('(INT)') == 2
+    assert 'Spell Damage' not in text  # and never a damage-bonus segment: the legacy sheet has no such stat
 
 # ---------------- passive skills render their score, not the modifier ----------------
 

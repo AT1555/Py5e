@@ -42,6 +42,7 @@ def test_bundled_sheet_parses_to_the_canonical_document():
     assert ch['fontsize']==10
     assert isinstance(ch['languages'],list) and 'Common' in ch['languages'] #comma strings became real lists
     assert ch['dc_stats']==['INT'] and ch['sab_stats']==['INT'] #the legacy CASTINGSTAT seeds both new sets
+    assert 'sdmb_stats' not in ch #...but never a spell damage bonus: the legacy format has no such stat
     assert doc['app_version'] #the %%VERSION block is read
     assert doc['notes'].startswith('Test Character') #the notes block is raw text, newlines preserved
     assert all(isinstance(a['spellslot'],bool) for a in doc['abilities']) #YES/NO became bools
@@ -68,19 +69,23 @@ def test_rest_none_becomes_the_empty_string(tmp_path):
 
 # --- the retired CASTINGSTAT stat seeds both new casting-stat sets ----------------
 
-def test_legacy_casting_stat_seeds_both_sets(tmp_path):
+def test_legacy_casting_stat_seeds_both_sets_but_not_sdmb(tmp_path):
     #the single legacy casting stat drives DC and Spell Attack alike on read-in;
-    #the first save then writes the two sets out separately
+    #the first save then writes the two sets out separately. sdmb_stats is deliberately
+    #NOT seeded: the legacy format never recorded a spell damage bonus stat, so inventing
+    #one would put a value on a 5e sheet its rules don't have.
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=Old\nCASTINGSTAT=INT\n\n%%ATTRIBUTES\n')
     doc=_parse(p)
     assert doc['character']['dc_stats']==['INT']
     assert doc['character']['sab_stats']==['INT']
+    assert 'sdmb_stats' not in doc['character']
 
 def test_legacy_absent_or_empty_casting_stat_leaves_the_sets_unset(tmp_path):
     for body in ('%%CHARACTER\nNAME=Old\n\n%%ATTRIBUTES\n',
                  '%%CHARACTER\nNAME=Old\nCASTINGSTAT=\n\n%%ATTRIBUTES\n'):
         doc=_parse(_legacy_file(tmp_path,body))
         assert 'dc_stats' not in doc['character'] and 'sab_stats' not in doc['character']
+        assert 'sdmb_stats' not in doc['character']
 
 def test_legacy_invalid_casting_stat_raises_a_named_sheet_error(tmp_path):
     #a value that is not an ability score fails at the boundary with a named error -

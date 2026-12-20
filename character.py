@@ -31,10 +31,13 @@ class Character():
         self.skills=[]
         self.experts=[]
         self.savethrows=[]
-        #the ability scores driving Save DC and Spell Attack, kept as two independent sets so a
-        #character can use different abilities (or several) for each; empty means 'not configured'
+        #the ability scores driving Save DC, Spell Attack and Spell Damage Bonus, kept as independent
+        #sets so a character can use different abilities (or several) for each; empty means
+        #'not configured' - the header renders an empty DC/SAB set as a placeholder, but omits an
+        #empty Spell Damage Bonus set entirely (5e has no universal value there)
         self.dc_stats=[]
         self.sab_stats=[]
+        self.sdmb_stats=[]
         self.notes=''
         self.featurelist=[]
         self.abilitylist=[]
@@ -53,7 +56,7 @@ class Character():
         self._custom_skill_names=set() #the custom names whose cstats keys rebuild_skill_list created: the diff basis for removing/re-adding keys on edits and reloads
         self.cstats={i:self.stats[i] for i in self.stats if i not in ('HP','TEMPHP')} #make dictionary of current stats that can be modified by items etc; HP/TEMPHP are excluded - stats-only values, see the modKeys comment
         self.cstats['AC']=10 #placeholder: the full derived AC value is computed by recompute_ac() on every update
-        self.cstats['DC'],self.cstats['SAB']=0,0 #flat bonuses to Save DC and Spell Attack, folded into every header entry by MainWindow.refresh_displays
+        self.cstats['DC'],self.cstats['SAB'],self.cstats['SDMB']=0,0,0 #flat bonuses to Save DC, Spell Attack and Spell Damage Bonus, folded into every header entry by MainWindow.refresh_displays
         for skill in BUILTIN_SKILLS: #the builtin skill keys are fixed for the object's lifetime: created once here, never touched again by rebuild_skill_list (a rebuild must not wipe an item's flat skill modifier)
             self.cstats[skill[0]]=0 #store bonuses to skills granted by items etc. Zero to start.
             self.cstats[skill[0]+'bonus']=0 #store the actual bonus with ability scores, skills, and expertises (and Jack of All Trades) for easy lookup
@@ -81,6 +84,7 @@ class Character():
         if 'skill_display' in ch: self.skill_display=ch['skill_display'] #validated by the reader (closed set): legacy sheets never carry the key and keep the default
         if 'dc_stats' in ch: self.dc_stats=ch['dc_stats'] #validated and normalized by the readers (parse_ability_scores)
         if 'sab_stats' in ch: self.sab_stats=ch['sab_stats']
+        if 'sdmb_stats' in ch: self.sdmb_stats=ch['sdmb_stats']
         self.custom_skills=[[row['name'],row['ability']] for row in doc['custom_skills']] #every row validated and normalized at the reader boundary (sheetfile._validate_document)
         self.rebuild_skill_list() #merge the customs into allskills and rebuild the custom cstats keys and modKeys before any entity is built: parse_mods validates MODS keys against them
         for i in self.stats:
@@ -91,7 +95,7 @@ class Character():
         for spelldict in doc['spells']:
             temp=Spell(spelldict,self)
             self.spellbookdict[str(temp.level)].append(temp)
-        self.cstats['DC'],self.cstats['SAB']=0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
+        self.cstats['DC'],self.cstats['SAB'],self.cstats['SDMB']=0,0,0 #even if a character doesn't have spells, they could still have equipment that buffs these values
         self.featurelist=[Feature(featuredict,self) for featuredict in doc['features']]
         self.equiplist=[Equipment(equipdict,self) for equipdict in doc['equips']]
         #the one-armor invariant: a hand-edited or legacy sheet can carry two or more
@@ -298,6 +302,7 @@ class Character():
                 'profs': self.profs,
                 'dc_stats': self.dc_stats,
                 'sab_stats': self.sab_stats,
+                'sdmb_stats': self.sdmb_stats,
                 'color': self.color,
                 'fontcolor': self.fontcolor,
                 'fontsize': self.fontsize,

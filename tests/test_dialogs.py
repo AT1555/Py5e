@@ -503,8 +503,9 @@ def test_stats_dialog_unchecking_proficiency_clears_expertise(character, qapp):
     assert 'Athletics' not in character.skills
     assert 'Athletics' not in character.experts
 
-# --- the Edit Character dialog: Save DC and Spell Attack each pick their own set of
-# --- ability scores (zero or more), replacing the single 'Casting Stat' combo.
+# --- the Edit Character dialog: Save DC, Spell Attack and Spell Damage Bonus each pick
+# --- their own set of ability scores (zero or more), replacing the single 'Casting Stat'
+# --- combo.
 
 def test_stats_dialog_dc_sab_checkboxes_prefill_from_the_sheet(character, qapp):
     character.dc_stats = ['INT', 'WIS']
@@ -529,12 +530,26 @@ def test_stats_dialog_get_data_returns_checked_scores_in_ability_order(character
 def test_stats_dialog_unchecking_every_score_clears_the_sets(character, qapp):
     character.dc_stats = ['INT']
     character.sab_stats = ['CHA']
+    character.sdmb_stats = ['CHA']
     dialog = StatsDialog(character)
     dialog.dc_checks['INT'].setChecked(False)
     dialog.sab_checks['CHA'].setChecked(False)
+    dialog.sdmb_checks['CHA'].setChecked(False)
     dialog.get_data()
     assert character.dc_stats == []
     assert character.sab_stats == []
+    assert character.sdmb_stats == []
+
+def test_stats_dialog_sdmb_checkboxes_prefill_and_round_trip(character, qapp):
+    # the Spell Damage Bonus set gets its own checkbox row: pre-filled from the sheet,
+    # and get_data reads the checked boxes back in ABILITY_SCORES order (INT before CHA)
+    character.sdmb_stats = ['CHA']
+    dialog = StatsDialog(character)
+    assert dialog.sdmb_checks['CHA'].isChecked()
+    assert not dialog.sdmb_checks['INT'].isChecked()
+    dialog.sdmb_checks['INT'].setChecked(True)
+    dialog.get_data()
+    assert character.sdmb_stats == ['INT', 'CHA']
 
 # --- the Edit Character dialog: the spinboxes carry every value a hand-edited sheet can
 # --- hold (the 7e1f7c3 bug class, the stats-dialog instance). The file layer accepts any

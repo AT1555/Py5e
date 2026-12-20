@@ -226,8 +226,8 @@ def test_accepted_feature_dialog_mods_load_into_the_model(character):
 
 # --- the retired and wired MODS targets -------------------------------------------
 # HP and TEMPHP were never read from cstats (a MODS targeting them was a silent no-op),
-# and CAST was retired with the casting-stat split; DC and SAB are now wired into the
-# spells header, so they stay valid. The dialogs and parse_mods enforce all of this
+# and CAST was retired with the casting-stat split; DC, SAB and SDMB are now wired into
+# the spells header, so they stay valid. The dialogs and parse_mods enforce all of this
 # through Character.modKeys.
 
 def test_retired_keys_are_not_mods_targets(character):
@@ -235,8 +235,8 @@ def test_retired_keys_are_not_mods_targets(character):
         assert key not in character.modKeys
 
 
-def test_dc_and_sab_remain_mods_targets(character):
-    assert 'DC' in character.modKeys and 'SAB' in character.modKeys
+def test_dc_sab_and_sdmb_remain_mods_targets(character):
+    assert 'DC' in character.modKeys and 'SAB' in character.modKeys and 'SDMB' in character.modKeys
 
 
 @pytest.mark.parametrize('key', ['HP', 'TEMPHP', 'CAST'])
@@ -251,8 +251,8 @@ def test_dialogs_reject_the_retired_mods_targets(character, key):
         assert key in warn.call_args[0][2]  # the warning names the retired key
 
 
-@pytest.mark.parametrize('key', ['DC', 'SAB'])
-def test_dialogs_accept_dc_and_sab_mods(character, key):
+@pytest.mark.parametrize('key', ['DC', 'SAB', 'SDMB'])
+def test_dialogs_accept_dc_sab_and_sdmb_mods(character, key):
     for dialog_type, name in ((EquipDialog, 'Test Gear'), (FeatureDialog, 'Test Feature')):
         dialog = dialog_type(character)
         dialog.name.setText(name)

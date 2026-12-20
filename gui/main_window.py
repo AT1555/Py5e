@@ -174,16 +174,25 @@ class MainWindow(QMainWindow5e):
             line=f"{self.c.cstats[skill[0]+'mark']}{skill[0]}: {text}"
             if self.c.skill_display=='flat': line+=f" ({skill[1]})" #the flat list names the ability each skill uses; the grouped view's headers already say it
             self.mainPage.displayStats[skill[0]].setText(line)
-        #the spells header: one line carrying both casting-stat sets, each ability score in use shown as
-        #its own labeled entry (Save DC and Spell Attack are independent and may each list several
-        #scores). Every entry folds in proficiency and the flat DC/SAB bonuses equipment/features grant;
-        #DC is an unsigned target number, Spell Attack a signed modifier. An empty set shows the
-        #placeholder (a cleared stat must reset to '?' instead of leaving the old number standing).
+        #the spells header: one line carrying the casting-stat sets, each ability score in use shown as
+        #its own labeled entry (Save DC, Spell Attack and Spell Damage Bonus are independent and may
+        #each list several scores). Every entry folds in proficiency and the flat DC/SAB/SDMB bonuses
+        #equipment/features grant; DC is an unsigned target number, Spell Attack and Spell Damage Bonus
+        #signed modifiers - and SDMB alone folds NO proficiency: Eclipse's Spell Damage Bonus is the
+        #ability modifier plus flat bonuses, nothing else. An empty DC/SAB set shows the placeholder
+        #(a cleared stat must reset to '?' instead of leaving the old number standing); an empty SDMB
+        #set omits its segment entirely - 5e has no universal Spell Damage Bonus, so a 5e sheet's
+        #header keeps the two-segment form.
         dc=self.c.dc_stats
         dcText=', '.join(f"{8+statmod(self.c.cstats[stat])+self.c.cstats['PRO']+self.c.cstats['DC']:d} ({stat})" for stat in dc) if dc else '?'
         sab=self.c.sab_stats
         sabText=', '.join(f"{statmod(self.c.cstats[stat])+self.c.cstats['PRO']+self.c.cstats['SAB']:+d} ({stat})" for stat in sab) if sab else '?'
-        self.spellsPage.spellsHeader.setText(f'Spell Attack: {sabText} · Save DC: {dcText}')
+        header=f'Spell Attack: {sabText} · Save DC: {dcText}'
+        sdmb=self.c.sdmb_stats
+        if sdmb:
+            sdmbText=', '.join(f"{statmod(self.c.cstats[stat])+self.c.cstats['SDMB']:+d} ({stat})" for stat in sdmb)
+            header+=f' · Spell Damage Bonus: {sdmbText}'
+        self.spellsPage.spellsHeader.setText(header)
         #remove and reconstruct land and profs in case of new ones added during editing
         while self.mainPage.langLayout.count(): 
             item=self.mainPage.langLayout.takeAt(0)

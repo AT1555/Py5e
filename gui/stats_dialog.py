@@ -46,15 +46,19 @@ class StatsDialog(QDialog5e):
         for i in [j[0] for j in c.allskills]:
             self.experts[i].toggled.connect(lambda checked,skill=i: self.on_expert_toggled(checked,skill))
             self.skills[i].toggled.connect(lambda checked,skill=i: self.on_proficient_toggled(checked,skill))
-        #Save DC and Spell Attack each pick their own set of ability scores (zero or more), so a
-        #character can use different abilities - or several - for each. One checkbox per score, in
-        #ABILITY_SCORES order; get_data reads the checked ones back in that same order.
+        #Save DC, Spell Attack and Spell Damage Bonus each pick their own set of ability scores
+        #(zero or more), so a character can use different abilities - or several - for each. One
+        #checkbox per score, in ABILITY_SCORES order; get_data reads the checked ones back in that
+        #same order.
         self.dc_checks={i:QCheckBox(i) for i in ABILITY_SCORES}
         for i in ABILITY_SCORES:
             if i in self.c.dc_stats: self.dc_checks[i].setChecked(True)
         self.sab_checks={i:QCheckBox(i) for i in ABILITY_SCORES}
         for i in ABILITY_SCORES:
             if i in self.c.sab_stats: self.sab_checks[i].setChecked(True)
+        self.sdmb_checks={i:QCheckBox(i) for i in ABILITY_SCORES}
+        for i in ABILITY_SCORES:
+            if i in self.c.sdmb_stats: self.sdmb_checks[i].setChecked(True)
         self.profs=QTextEdit(plainText='\n'.join(self.c.profs))
         self.langs=QTextEdit(plainText='\n'.join(self.c.langs))
         formLayoutL.addRow('Name:',self.name)
@@ -69,8 +73,13 @@ class StatsDialog(QDialog5e):
         sabRow=QHBoxLayout(sabBox)
         sabRow.setContentsMargins(0,0,0,0)
         for i in ABILITY_SCORES: sabRow.addWidget(self.sab_checks[i])
+        sdmbBox=QWidget()
+        sdmbRow=QHBoxLayout(sdmbBox)
+        sdmbRow.setContentsMargins(0,0,0,0)
+        for i in ABILITY_SCORES: sdmbRow.addWidget(self.sdmb_checks[i])
         formLayoutL.addRow('Save DC uses:',dcBox)
         formLayoutL.addRow('Spell Attack uses:',sabBox)
+        formLayoutL.addRow('Spell Damage Bonus uses:',sdmbBox)
         formLayoutR.addRow(QLabel('Proficient / Expert'))
         for i in self.abscores:
             temp=QHBoxLayout()
@@ -112,10 +121,12 @@ class StatsDialog(QDialog5e):
         savethrows=[i for i in ABILITY_SCORES if self.savethrows[i].isChecked()]
         dc_stats=[i for i in ABILITY_SCORES if self.dc_checks[i].isChecked()]
         sab_stats=[i for i in ABILITY_SCORES if self.sab_checks[i].isChecked()]
+        sdmb_stats=[i for i in ABILITY_SCORES if self.sdmb_checks[i].isChecked()]
         langs=sorted([lang.strip() for lang in self.langs.toPlainText().split('\n') if len(lang.strip())>0])
         profs=sorted([prof.strip() for prof in self.profs.toPlainText().split('\n') if len(prof.strip())>0])
         if (name==self.c.name and class_name==self.c.class_name
                 and dc_stats==self.c.dc_stats and sab_stats==self.c.sab_stats
+                and sdmb_stats==self.c.sdmb_stats
                 and set(savethrows)==set(self.c.savethrows)
                 and set(skills)==set(self.c.skills) and set(experts)==set(self.c.experts)
                 and langs==sorted(self.c.langs) and profs==sorted(self.c.profs)
@@ -125,6 +136,7 @@ class StatsDialog(QDialog5e):
         self.c.class_name=class_name
         self.c.dc_stats=dc_stats
         self.c.sab_stats=sab_stats
+        self.c.sdmb_stats=sdmb_stats
         self.c.savethrows=savethrows
         self.c.cstats['MAXHP']+=self.maxhp.value()-self.c.stats['MAXHP']
         self.c.stats['MAXHP']=self.maxhp.value()
