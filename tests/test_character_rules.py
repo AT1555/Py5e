@@ -1,5 +1,5 @@
 """Tests for the character sheet's game-rule computations: rest semantics,
-dynamic (skill/score-based) ability maximums, Jack of All Trades,
+dynamic (skill/score/formula-based) ability maximums, Jack of All Trades,
 expertise-requires-proficiency, and the stats/cstats split (HP/TEMPHP are
 stats-only)."""
 from abilities import Ability
@@ -181,7 +181,7 @@ def test_dynamic_max_from_ability_score_refreshes_on_score_change(character):
     c = character
     ability = Ability({'name': 'Channel Divinity', 'max': 'WIS', 'text': ''}, c)
     c.abilitylist.append(ability)
-    assert ability.maxnum == 1  # WIS 10 -> statmod 0 -> minimum of 1 use
+    assert ability.maxnum == 0  # WIS 10 -> statmod 0 -> floored at 0 (the historical minimum-of-1 is retired: every resolution path floors at 0)
     c.cstats['WIS'] = 18
     c.update()
     assert ability.maxnum == 4
@@ -191,7 +191,7 @@ def test_dynamic_max_from_skill_uses_the_skill_bonus(character):
     c = character
     ability = Ability({'name': 'Keen Mind', 'max': 'Perception', 'text': ''}, c)
     c.abilitylist.append(ability)
-    assert ability.maxnum == 1
+    assert ability.maxnum == 0  # untrained (bonus 0) floors at 0: the historical minimum-of-1 is retired
     c.cstats['Perception'] = 3  # an item-style bonus to the skill
     c.update()
     assert ability.maxnum == 3
@@ -209,10 +209,91 @@ def test_dynamic_max_survives_save_reload(loaded_character, qapp, tmp_path):
     qapp.processEvents()
     bardic = next(a for a in c2.abilitylist if a.name == 'Bardic Inspiration (d10)')
     assert bardic.maxnumraw == 'CHA'
-    assert bardic.maxnum == max(1, statmod(c2.cstats['CHA']))  # maximums floor at 1 use (the test sheet's CHA is low)
+    assert bardic.maxnum == max(0, statmod(c2.cstats['CHA']))  # maximums floor at 0 (the test sheet's CHA is low; the historical minimum-of-1 is retired)
     c2.gui.is_clean = True
     c2.gui.close()
     qapp.processEvents()
+
+
+# ---------------- formula maximums ----------------
+
+def test_formula_maximum_is_dynamic_and_tracks_stat_changes(character):
+    # the Grit scenario: min(MOD(STR),MOD(CHA)) evaluates against the live
+    # cstats on every cascade, so an ability edit or a stat change from anywhere
+    # refreshes it without touching the ability
+    c = character
+    grit = Ability({'name': 'Grit', 'max': 'min(MOD(STR),MOD(CHA))', 'rest': 'LR', 'text': ''}, c)
+    c.abilitylist.append(grit)
+    assert grit.maxnumraw == 'min(MOD(STR),MOD(CHA))'  # the raw string is what saves, so the formula stays dynamic
+    c.cstats['STR'] = 16  # mod +3
+    c.cstats['CHA'] = 12  # mod +1 -> min(+3, +1) = +1
+    c.update()
+    assert grit.maxnum == 1
+    c.cstats['CHA'] = 7  # mod -2 -> min(+3, -2) = -2 -> floored at 0
+    c.update()
+    assert grit.maxnum == 0  # floor at 0: uses never go below zero (Eclipse Grit's "minimum 0")
+
+
+def test_formula_maximum_floors_fractional_and_negative_results(character):
+    c = character
+    # the worked example: STR 16 + DEX 8/2 + max(CON 12+5, PRO 5+2) = 16 + 4 + 17 = 37
+    c.cstats['STR'] = 16
+    c.cstats['DEX'] = 8
+    c.cstats['CON'] = 12
+    c.cstats['PRO'] = 5
+    pool = Ability({'name': 'Pool', 'max': 'STR+DEX/2+max(CON+5,PRO+2)', 'rest': 'LR', 'text': ''}, c)
+    c.abilitylist.append(pool)
+    assert pool.maxnum == 37
+    # true division mid-expression, the FINAL result floored: PRO 5 -> 2.5 -> 2
+    c.cstats['PRO'] = 5
+    half = Ability({'name': 'Half', 'max': 'PRO/2', 'rest': 'LR', 'text': ''}, c)
+    c.abilitylist.append(half)
+    assert half.maxnum == 2
+
+
+def test_formula_division_by_zero_lands_at_zero(character):
+    c = character
+    broken = Ability({'name': 'Broken', 'max': '5/(PRO-PRO)', 'rest': 'LR', 'text': ''}, c)
+    c.abilitylist.append(broken)
+    assert broken.maxnum == 0  # a value-dependent failure lands at the typo's landing, not a crash
+    c.update()  # ...and stays there through the cascade
+    assert broken.maxnum == 0
+
+
+def test_malformed_formula_lands_at_zero_instead_of_crashing(character):
+    # the TOML boundary and the dialog refuse malformed formulas before a sheet
+    # gets here, so this path is hand-edited files and direct construction only:
+    # lenient 0 uses, the sheet still opens
+    c = character
+    typo = Ability({'name': 'Typo', 'max': 'min(STR,CHA', 'rest': '', 'text': ''}, c)
+    c.abilitylist.append(typo)
+    assert typo.maxnum == 0
+
+
+def test_skill_name_takes_precedence_over_formula_reading(character):
+    # a custom skill name that is ALSO a valid formula ('STR+1' parses fine);
+    # the exact skill-name match always resolves as the skill, never as a
+    # formula: the skill's bonus, not STR+1 in score space
+    c = character
+    c.custom_skills = [['STR+1', 'INT']]
+    c.rebuild_skill_list()
+    c.cstats['STR+1'] = 2  # an item-style flat bonus to that skill
+    c.update()  # the cascade computes the skill's derived bonus (2 + INT mod 0)
+    odd = Ability({'name': 'Odd', 'max': 'STR+1', 'rest': '', 'text': ''}, c)
+    c.abilitylist.append(odd)
+    assert odd.maxnum == 2  # the skill's bonus - as a formula, 'STR+1' would be 10+1 = 11
+
+
+def test_passive_skill_maximum_resolves_from_the_passive(character):
+    # the passive skills' names carry parentheses (formula characters), but a max
+    # that is exactly a skill name always resolves as the skill: the passive's
+    # computed value (10 + modifier), never a formula - the runtime half of the
+    # same precedence the file boundary and the dialog apply
+    c = character
+    assert 'Investigation (P)' in [skill[0] for skill in c.allskills]  # the fixture sheet carries the builtin passive
+    keen = Ability({'name': 'Keen Mind', 'max': 'Investigation (P)', 'rest': '', 'text': ''}, c)
+    c.abilitylist.append(keen)
+    assert keen.maxnum == max(0, c.cstats['Investigation (P)bonus'])
 
 
 # ---------------- Jack of All Trades ----------------

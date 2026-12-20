@@ -200,6 +200,14 @@ rest = "LR"
 spellslot = true
 text = "Expended slots of this level return on a Long Rest."
 
+[[ability]]
+name = "Arcane Battery"
+max = "STR+DEX/2+max(CON+5,PRO+2)"
+remaining = 39
+rest = "LR"
+spellslot = false
+text = "Maximum Uses is a formula: STR+DEX/2+max(CON+5,PRO+2). Formulas support + - * / with parentheses, min/max, and MOD(X) for ability modifiers; the result floors at 0 and tracks your live stats, so an ability edit or an equipped item that moves STR/DEX/CON/PRO refreshes the maximum."
+
 [[equip]]
 name = "Contacts"
 type = "other"

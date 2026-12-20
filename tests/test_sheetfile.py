@@ -301,6 +301,69 @@ def test_malformed_casting_stat_sets_are_rejected(tmp_path,body,fragment):
         sheetfile.load(str(p))
     assert fragment in str(excinfo.value)
 
+# --- formula maximums at the file boundary ------------------------------------------
+
+def test_a_formula_maximum_round_trips(tmp_path):
+    #the raw formula string is what saves (maxnumraw), so a formula stays
+    #dynamic across save/reload - written exactly as typed
+    document=_doc(abilities=[{'name':'Grit','max':'min(MOD(STR),MOD(CHA))','remaining':1,'rest':'LR','spellslot':False,'text':''}])
+    out=str(tmp_path/'formula.5e')
+    sheetfile.save(out,document)
+    loaded=sheetfile.load(out)
+    assert loaded['abilities'][0]['max']=='min(MOD(STR),MOD(CHA))'
+
+@pytest.mark.parametrize('formula',[
+    'min(STR,CHA',   #unclosed paren
+    'STR+',          #missing operand
+    'FOO+1',         #unknown name
+    'mod(1,2)',      #wrong arity
+])
+def test_a_malformed_formula_maximum_is_rejected(tmp_path,formula):
+    #the formula rule is enforced at the boundary, naming the row: a typo is
+    #visible, not silently resolved to 0 uses deep in a cascade. The validation
+    #layer is format-agnostic (both readers satisfy it), so a legacy sheet with
+    #the same typo gets the same named error
+    p=tmp_path/'badformula.5e'
+    p.write_text(f'[character]\nname = "x"\n\n[[ability]]\nname = "Grit"\nmax = "{formula}"\n',encoding='utf-8')
+    with pytest.raises(SheetError) as excinfo:
+        sheetfile.load(str(p))
+    assert '[[ability]] #1' in str(excinfo.value)
+
+def test_a_non_formula_max_string_is_never_parsed_as_a_formula(tmp_path):
+    #a plain name or literal carries no formula characters and keeps the
+    #historical resolution untouched - the boundary never demands more of it
+    document=_doc(abilities=[{'name':'A','max':'CHA','remaining':0,'rest':'','spellslot':False,'text':''},
+                             {'name':'B','max':'Perception','remaining':0,'rest':'','spellslot':False,'text':''},
+                             {'name':'C','max':3,'remaining':0,'rest':'','spellslot':False,'text':''}])
+    out=str(tmp_path/'names.5e')
+    sheetfile.save(out,document)
+    loaded=sheetfile.load(out)
+    assert [a['max'] for a in loaded['abilities']]==['CHA','Perception',3]
+
+@pytest.mark.parametrize('skill',['Insight (P)','Investigation (P)','Perception (P)'])
+def test_a_passive_skill_maximum_is_never_read_as_a_formula(tmp_path,skill):
+    #the passive skills' names carry parentheses - formula characters - but a max
+    #that is exactly a skill name is a skill reference in every layer: the runtime
+    #resolves it first (exact-name match), the dialog accepts it first, and the
+    #boundary exempts it, so none of them is ever parsed as a formula
+    document=_doc(abilities=[{'name':'Keen Mind','max':skill,'remaining':0,'rest':'','spellslot':False,'text':''}])
+    out=str(tmp_path/'passive.5e')
+    sheetfile.save(out,document)
+    loaded=sheetfile.load(out)
+    assert loaded['abilities'][0]['max']==skill
+
+def test_a_custom_skill_name_that_looks_like_a_malformed_formula_is_exempt(tmp_path):
+    #a custom skill may be named with formula characters (normalize_custom_skill
+    #forbids only '(P)' and collisions); a max that is exactly such a name is a
+    #skill reference, never a formula - the same exact-name precedence the runtime
+    #and the dialog apply, so the boundary must exempt it too
+    document=_doc(abilities=[{'name':'Grit','max':'Grit (min','remaining':0,'rest':'','spellslot':False,'text':''}],
+                  custom_skills=[{'name':'Grit (min','ability':'INT'}])
+    out=str(tmp_path/'oddskill.5e')
+    sheetfile.save(out,document)
+    loaded=sheetfile.load(out)
+    assert loaded['abilities'][0]['max']=='Grit (min'
+
 # --- display option (skill_display) --------------------------------------------
 
 def test_display_mode_round_trips(tmp_path):

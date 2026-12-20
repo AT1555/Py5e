@@ -1,6 +1,8 @@
+import math
 from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
 from gui.common import ContextWidget, QDialog5e, pin_width_to_height
 from utilities import statmod, ABILITY_SCORES, NO_DESCRIPTION
+from formula import FormulaError, evaluate, looks_like_formula, parse_formula
 
 class Ability():
     def __init__(self,abilitydict,c):
@@ -12,6 +14,7 @@ class Ability():
         self.resttype=''
         self.spellslot=False
         self.text=''
+        self._formula=None #the parsed Maximum Uses formula (None when max is a literal, a name, or malformed): compiled in load(), evaluated in recompute_max()
         self.gui=None #non-spell-slot widget on the main page; created in show()
         self.spellgui=None #spell-slot widget on the Spells page; created in show() only if spellslot
         self.load(abilitydict)
@@ -25,11 +28,12 @@ class Ability():
             raw=abilitydict['max']
             #a negative literal maximum is meaningless: clamp it here, on the raw value,
             #so the corrected number is what the next save writes. Only the plain-integer
-            #form is clamped - a name ('CHA', 'Perception') resolves in recompute_max,
-            #which floors the result at 1, and a legacy stringified negative is floored
-            #there too (see recompute_max).
+            #form is clamped - a name ('CHA', 'Perception') or a formula resolves in
+            #recompute_max, which floors the result at 0, and a legacy stringified negative
+            #is floored there too (see recompute_max).
             if isinstance(raw,int) and raw<0: raw=0
             self.maxnumraw=raw
+            self._compile_formula() #parse the formula once, here: the AST is cached for every recompute
             self.recompute_max()
         if 'remaining' in abilitydict: self.numleft=max(0,int(abilitydict['remaining'])) #uses can never go below zero: a hand-edited negative count floors at 0 and the sheet still opens. AbilityDialog never emits 'remaining': an edit keeps the current count - uses are not part of the edit form
         if 'rest' in abilitydict: self.resttype=abilitydict['rest']
@@ -42,21 +46,48 @@ class Ability():
         #sheet (the writer emits every key), so a saved entity with an empty
         #description loaded with description='' and the info popup came up empty.
         self.description=self.text.strip() or NO_DESCRIPTION
+    def _compile_formula(self):
+        #a Maximum Uses string that carries formula characters (formula.
+        #looks_like_formula) is parsed into a cached AST; anything else - a
+        #literal, a skill/score name, '' - leaves _formula None and keeps the
+        #historical resolution untouched. A malformed formula also leaves None:
+        #the TOML boundary and the dialog refuse one before a sheet ever gets
+        #here, so the only routes in are a hand-edited file or a direct
+        #construction, and those land leniently at 0 uses (the recompute chain's
+        #unrecognized-name branch) instead of crashing the open. The raw string
+        #is what saves (maxnumraw), so a formula stays dynamic across save/reload.
+        self._formula=None
+        if isinstance(self.maxnumraw,str) and looks_like_formula(self.maxnumraw):
+            try:
+                self._formula=parse_formula(self.maxnumraw)
+            except FormulaError:
+                pass #malformed: the chain falls through to the 0-use landing
     def recompute_max(self):
-        #MAX is either a literal count or a name whose current value supplies the maximum.
+        #MAX is a literal count, a name whose current value supplies the maximum,
+        #or a formula evaluated against the live stats. Every branch floors the
+        #result at 0: uses never go below zero. (The skill/score branches used to
+        #floor at 1 - a minimum of one use - retired with the formula work: a sheet
+        #whose resolved maximum came out negative or zero now opens with 0 uses
+        #instead of 1. The floor-at-1 fired only for negative resolutions, rare in
+        #practice, and the change is accepted - see the CHANGELOG entry.)
         try:
             self.maxnum=max(0,int(self.maxnumraw)) #a plain integer maximum, floored at 0 (a legacy stringified negative is meaningless: uses never go below zero)
             return
         except ValueError:
-            pass #not a number: resolve the name below
+            pass #not a number: resolve the name/formula below
         name=self.maxnumraw
-        if name in [i[0] for i in self.c.allskills]: #a skill: use its computed bonus (at least 1)
-            self.maxnum=max(1,self.c.cstats[name+'bonus'])
-        elif name in ABILITY_SCORES: #an ability score: use its modifier (at least 1)
-            self.maxnum=max(1,statmod(self.c.cstats[name]))
-        elif name=='PRO': #proficiency bonus, used as-is
-            self.maxnum=self.c.cstats['PRO']
-        else: #an unrecognized name (e.g. a typo): no uses available
+        if name in [i[0] for i in self.c.allskills]: #a skill: use its computed bonus. The exact-name match comes first on purpose: a skill name containing formula characters (legal for a custom skill) always resolves as the skill, never as a formula
+            self.maxnum=max(0,self.c.cstats[name+'bonus'])
+        elif self._formula is not None: #a formula: evaluate it against the live cstats, so an ability edit or a stat change from anywhere refreshes it on the next cascade. A value-dependent failure (division by zero, or a float overflow on the way to int()) lands at 0 - the unrecognized-name landing - rather than crashing the cascade
+            try:
+                self.maxnum=max(0,math.floor(evaluate(self._formula,self.c.cstats.__getitem__))) #math.floor then max(0,...): the plan's "floor the final result at 0", pool semantics
+            except (ZeroDivisionError,OverflowError):
+                self.maxnum=0
+        elif name in ABILITY_SCORES: #an ability score: use its modifier. Inside a formula the same name means the SCORE - the two never mix, because a string only takes the formula path when it carries formula characters (see formula.py)
+            self.maxnum=max(0,statmod(self.c.cstats[name]))
+        elif name=='PRO': #proficiency bonus, used as-is (floored like every other branch)
+            self.maxnum=max(0,self.c.cstats['PRO'])
+        else: #an unrecognized name (e.g. a typo), a malformed formula, or '' : no uses available
             self.maxnum=0
     def refresh_display(self): #update the buttons without triggering a full character update
         if self.maxnum>0: 
@@ -182,7 +213,7 @@ class AbilityDialog(QDialog5e):
         self.description=QTextEdit()
         self.spellslot=QCheckBox()
         formLayout.addRow('Name:',self.name)
-        formLayout.addRow('Maximum Uses (optional, enter an integer or a skill/ability score name)',self.maxuse)
+        formLayout.addRow('Maximum Uses (optional: an integer, a skill/ability score name, or a formula like min(MOD(STR),MOD(CHA)))',self.maxuse)
         formLayout.addRow('Resets on:',self.resttype)
         if oldAbility is None: formLayout.addRow('Spellslot?',self.spellslot) #hide the spellslot toggle when editing to avoid GUI Character/Spells page desync
         formLayout.addRow('Description:',self.description)
@@ -214,12 +245,21 @@ class AbilityDialog(QDialog5e):
         if self.spellslot.isChecked() and self.name.text().strip()[0] not in [str(i) for i in range(10)]:
             QMessageBox.warning(self,'Invalid Name','The first character of a Spell Slot name must start with [0-9] to assign an appropriate level.')
             return
-        if len(self.maxuse.text().strip())>0:
-            try: maxnum=int(self.maxuse.text().strip())
-            except ValueError: 
-                if self.maxuse.text().strip() not in [i[0] for i in self.c.allskills]+['PRO',*ABILITY_SCORES]: 
-                    QMessageBox.warning(self,'Invalid Maximum Uses','Invalid Maximum Uses. Valid inputs are: an integer, '+', '.join([i[0] for i in self.c.allskills]+['PRO',*ABILITY_SCORES])) 
-                    return 
+        text=self.maxuse.text().strip()
+        if len(text)>0:
+            try: maxnum=int(text)
+            except ValueError:
+                if text in [i[0] for i in self.c.allskills]+['PRO',*ABILITY_SCORES]:
+                    pass #a skill or ability name: valid, resolved dynamically by recompute_max
+                elif looks_like_formula(text):
+                    try:
+                        parse_formula(text) #a formula is validated here with the parser itself, so a malformed one is flagged at the source with the parser's own message (the same definition the file boundary uses)
+                    except FormulaError as exc:
+                        QMessageBox.warning(self,'Invalid Maximum Uses',f'Invalid formula: {exc}')
+                        return
+                else:
+                    QMessageBox.warning(self,'Invalid Maximum Uses','Invalid Maximum Uses. Valid inputs are: an integer, '+', '.join([i[0] for i in self.c.allskills]+['PRO',*ABILITY_SCORES])+', or a formula (e.g. min(MOD(STR),MOD(CHA)))')
+                    return
             else:
                 if maxnum<0: #uses floor at zero: a negative maximum is meaningless - refuse it at the source (a file-loaded negative is clamped by Ability.load)
                     QMessageBox.warning(self,'Invalid Maximum Uses','Maximum Uses cannot be negative: uses floor at zero.')

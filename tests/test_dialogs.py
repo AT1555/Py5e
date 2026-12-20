@@ -110,6 +110,47 @@ def test_ability_dialog_accepts_zero_a_plain_count_and_a_named_maximum(character
         assert dialog.get_data()['max'] == value  # every form round-trips exactly as typed
 
 
+def test_ability_dialog_accepts_a_formula_maximum(character, qapp):
+    # a formula is a first-class maximum form, validated with the parser itself:
+    # anything parseable is accepted and round-trips exactly as typed
+    dialog = AbilityDialog(character)
+    dialog.name.setText('Trial')
+    for value in ('min(MOD(STR),MOD(CHA))', 'STR+DEX/2+max(CON+5,PRO+2)', 'PRO/2', 'MOD(STR)+PRO'):
+        dialog.maxuse.setText(value)
+        with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+            dialog.verify_data()
+        warn.assert_not_called()
+        accept.assert_called_once()
+        assert dialog.get_data()['max'] == value
+
+
+def test_ability_dialog_rejects_a_malformed_formula(character, qapp):
+    # a typo'd formula is flagged at the source with the parser's own message -
+    # never accepted, never silently becoming 0 uses
+    dialog = AbilityDialog(character)
+    dialog.name.setText('Trial')
+    for value in ('min(STR,CHA', 'STR+', 'min()', 'FOO+1', 'mod(1,2)'):
+        dialog.maxuse.setText(value)
+        with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+            dialog.verify_data()
+        warn.assert_called_once()
+        accept.assert_not_called()
+        assert 'Invalid formula' in warn.call_args[0][2]
+
+
+def test_ability_dialog_rejects_garbage_that_is_not_a_formula(character, qapp):
+    # no formula characters: the string is never read as a formula, and the
+    # generic invalid-input warning lists the valid forms (formula included)
+    dialog = AbilityDialog(character)
+    dialog.name.setText('Trial')
+    dialog.maxuse.setText('abc!')
+    with mock.patch.object(dialog, 'accept') as accept, mock.patch('gui.common.QMessageBox.warning') as warn:
+        dialog.verify_data()
+    warn.assert_called_once()
+    accept.assert_not_called()
+    assert 'Valid inputs' in warn.call_args[0][2]
+
+
 def test_spell_slot_name_check_looks_at_the_stripped_name(character, qapp):
     # the saved name is the stripped one (get_data), so the first-character check
     # must look at the stripped text too: ' 3 Fire Bolt' saves as '3 Fire Bolt',

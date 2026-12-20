@@ -8,7 +8,7 @@ It is written in Python with the Qt (PySide6) toolkit and ships as a fully self-
 
 - **Core statistics** - Hit Points, temporary HP, Armor Class, movement speed, the six ability scores, and proficiency bonus, with saving throws and automatic skill modifiers.
 - **Skills** - proficiency and expertise markers, passive Perception/Insight/Investigation and initiative values, support for the Jack of All Trades feature, and custom skills: add your own (Edit > Custom Skills...), each bound to the ability score it scales with and treated exactly like a builtin - training marks, bonuses, equipment and feature modifiers, and ability maximums.
-- **Abilities** - track limited-use abilities and expend or reset them on a Short Rest, Long Rest, or daily. Maximum uses can be a fixed number or derived from a skill or ability score (for example, your Charisma modifier for Bardic Inspiration).
+- **Abilities** - track limited-use abilities and expend or reset them on a Short Rest, Long Rest, or daily. Maximum uses can be a fixed number, derived from a skill or ability score (for example, your Charisma modifier for Bardic Inspiration), or computed from a formula (see [Maximum Uses formulas](#maximum-uses-formulas)).
 - **Equipment** - equip and unequip gear with a click. Every item is a weapon, armor, or other: armor replaces your base AC and caps your Dexterity bonus (only one armor may be worn at a time), weapons show an attack bonus and damage that account for proficiency and independent to-hit/damage ability scaling, and everything else grants flat bonuses. Stat bonuses apply immediately.
 - **Features** - passively grant stat modifiers and carry a description.
 - **Inventory** - items with quantities, plus gold.
@@ -45,6 +45,25 @@ The menu bar provides:
 - **Rest** - Short Rest, Long Rest, Next Day
 
 Right-click any ability, piece of equipment, feature, item, or spell to **Edit**, **Delete**, or **Move Up / Move Down** it.
+
+### Maximum Uses formulas
+
+An ability's Maximum Uses can be a formula, evaluated against the character's live stats every time the sheet updates - so an ability edit, an equipped item, or a stat change refreshes the maximum automatically. Enter it in the ability's **Maximum Uses** field (Add > Ability..., or right-click > Edit), or set the `max` key of an `[[ability]]` table in the character file; the formula is saved as written, so it stays dynamic.
+
+A formula is arithmetic over your stats:
+
+| Element | What it is |
+| --- | --- |
+| `+` `-` `*` `/` | addition, subtraction, multiplication, division (`*` and `/` bind tighter; `/` is true division) |
+| `( )` | grouping; nesting beyond 64 levels is refused as a malformed formula |
+| `min(...)`, `max(...)` | two or more arguments each |
+| `MOD(X)` | the ability modifier of X (exactly one argument) |
+| `STR` `DEX` `CON` `INT` `WIS` `CHA` | the six ability scores (inside a formula, `STR` is the score itself - 16, not +3) |
+| `PRO` | the proficiency bonus |
+
+Names are case-insensitive, whitespace is free-form, and a leading `+`/`-` negates. The final result is rounded down and never goes below zero. Examples: `min(MOD(STR),MOD(CHA))` (the lower of the Strength and Charisma modifiers - Grit), `STR+DEX/2+max(CON+5,PRO+2)` (a pooled maximum), `PRO/2` (half the proficiency bonus).
+
+One rule ties the layers together: a Maximum Uses that is exactly a skill name - builtin or custom - is always that skill's bonus, never a formula. This matters for the passive senses (`Investigation (P)` and friends), whose names contain parentheses, and for custom skills, which may be named with formula characters (a skill named `STR+1` is the skill, not Strength + 1). Malformed formulas are refused loudly: the dialog reports the parser's message, and loading a character file with one raises a named error (`[[ability]] #1: ...`) rather than silently resolving to zero uses.
 
 ## Character files
 

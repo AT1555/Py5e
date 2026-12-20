@@ -236,6 +236,16 @@ def test_bundled_toml_character_loads_through_the_model(bundled_toml_character):
     assert c.inventorylist[0].name == 'Gold'
     assert c.inventorylist[0].quantity == 100
     assert c.notes.startswith('Test Character')
+    # the bundled sheet carries the formula-demo ability end to end: the raw
+    # string is what loads, and it evaluates against the LIVE cstats - the
+    # sheet's equipped items move STR, so the maximum is not the base-stats
+    # number; the assertion derives it from the same live values the header
+    # and the equipment displays read
+    battery = next(a for a in c.abilitylist if a.name == 'Arcane Battery')
+    assert battery.maxnumraw == 'STR+DEX/2+max(CON+5,PRO+2)'
+    expected = c.cstats['STR'] + c.cstats['DEX'] / 2 + max(c.cstats['CON'] + 5, c.cstats['PRO'] + 2)
+    assert battery.maxnum == max(0, int(expected))
+    assert battery.numleft == battery.maxnum  # the demo pool starts full
 
 
 def test_bundled_toml_sheet_saves_byte_stably(bundled_toml_character, tmp_path):

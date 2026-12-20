@@ -122,7 +122,8 @@ import tomllib
 import tomli_w
 
 import legacy
-from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, normalize_custom_skill, valid_spell_level, EQUIP_TYPES, DEFAULT_COLOR, DEFAULT_FONTCOLOR, SKILL_DISPLAY_MODES, DEFAULT_SKILL_DISPLAY
+from utilities import parse_color, normalize_color, parse_mod_entry, parse_ability_scores, normalize_custom_skill, valid_spell_level, EQUIP_TYPES, DEFAULT_COLOR, DEFAULT_FONTCOLOR, SKILL_DISPLAY_MODES, DEFAULT_SKILL_DISPLAY, BUILTIN_SKILLS
+from formula import FormulaError, looks_like_formula, parse_formula
 
 FORMAT = 1
 
@@ -351,15 +352,38 @@ def _validate_document(doc):
     #mid-construction), a spell's stored level picks its column, a spell's
     #identity (name or lookup) is what Spell.load resolves its description and level
     #from - a row with neither used to crash the open with a bare KeyError, an
-    #equipment's type steers every type-scoped behavior - and malformed
+    #equipment's type steers every type-scoped behavior, a formula Maximum Uses is
+    #parsed here so a typo is named against its row - and malformed
     #MODS entries are rejected here too, naming the section and row; parse_mods
     #carries the same rule (via parse_mod_entry) as the second line of defense for
     #callers that do not go through the file layer.
+    #the skill names an ability's max may resolve from: the builtin list plus this
+    #sheet's custom skills, compared exactly as the runtime compares them
+    #(Ability.recompute_max checks allskills). The exact-name exemption below comes
+    #first, matching the runtime's precedence and the dialog's: a max that is
+    #exactly a skill name is a skill reference, never a formula. The passive skills
+    #('Insight (P)', 'Investigation (P)', 'Perception (P)') carry parentheses -
+    #formula characters - so without the exemption their builtin names would be
+    #rejected here as malformed formulas. Custom names are compared stripped, the
+    #form the custom_skills loop below normalizes them to; a non-str name is
+    #skipped (that row is rejected by the custom_skills loop regardless, and can
+    #never equal a max string)
+    skill_names = {n for n, _ in BUILTIN_SKILLS} | {cs.get('name', '').strip() for cs in doc['custom_skills'] if isinstance(cs.get('name'), str)}
     for i, row in enumerate(doc['abilities']):
         if row.get('spellslot'):
             name = row.get('name')
             if not name or name[0] not in _LEVEL_DIGITS:
                 raise SheetError(f"[[ability]] #{i + 1}: a spell-slot ability must have a name starting with a level digit (0-9), got {name!r}")
+        raw_max = row.get('max')
+        if isinstance(raw_max, str) and raw_max not in skill_names and looks_like_formula(raw_max):
+            #a formula Maximum Uses is parsed here, at the boundary both readers
+            #share, so a typo is named against its row instead of silently
+            #resolving to 0 uses deep in a cascade. The dialog validates with the
+            #same call, so nothing malformed can be typed in either
+            try:
+                parse_formula(raw_max)
+            except FormulaError as exc:
+                raise SheetError(f"[[ability]] #{i + 1}: {exc}") from exc
     for i, row in enumerate(doc['spells']):
         name = row.get('name')
         lookup = row.get('lookup')

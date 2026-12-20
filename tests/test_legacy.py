@@ -95,6 +95,24 @@ def test_legacy_invalid_casting_stat_raises_a_named_sheet_error(tmp_path):
         sheetfile.load(p)
     assert 'WIZARD' in str(excinfo.value)
 
+# --- formula maximums ride through the legacy parser untouched -------------------
+
+def test_a_legacy_formula_maximum_passes_through_and_validates(tmp_path):
+    #the legacy MAX= is kept as written, so a formula rides through the parser
+    #untouched; the shared validation layer (format-agnostic) then checks it
+    #like any other sheet's
+    p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=Old\n\n%%ATTRIBUTES\n%ABILITY\nNAME=Grit\nMAX=min(MOD(STR),MOD(CHA))\nREST=LR\nTEXT=\n')
+    doc=sheetfile.load(p)
+    assert doc['abilities'][0]['max']=='min(MOD(STR),MOD(CHA))'
+
+def test_a_malformed_legacy_formula_gets_the_same_named_error(tmp_path):
+    #the validation layer serves both readers: a malformed formula in a legacy
+    #sheet is refused with the row named - never a silent 0, never a bare crash
+    p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=Old\n\n%%ATTRIBUTES\n%ABILITY\nNAME=Grit\nMAX=min(STR,CHA\nREST=LR\nTEXT=\n')
+    with pytest.raises(SheetError) as excinfo:
+        sheetfile.load(p)
+    assert '[[ability]] #1' in str(excinfo.value)
+
 def test_yes_no_and_numeric_strings_become_real_bools(tmp_path):
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n'
                           '%ABILITY\nNAME=A\nSPELLSLOT=YES\n'
