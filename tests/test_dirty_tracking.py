@@ -345,3 +345,50 @@ def test_delete_spell_marks_dirty_without_cascading(loaded_character, monkeypatc
     assert spell not in c.spellbookdict['0']
     assert len(calls) == 0  # no cascade: nothing derived changed
     assert c.gui.is_clean is False  # the deletion is saved data: dirty
+
+
+# ---------------- the no-op OK contract on the hold-and-apply dialogs ----------------
+#
+# The dialogs that hold pending values and apply them on accept (Edit Character,
+# Colors) must not dirty the sheet when the OK changes nothing - the DisplayDialog
+# and CustomSkillsDialog precedent. They used to cascade/dirty unconditionally: an
+# accept with nothing touched put '*' in the title and made closing prompt to save.
+# The comparison treats the mark lists as sets and the text lists as sorted
+# contents: the dialogs rebuild them in their own canonical order (savethrows in
+# ABILITY_SCORES order, skills/experts in allskills order, languages/proficiencies
+# sorted), so a pure reordering is not a change the user made - but any membership
+# difference is (an entry the dialog cannot display would be dropped by the apply).
+
+def test_noop_edit_character_ok_leaves_the_sheet_clean(loaded_character):
+    from gui.stats_dialog import StatsDialog
+    c = loaded_character
+    dialog = StatsDialog(c)
+    dialog.get_data()  # an accept with nothing touched: what MainWindow runs on Accepted
+    assert c.gui.is_clean is True
+    assert not c.gui.windowTitle().startswith('*')
+    # and nothing was normalized either: the no-op apply never runs
+    assert c.savethrows == ['STR', 'CON', 'DEX']  # the file's order, not the dialog's
+
+def test_edit_character_change_still_applies_and_marks_dirty(loaded_character):
+    # the other half of the contract: a real change still applies (the spinbox
+    # delta math and the cascade) and still marks the sheet modified
+    from gui.stats_dialog import StatsDialog
+    c = loaded_character
+    maxhp_before = c.stats['MAXHP']
+    cstats_before = c.cstats['MAXHP']
+    dialog = StatsDialog(c)
+    dialog.maxhp.setValue(maxhp_before + 5)
+    dialog.get_data()
+    assert c.stats['MAXHP'] == maxhp_before + 5
+    assert c.cstats['MAXHP'] == cstats_before + 5  # the delta math still applies
+    assert c.gui.is_clean is False
+
+def test_noop_colors_ok_leaves_the_sheet_clean(loaded_character):
+    # the change half is pinned by test_theme's
+    # test_color_dialog_commits_picks_and_marks_dirty; this pins the no-op side
+    from gui.main_window import ColorDialog
+    c = loaded_character
+    dialog = ColorDialog(c)
+    dialog.get_data()  # an accept with no picks
+    assert c.gui.is_clean is True
+    assert not c.gui.windowTitle().startswith('*')

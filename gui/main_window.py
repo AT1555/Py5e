@@ -394,6 +394,9 @@ class ColorDialog(QDialog5e):
     def verify_data(self):
         self.accept()
     def get_data(self):
+        #an OK that changes nothing is a no-op too: no theme re-application, no
+        #dirty mark for picks the sheet already had (the DisplayDialog precedent)
+        if self.background==self.c.color and self.fontcolor==self.c.fontcolor: return
         self.c.color=list(self.background)
         self.c.fontcolor=list(self.fontcolor)
         apply_theme(self.c) #repaint the session with the new palette

@@ -95,11 +95,37 @@ class StatsDialog(QDialog5e):
         #...and losing the proficiency loses the Expert mark with it
         if not checked: self.experts[skill].setChecked(False)
     def get_data(self):
-        self.c.name=self.name.text().strip()
-        self.c.class_name=self.class_name.text().strip()
-        self.c.dc_stats=[i for i in ABILITY_SCORES if self.dc_checks[i].isChecked()]
-        self.c.sab_stats=[i for i in ABILITY_SCORES if self.sab_checks[i].isChecked()]
-        self.c.savethrows=[i for i in ABILITY_SCORES if self.savethrows[i].isChecked()]
+        #an OK that changes nothing is a no-op too: no cascade, no dirty mark (the
+        #DisplayDialog precedent). Compare every incoming value against the sheet's
+        #current state before applying. The mark lists compare as sets and the text
+        #lists as sorted contents: the dialog rebuilds them in its own canonical
+        #order (savethrows in ABILITY_SCORES order, skills/experts in allskills
+        #order, languages/proficiencies sorted), so a pure reordering is not a
+        #change the user made. Membership differences ARE changes: a hand-edited
+        #entry the dialog cannot display (a savethrow outside the six scores, a
+        #skill outside allskills) is dropped by the apply, so it must not
+        #short-circuit.
+        name=self.name.text().strip()
+        class_name=self.class_name.text().strip()
+        skills=[i[0] for i in self.c.allskills if self.skills[i[0]].isChecked()]
+        experts=[i[0] for i in self.c.allskills if self.experts[i[0]].isChecked()]
+        savethrows=[i for i in ABILITY_SCORES if self.savethrows[i].isChecked()]
+        dc_stats=[i for i in ABILITY_SCORES if self.dc_checks[i].isChecked()]
+        sab_stats=[i for i in ABILITY_SCORES if self.sab_checks[i].isChecked()]
+        langs=sorted([lang.strip() for lang in self.langs.toPlainText().split('\n') if len(lang.strip())>0])
+        profs=sorted([prof.strip() for prof in self.profs.toPlainText().split('\n') if len(prof.strip())>0])
+        if (name==self.c.name and class_name==self.c.class_name
+                and dc_stats==self.c.dc_stats and sab_stats==self.c.sab_stats
+                and set(savethrows)==set(self.c.savethrows)
+                and set(skills)==set(self.c.skills) and set(experts)==set(self.c.experts)
+                and langs==sorted(self.c.langs) and profs==sorted(self.c.profs)
+                and self.maxhp.value()==self.c.stats['MAXHP'] and self.speed.value()==self.c.stats['SPEED']
+                and all(self.abscores[i].value()==self.c.stats[i] for i in ['PRO',*ABILITY_SCORES])): return
+        self.c.name=name
+        self.c.class_name=class_name
+        self.c.dc_stats=dc_stats
+        self.c.sab_stats=sab_stats
+        self.c.savethrows=savethrows
         self.c.cstats['MAXHP']+=self.maxhp.value()-self.c.stats['MAXHP']
         self.c.stats['MAXHP']=self.maxhp.value()
         self.c.cstats['SPEED']+=self.speed.value()-self.c.stats['SPEED']
@@ -107,9 +133,9 @@ class StatsDialog(QDialog5e):
         for i in ['PRO',*ABILITY_SCORES]:
             self.c.cstats[i]+=self.abscores[i].value()-self.c.stats[i]
             self.c.stats[i]=self.abscores[i].value()
-        self.c.skills=[i[0] for i in self.c.allskills if self.skills[i[0]].isChecked()]
-        self.c.experts=[i[0] for i in self.c.allskills if self.experts[i[0]].isChecked()]
-        self.c.langs=sorted([lang.strip() for lang in self.langs.toPlainText().split('\n') if len(lang.strip())>0])
-        self.c.profs=sorted([prof.strip() for prof in self.profs.toPlainText().split('\n') if len(prof.strip())>0])
+        self.c.skills=skills
+        self.c.experts=experts
+        self.c.langs=langs
+        self.c.profs=profs
         self.c.update()
         return
