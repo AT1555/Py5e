@@ -7,8 +7,11 @@ that format's parsing and normalization so the rest of the codebase never has
 to think about it; sheets saved from now on are TOML (see sheetfile.py), but
 legacy files stay readable forever.
 
-parse() returns the canonical document - the same shape sheetfile.load()
-produces for TOML sheets: lowercase keys, typed values (bools, ints, lists),
+parse() takes the sheet's raw bytes - sheetfile.load reads a sheet once and
+hands the same bytes to the parser and the format detection, so there is no
+second open and no window in which the file could change between two reads -
+and returns the canonical document: the same shape sheetfile.load() produces
+for TOML sheets, with lowercase keys, typed values (bools, ints, lists),
 real-newline text, and validated colors. The legacy file's quirks are all
 shimmed here, at the boundary, and never leak inward:
 
@@ -52,9 +55,15 @@ def unescape_text(text):
     #reverse of the legacy TEXT encoding: turn the stored backslash-newlines back into real line breaks
     return text.replace('\\','\n')
 
-def parse(filepath):
-    """Read a legacy .5e file and return its canonical document dict."""
-    blocks, attributes = _read(filepath)
+def parse(content):
+    """Read a legacy .5e sheet's raw bytes and return its canonical document dict.
+
+    content is the sheet's bytes as read, not a path: sheetfile.load reads the
+    sheet once and hands the same bytes it already used for format detection to
+    the parser, so the load cannot observe a file changed between two reads and
+    needs no second open (the single-read rule the color scan follows).
+    """
+    blocks, attributes = _read(content)
     doc={'format':None,'app_version':None,'notes':'',
          'character':{},'abilities':[],'equips':[],'spells':[],'features':[],'items':[],
          'custom_skills':[]} #legacy sheets have no custom-skill concept: the empty section keeps the canonical document shape identical for both readers
@@ -143,20 +152,30 @@ def parse(filepath):
     if 'NOTES' in blocks: doc['notes']=''.join(blocks['NOTES'])
     return doc
 
-def _read(filepath):
-    """The original block splitter, verbatim: returns (blocks, attributes).
+def _read(raw):
+    """The original block splitter, verbatim, over the sheet's raw bytes: returns (blocks, attributes).
 
     blocks maps block name (VERSION, CHARACTER, ATTRIBUTES, BACKPACK, NOTES) to
-    its raw lines, newlines preserved exactly as readlines returns them;
-    attributes maps entity type (ABILITY, EQUIP, SPELL, FEATURE) to the list of
-    KEY=VALUE dicts parsed from its %TYPE sub-blocks.
+    its raw lines, newlines preserved exactly as the text-mode read the parser
+    used to do returned them; attributes maps entity type (ABILITY, EQUIP,
+    SPELL, FEATURE) to the list of KEY=VALUE dicts parsed from its %TYPE
+    sub-blocks.
     """
-    for encoding in ['utf-8-sig','cp1252']: #utf-8-sig strips a leading BOM at the file-open layer: plain utf-8 would leave it on the first line and hide its %% marker (encoding tolerance, not a parsing-looseness change - the tolerant parsing below is untouched)
+    for encoding in ['utf-8-sig','cp1252']: #utf-8-sig strips a leading BOM at the decode layer: plain utf-8 would leave it on the first line and hide its %% marker (encoding tolerance, not a parsing-looseness change - the tolerant parsing below is untouched)
         try:
-            with open(filepath,'r',encoding=encoding) as file: lines=file.readlines()
+            text = raw.decode(encoding)
             break
         except UnicodeDecodeError:
             if encoding=='cp1252': raise #neither utf-8 nor cp1252 can decode this file
+    #the line split reproduces text-mode universal newlines exactly (\r\n and \r
+    #become \n, split on \n) with the line endings kept, as readlines returned
+    #them: the NOTES join and the backpack's length filter both count the ending.
+    #splitlines() would NOT do: it also splits on characters like NEL and the
+    #line/paragraph separators, which the text-mode newlines never split on
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
+    parts = text.split('\n')
+    lines = [part + '\n' for part in parts[:-1]]
+    if parts[-1] != '': lines.append(parts[-1]) #a final fragment without a line ending, as readlines returns it
     linesdict={}
     currentblock=None
     for line in lines:

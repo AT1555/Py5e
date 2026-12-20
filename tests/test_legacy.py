@@ -23,10 +23,16 @@ def _legacy_file(tmp_path,body):
     p.write_text(body,encoding='utf-8')
     return str(p)
 
+def _parse(p):
+    #the parser takes the sheet's raw bytes: sheetfile.load hands it the same
+    #bytes it read for the TOML attempt and the format detection (the single-read
+    #contract), so the tests hand it the file's bytes the same way
+    return legacy.parse(Path(p).read_bytes())
+
 # --- the bundled sheet ----------------------------------------------------------
 
 def test_bundled_sheet_parses_to_the_canonical_document():
-    doc=legacy.parse(LEGACY_SHEET)
+    doc=_parse(LEGACY_SHEET)
     assert doc['format'] is None #legacy sheets carry no format stamp
     ch=doc['character']
     assert ch['name']=='Test Character'
@@ -51,14 +57,14 @@ def test_text_backslash_encoding_is_unwrapped_at_the_boundary(tmp_path):
     #the canonical document carries real newlines, and unescape_text lives here,
     #never inward
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n%ABILITY\nNAME=Fly\nTEXT=up\\up and away\n')
-    doc=legacy.parse(p)
+    doc=_parse(p)
     assert doc['abilities'][0]['text']=='up\nup and away'
     assert legacy.unescape_text('a\\b\\c')=='a\nb\nc'
 
 def test_rest_none_becomes_the_empty_string(tmp_path):
     #'none' was the legacy value for "no rest track"
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n%ABILITY\nNAME=Luck\nREST=none\n')
-    assert legacy.parse(p)['abilities'][0]['rest']==''
+    assert _parse(p)['abilities'][0]['rest']==''
 
 # --- the retired CASTINGSTAT stat seeds both new casting-stat sets ----------------
 
@@ -66,14 +72,14 @@ def test_legacy_casting_stat_seeds_both_sets(tmp_path):
     #the single legacy casting stat drives DC and Spell Attack alike on read-in;
     #the first save then writes the two sets out separately
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=Old\nCASTINGSTAT=INT\n\n%%ATTRIBUTES\n')
-    doc=legacy.parse(p)
+    doc=_parse(p)
     assert doc['character']['dc_stats']==['INT']
     assert doc['character']['sab_stats']==['INT']
 
 def test_legacy_absent_or_empty_casting_stat_leaves_the_sets_unset(tmp_path):
     for body in ('%%CHARACTER\nNAME=Old\n\n%%ATTRIBUTES\n',
                  '%%CHARACTER\nNAME=Old\nCASTINGSTAT=\n\n%%ATTRIBUTES\n'):
-        doc=legacy.parse(_legacy_file(tmp_path,body))
+        doc=_parse(_legacy_file(tmp_path,body))
         assert 'dc_stats' not in doc['character'] and 'sab_stats' not in doc['character']
 
 def test_legacy_invalid_casting_stat_raises_a_named_sheet_error(tmp_path):
@@ -89,7 +95,7 @@ def test_yes_no_and_numeric_strings_become_real_bools(tmp_path):
                           '%ABILITY\nNAME=A\nSPELLSLOT=YES\n'
                           '%EQUIP\nNAME=B\nPROF=yes\nEQUIPPED=no\n'
                           '%SPELL\nNAME=C\nPREP=1\n')
-    doc=legacy.parse(p)
+    doc=_parse(p)
     assert doc['abilities'][0]['spellslot'] is True
     assert doc['equips'][0]['prof'] is True
     assert doc['equips'][0]['equipped'] is False
@@ -99,7 +105,7 @@ def test_backpack_colon_lines_become_item_dicts(tmp_path):
     #everything after the second colon is the description, colons and all;
     #lines of two raw characters or fewer are skipped, exactly as the old filter did
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n%%BACKPACK\nRope:1:hemp\nKey:2:opens: everything\na\n')
-    doc=legacy.parse(p)
+    doc=_parse(p)
     assert doc['items']==[{'name':'Rope','quantity':1,'text':'hemp'},
                           {'name':'Key','quantity':2,'text':'opens: everything'}]
 
@@ -107,7 +113,7 @@ def test_gold_is_read_as_a_character_key(tmp_path):
     #the legacy GOLD stat becomes a float key; Character.load turns it into a Gold
     #backpack item and the new writer never writes it back
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\nGOLD=250\n%%ATTRIBUTES\n')
-    assert legacy.parse(p)['character']['gold']==250.0
+    assert _parse(p)['character']['gold']==250.0
 
 def test_cp1252_legacy_sheet_parses(tmp_path):
     #0x93/0x94 are cp1252's curly quotes, invalid utf-8: the utf-8 pass fails on
@@ -115,7 +121,7 @@ def test_cp1252_legacy_sheet_parses(tmp_path):
     #parser's encoding fallback did
     p=tmp_path/'enc.5e'
     p.write_bytes(b'%%CHARACTER\nNAME=\x93Quoted\x94\nHP=7\n%%ATTRIBUTES\n')
-    doc=legacy.parse(str(p))
+    doc=_parse(str(p))
     assert doc['character']['name']=='\u201cQuoted\u201d'
     assert doc['character']['hp']==7
 
@@ -123,27 +129,77 @@ def test_legacy_lookup_markers_pass_through_untouched(tmp_path):
     #the '1'/'0' LOOKUP transition markers stay as written: Spell.load interprets
     #them, because the edit dialogs exercise the same path
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n%SPELL\nNAME=F\nLOOKUP=1\nLEVEL=0\nPREP=0\n')
-    assert legacy.parse(p)['spells'][0]['lookup']=='1'
+    assert _parse(p)['spells'][0]['lookup']=='1'
 
 # --- preserved error semantics ----------------------------------------------------
 
 def test_missing_character_block_raises_keyerror(tmp_path):
     p=_legacy_file(tmp_path,'%%ATTRIBUTES\n')
     with pytest.raises(KeyError):
-        legacy.parse(p) #legacy semantics: KeyError, as the inline parser always raised
+        _parse(p) #legacy semantics: KeyError, as the inline parser always raised
     with pytest.raises(SheetError): #sheetfile.load wraps it into the unified error
         sheetfile.load(p)
 
 def test_missing_attributes_block_raises_keyerror(tmp_path):
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n')
     with pytest.raises(KeyError):
-        legacy.parse(p)
+        _parse(p)
     with pytest.raises(SheetError):
         sheetfile.load(p)
 
 def test_malformed_numbers_raise_and_sheetfile_wraps_them(tmp_path):
     p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\nHP=abc\n%%ATTRIBUTES\n')
     with pytest.raises(ValueError):
-        legacy.parse(p)
+        _parse(p)
     with pytest.raises(SheetError):
         sheetfile.load(p)
+
+# --- the single-read refactor's characterization pins -----------------------------
+#
+# legacy.parse takes the sheet's raw bytes (sheetfile.load hands it the same bytes
+# it read for the TOML attempt and the format detection - one read, no window in
+# which the file could change underneath the parser). These pins capture the
+# text-mode readlines() behavior the bytes path must keep reproducing exactly:
+# universal newlines with the line endings kept.
+
+def test_legacy_parse_reads_a_crlf_sheet_identically_to_its_lf_twin(tmp_path):
+    #characterization pin: the text-mode read translated CRLF to LF, so a CRLF
+    #sheet must parse to the identical canonical document as its LF twin (bytes
+    #controlled directly: write_text would translate the endings on write)
+    body=['%%CHARACTER','NAME=X','HP=7','%%ATTRIBUTES','%ABILITY','NAME=Fly','MAX=1']
+    lf=tmp_path/'lf.5e'
+    lf.write_bytes(('\n'.join(body)+'\n').encode('utf-8'))
+    crlf=tmp_path/'crlf.5e'
+    crlf.write_bytes(('\r\n'.join(body)+'\r\n').encode('utf-8'))
+    assert _parse(str(crlf))==_parse(str(lf))
+    doc=_parse(str(crlf))
+    assert doc['character']['name']=='X' and doc['character']['hp']==7
+    assert doc['abilities'][0]=={'name':'Fly','max':'1'}
+
+def test_legacy_parse_reads_a_lone_cr_sheet_identically_to_its_lf_twin(tmp_path):
+    #characterization pin: same rule for the old-Mac lone-CR endings
+    body=['%%CHARACTER','NAME=X','HP=7','%%ATTRIBUTES','%ABILITY','NAME=Fly','MAX=1']
+    lf=tmp_path/'lf.5e'
+    lf.write_bytes(('\n'.join(body)+'\n').encode('utf-8'))
+    cr=tmp_path/'cr.5e'
+    cr.write_bytes(('\r'.join(body)+'\r').encode('utf-8'))
+    assert _parse(str(cr))==_parse(str(lf))
+
+def test_legacy_parse_preserves_notes_newlines_exactly(tmp_path):
+    #characterization pin: the NOTES join keeps the line endings readlines
+    #returned - notes carry \n between lines, and end with \n exactly when the
+    #file does (the backpack's length filter counts the ending the same way)
+    head=b'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n%%NOTES\none\ntwo\nthree'
+    with_ending=tmp_path/'notes_end.5e'
+    with_ending.write_bytes(head+b'\n')
+    without_ending=tmp_path/'notes_noend.5e'
+    without_ending.write_bytes(head)
+    assert _parse(str(with_ending))['notes']=='one\ntwo\nthree\n'
+    assert _parse(str(without_ending))['notes']=='one\ntwo\nthree'
+
+def test_legacy_parse_keeps_odd_break_characters_in_text(tmp_path):
+    #characterization pin: text-mode newlines are only \n, \r\n, and \r - a
+    #U+2028 inside a value stays part of it (splitlines() would break the line
+    #there, and strip() would eat the separator: the value would come back as 'up')
+    p=_legacy_file(tmp_path,'%%CHARACTER\nNAME=X\n%%ATTRIBUTES\n%ABILITY\nNAME=Fly\nTEXT=up\u2028up\n')
+    assert _parse(p)['abilities'][0]['text']=='up\u2028up'

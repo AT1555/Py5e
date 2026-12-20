@@ -436,6 +436,28 @@ def test_toml_sheet_whose_notes_mention_the_legacy_marker_stays_toml(tmp_path):
     assert loaded['format']==1
     assert loaded['notes']=='%%CHARACTER\nNAME=trap\n'
 
+def test_load_opens_a_legacy_sheet_exactly_once(tmp_path, monkeypatch):
+    #the single-read contract: sheetfile.load reads the sheet once and hands the
+    #same bytes to the TOML attempt, the format detection, and the legacy parser -
+    #no second open, no window in which the file could change between two reads
+    #(the rule the color scan already follows). The legacy parser's encoding
+    #fallback used to reopen the file on every attempt: 2 opens for a utf-8
+    #legacy sheet, 3 for a cp1252-only one; it must be 1 for both
+    import builtins
+    plain=str(Path(__file__).resolve().parent/'TestCharacter_legacy.5e')
+    p=tmp_path/'enc.5e'
+    p.write_bytes(b'%%CHARACTER\nNAME=\x93Quoted\x94\nHP=7\n%%ATTRIBUTES\n') #0x93/0x94: cp1252 curly quotes, invalid utf-8
+    real_open=builtins.open
+    opens=[]
+    def counting_open(*args, **kwargs):
+        opens.append(args[0])
+        return real_open(*args, **kwargs)
+    monkeypatch.setattr(builtins, 'open', counting_open)
+    sheetfile.load(plain)
+    assert len(opens)==1, opens
+    sheetfile.load(str(p))
+    assert len(opens)==2, opens #the cp1252 fallback is still one read, not two
+
 # --- the bundled current-format sheet --------------------------------------------
 
 def test_bundled_toml_sheet_loads():

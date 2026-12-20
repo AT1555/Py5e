@@ -130,7 +130,12 @@ class SheetError(ValueError):
     """A file that cannot be read as a Py5e character sheet."""
 
 def load(filepath):
-    """Read a sheet (TOML or legacy .5e) and return its canonical document."""
+    """Read a sheet (TOML or legacy .5e) and return its canonical document.
+
+    The sheet is read exactly once: the same bytes feed the TOML attempt, the
+    format detection, and the legacy parser - no second open, no window in
+    which the file could change between two reads.
+    """
     with open(filepath, 'rb') as f: #OSError (missing/unreadable) propagates untouched: that is not a format error
         raw = f.read()
     doc = None
@@ -141,7 +146,7 @@ def load(filepath):
         pass #not TOML: fall through to the legacy check
     if doc is None and _is_legacy(raw):
         try:
-            doc = legacy.parse(filepath)
+            doc = legacy.parse(raw) #the bytes already read - the same bytes the format detection saw, so the load cannot observe a file changed between two reads, and no second open is needed (the single-read rule sheet_colors follows)
         except (KeyError, ValueError, IndexError, TypeError, NameError) as exc: #NameError: a KEY=VALUE line before any %TYPE line in %%ATTRIBUTES leaves currenttype unbound - the old parser failed the same way; wrap it so SheetError stays the one error type
             raise SheetError(f"'{filepath}' is not a readable legacy sheet: {exc}") from exc
     if doc is None:
