@@ -1,6 +1,7 @@
 import math
-from PySide6.QtWidgets import QVBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox
-from gui.common import ContextWidget, QDialog5e, pin_width_to_height
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QPushButton, QMessageBox, QDialog, QTextEdit, QFormLayout, QLineEdit, QComboBox, QCheckBox, QWidget
+from gui.common import ContextWidget, QDialog5e, PopupDialog, pin_width_to_height
 from utilities import statmod, ABILITY_SCORES, NO_DESCRIPTION
 from formula import FormulaError, evaluate, looks_like_formula, parse_formula
 
@@ -195,6 +196,49 @@ class AbilityWidget(ContextWidget):
     def move_list(self):
         return self.entity.c.abilitylist
 
+#the formula-help popup: what the language is and a set of examples covering the
+#common shapes. The examples are a structured list, not prose, so a test can parse
+#every one of them: the popup can never advertise a formula the parser rejects.
+#FORMULA_HELP_TEXT is built FROM the list, so the two cannot drift apart. The
+#examples cover the Eclipse-derived use cases (a two-modifier minimum, a pooled
+#score maximum, half-proficiency) described by mechanic - the popup never names a
+#source, per the user's requirement, and a test pins that absence.
+FORMULA_HELP_TITLE='Maximum Uses Formulas'
+FORMULA_HELP_EXAMPLES=(
+    ('min(MOD(STR),MOD(CHA))','the lesser of two ability modifiers'),
+    ('STR+DEX/2+max(CON+5,PRO+2)','a pooled maximum blending several scores, with a proficiency floor'),
+    ('PRO/2','half the proficiency bonus, rounded down'),
+    ('MOD(STR)+PRO','an ability modifier plus proficiency'),
+    ('2*PRO','double the proficiency bonus'),
+    ('(STR+CON)/2','the average of two scores'),
+    ('MOD(CHA)-5','a steep threshold - negative results floor at 0'),
+)
+FORMULA_HELP_TEXT=(
+    "Maximum Uses can be a formula - a calculation over the character's stats - "
+    'or a fixed number, a skill or ability score name, or nothing at all.\n\n'
+    "A formula is re-evaluated against the character's live stats every time the "
+    'sheet updates: editing a score, equipping an item, or toggling a feature '
+    'refreshes the maximum automatically, and the formula is saved as written, so '
+    'it stays dynamic across saves.\n\n'
+    'What a formula can contain:\n'
+    '- The six ability scores - STR, DEX, CON, INT, WIS, CHA - and PRO, the '
+    'proficiency bonus. Inside a formula a score name is the score itself (STR 16 '
+    'means 16, not +3). Names are case-insensitive.\n'
+    '- The operators + - * / with ordinary precedence (* and / bind tighter); / is '
+    'true division. Parentheses group, and a leading + or - negates.\n'
+    '- min(...) and max(...), each taking two or more values, and MOD(X) - the '
+    'ability modifier of X (exactly one value).\n\n'
+    'How the result is used:\n'
+    '- The final result is rounded down and never goes below zero.\n'
+    '- A division by zero resolves to 0 uses instead of crashing.\n'
+    "- If the text is exactly a skill or ability score name (Perception, CHA, ...), "
+    "that name's value is used instead - a name is never read as a formula.\n"
+    '- A malformed formula is refused with a message when the dialog is accepted, '
+    'and a saved sheet with one will not open.\n\n'
+    'Examples:'
+)
+FORMULA_HELP_TEXT=FORMULA_HELP_TEXT+'\n'+'\n'.join(f'  {formula} - {desc}' for formula,desc in FORMULA_HELP_EXAMPLES)
+
 class AbilityDialog(QDialog5e):
     def __init__(self,c,oldAbility=None):
         super().__init__()
@@ -212,8 +256,16 @@ class AbilityDialog(QDialog5e):
         self.resttype.addItem('Day','Day')
         self.description=QTextEdit()
         self.spellslot=QCheckBox()
+        self.formulaHelp=QPushButton('?',clicked=self.show_formula_help)
+        self.formulaHelp.setToolTip('How to write a formula: the rules and examples')
+        pin_width_to_height(self.formulaHelp) #square icon button: stays square across font-size changes
+        maxuseRow=QWidget() #the field and its help button share one form row
+        maxuseLayout=QHBoxLayout(maxuseRow)
+        maxuseLayout.setContentsMargins(0,0,0,0)
+        maxuseLayout.addWidget(self.maxuse)
+        maxuseLayout.addWidget(self.formulaHelp)
         formLayout.addRow('Name:',self.name)
-        formLayout.addRow('Maximum Uses (optional: an integer, a skill/ability score name, or a formula like min(MOD(STR),MOD(CHA)))',self.maxuse)
+        formLayout.addRow('Maximum Uses:',maxuseRow) #the long '(optional: ...)' explainer is gone: the '?' button carries the guidance
         formLayout.addRow('Resets on:',self.resttype)
         if oldAbility is None: formLayout.addRow('Spellslot?',self.spellslot) #hide the spellslot toggle when editing to avoid GUI Character/Spells page desync
         formLayout.addRow('Description:',self.description)
@@ -269,4 +321,10 @@ class AbilityDialog(QDialog5e):
         #canonical document shape; 'spellslot' is safe to emit even when editing (the row is
         #hidden then, but the checkbox is prefilled with the ability's current value)
         return {'name':self.name.text().strip(),'max':self.maxuse.text().strip(),'rest':self.resttype.currentData(),'spellslot':self.spellslot.isChecked(),'text':self.description.toPlainText().strip()}
+    def show_formula_help(self):
+        #the same scrollable popup the sheet's static explainers use (Edit > Remove...),
+        #exec'd rather than shown: this dialog runs under exec() itself, and a nested
+        #modal loop is exactly how QMessageBox.warning already behaves inside verify_data.
+        #Left-aligned: the help is a reference document, not a centered caption
+        PopupDialog(FORMULA_HELP_TITLE,FORMULA_HELP_TEXT,self,align=Qt.AlignmentFlag.AlignLeft).exec()
     

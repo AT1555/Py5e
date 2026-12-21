@@ -197,11 +197,14 @@ class PopupDialog(QDialog5e):
     #maximum size stays unbounded, so the reader can drag the popup larger to
     #read the rest without scrolling. Short texts stay compact: the size hint
     #wins over the floor, as always.
-    def __init__(self,title,text,parent=None):
+    def __init__(self,title,text,parent=None,align=Qt.AlignmentFlag.AlignCenter):
+        #align defaults to centered - every sheet-derived popup (entity descriptions,
+        #the Remove... explainer) wants it; a caller showing a reference document
+        #(the formula help) passes AlignLeft so multi-line text reads as a document
         super().__init__(parent)
         self.setWindowTitle(title)
         layout=QVBoxLayout(self)
-        label=plain_label(text,alignment=Qt.AlignmentFlag.AlignCenter)
+        label=plain_label(text,alignment=align)
         label.setWordWrap(True)
         scroll=QScrollArea()
         scroll.setWidget(label)

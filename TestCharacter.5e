@@ -78,7 +78,7 @@ skill_display = "flat"
 
 [[ability]]
 name = "Bardic Inspiration (d10)"
-max = "CHA"
+max = "MAX(MOD(CHA),1)"
 remaining = 3
 rest = "SR"
 spellslot = false

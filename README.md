@@ -48,7 +48,7 @@ Right-click any ability, piece of equipment, feature, item, or spell to **Edit**
 
 ### Maximum Uses formulas
 
-An ability's Maximum Uses can be a formula, evaluated against the character's live stats every time the sheet updates - so an ability edit, an equipped item, or a stat change refreshes the maximum automatically. Enter it in the ability's **Maximum Uses** field (Add > Ability..., or right-click > Edit), or set the `max` key of an `[[ability]]` table in the character file; the formula is saved as written, so it stays dynamic.
+An ability's Maximum Uses can be a formula, evaluated against the character's live stats every time the sheet updates - so an ability edit, an equipped item, or a stat change refreshes the maximum automatically. Enter it in the ability's **Maximum Uses** field (Add > Ability..., or right-click > Edit), or set the `max` key of an `[[ability]]` table in the character file; the formula is saved as written, so it stays dynamic. The **?** button next to the Maximum Uses field opens this guide inside the app.
 
 A formula is arithmetic over your stats:
 

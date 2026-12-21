@@ -246,6 +246,13 @@ def test_bundled_toml_character_loads_through_the_model(bundled_toml_character):
     expected = c.cstats['STR'] + c.cstats['DEX'] / 2 + max(c.cstats['CON'] + 5, c.cstats['PRO'] + 2)
     assert battery.maxnum == max(0, int(expected))
     assert battery.numleft == battery.maxnum  # the demo pool starts full
+    # the Bardic demo is the sheet's other formula: MAX(MOD(CHA),1) - the
+    # official 'minimum of once' rule the ability's own text states, as a
+    # two-argument max over CHA's modifier
+    from utilities import statmod
+    bardic = next(a for a in c.abilitylist if a.name == 'Bardic Inspiration (d10)')
+    assert bardic.maxnumraw == 'MAX(MOD(CHA),1)'
+    assert bardic.maxnum == max(statmod(c.cstats['CHA']), 1)
 
 
 def test_bundled_toml_sheet_saves_byte_stably(bundled_toml_character, tmp_path):

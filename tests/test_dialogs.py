@@ -7,12 +7,13 @@ from unittest import mock
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QScrollArea
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLabel, QScrollArea
 
-from abilities import Ability, AbilityDialog
+from abilities import Ability, AbilityDialog, FORMULA_HELP_TITLE, FORMULA_HELP_TEXT, FORMULA_HELP_EXAMPLES
 from equipment import EquipDialog, Equipment
 from features import Feature, FeatureDialog
-from gui.common import PopupDialog
+from formula import parse_formula
+from gui.common import PopupDialog, WIDTH_HEIGHT_FACTOR
 from gui.stats_dialog import StatsDialog
 from items import Item, ItemDialog
 from spells import Spell, SpellDialog, load_spells
@@ -149,6 +150,59 @@ def test_ability_dialog_rejects_garbage_that_is_not_a_formula(character, qapp):
     warn.assert_called_once()
     accept.assert_not_called()
     assert 'Valid inputs' in warn.call_args[0][2]
+
+
+def test_ability_dialog_has_a_formula_help_button(character, qapp):
+    dialog = AbilityDialog(character)
+    assert dialog.formulaHelp.text() == '?'
+    assert dialog.formulaHelp.isEnabled()
+    assert 'formula' in dialog.formulaHelp.toolTip()
+    assert dialog.formulaHelp.property(WIDTH_HEIGHT_FACTOR) == 1  # square like the other icon buttons: stays square across font-size changes
+
+
+def test_ability_dialog_label_points_at_the_help_button(character, qapp):
+    # the long '(optional: an integer, ...)' explainer is gone: the label is a
+    # bare 'Maximum Uses:' and the '?' button carries the guidance
+    dialog = AbilityDialog(character)
+    labels = [label.text() for label in dialog.findChildren(QLabel)]
+    assert 'Maximum Uses:' in labels
+    assert not any('optional: an integer' in label for label in labels)
+
+
+def test_formula_help_button_opens_the_help_popup(character, qapp):
+    dialog = AbilityDialog(character)
+    with mock.patch('abilities.PopupDialog') as popup_cls:
+        dialog.formulaHelp.click()
+    popup_cls.assert_called_once()
+    title, text, parent = popup_cls.call_args[0]
+    assert title == FORMULA_HELP_TITLE
+    assert text == FORMULA_HELP_TEXT
+    assert parent is dialog  # parented to the dialog: it belongs to the window it was opened from
+    popup_cls.return_value.exec.assert_called_once()  # a nested modal loop, like QMessageBox inside verify_data
+
+
+def test_every_formula_help_example_parses():
+    # the popup can never advertise a formula the parser rejects
+    for formula, _description in FORMULA_HELP_EXAMPLES:
+        parse_formula(formula)
+
+
+def test_formula_help_text_covers_the_language():
+    text = FORMULA_HELP_TEXT
+    for token in ('STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'PRO', 'min', 'max', 'MOD', '+ - * /'):
+        assert token in text, token
+    assert 'never goes below zero' in text  # the floor
+    assert 'exactly a skill or ability score name' in text  # the precedence rule
+    for _formula, description in FORMULA_HELP_EXAMPLES:
+        assert description in text  # every example's description rides along
+
+
+def test_formula_help_text_carries_no_source_branding():
+    # the Eclipse-derived examples are described by mechanic, never named as
+    # coming from Eclipse - pinned against future edits
+    lowered = FORMULA_HELP_TEXT.lower()
+    for word in ('eclipse', 'grit', 'vitality', 'inspiration', 'heroic'):
+        assert word not in lowered, word
 
 
 def test_spell_slot_name_check_looks_at_the_stripped_name(character, qapp):
@@ -694,3 +748,17 @@ def test_popup_spawn_height_tracks_the_sheet_window(loaded_character, qapp):
     assert dialog2.height() == int(0.85 * 600)
     dialog.close()
     dialog2.close()
+
+
+def test_popup_dialog_alignment_default_center_and_override(qapp):
+    # the align parameter is additive: the default keeps every sheet-derived popup
+    # centered (the pre-parameter behavior, pinned here), while a caller showing a
+    # reference document (the formula help) passes AlignLeft
+    centered = PopupDialog('Test', 'x')
+    lefted = PopupDialog('Test', 'x', align=Qt.AlignmentFlag.AlignLeft)
+    try:
+        assert centered.findChildren(QLabel)[0].alignment() == Qt.AlignmentFlag.AlignCenter
+        assert lefted.findChildren(QLabel)[0].alignment() == Qt.AlignmentFlag.AlignLeft
+    finally:
+        centered.close()
+        lefted.close()
